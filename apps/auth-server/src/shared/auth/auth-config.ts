@@ -157,8 +157,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
   const ssoProviders = ssoProviderConfig(env.social);
-  // Who the emails are from: the name, and the logo above it.
-  const brand = { appName: env.appName, logoUrl: env.logoUrl };
+  // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
+  const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
   const twoFactorPolicy = { requiredForAdmins: env.twoFactorRequiredForAdmins };
 
   return betterAuth({

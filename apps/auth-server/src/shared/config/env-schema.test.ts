@@ -475,6 +475,44 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("puts LOGO_URL in the emails unless it's an SVG, and EMAIL_LOGO_URL over it", () => {
+    const emailLogo = (source: Record<string, string>) => {
+      const result = parseEnv({ ...valid, ...source });
+      return result.ok ? result.env.emailLogoUrl : "refused";
+    };
+    expect(emailLogo({})).toBeUndefined();
+    expect(emailLogo({ LOGO_URL: "https://cdn.example.com/logo.png" })).toBe(
+      "https://cdn.example.com/logo.png",
+    );
+    // Gmail and Outlook don't show SVG: the emails show the name alone.
+    expect(emailLogo({ LOGO_URL: "https://cdn.example.com/Logo.SVG" })).toBeUndefined();
+    expect(
+      emailLogo({
+        LOGO_URL: "https://cdn.example.com/logo.svg",
+        EMAIL_LOGO_URL: "https://cdn.example.com/logo.png",
+      }),
+    ).toBe("https://cdn.example.com/logo.png");
+    expect(
+      emailLogo({
+        LOGO_URL: "https://cdn.example.com/a.png",
+        EMAIL_LOGO_URL: "https://cdn.example.com/b.png",
+      }),
+    ).toBe("https://cdn.example.com/b.png");
+    // The pages keep the SVG.
+    const both = parseEnv({ ...valid, LOGO_URL: "https://cdn.example.com/logo.svg" });
+    expect(both.ok && both.env.logoUrl).toBe("https://cdn.example.com/logo.svg");
+
+    expect(errorsFor({ ...valid, EMAIL_LOGO_URL: "https://cdn.example.com/logo.svg" })).toEqual([
+      "EMAIL_LOGO_URL must be a PNG, JPEG or GIF: mail apps don't show SVG images",
+    ]);
+    expect(errorsFor({ ...valid, EMAIL_LOGO_URL: "/logo.png" })).toEqual([
+      "EMAIL_LOGO_URL must be a full http(s) URL, such as https://cdn.example.com/logo.png",
+    ]);
+    expect(errorsFor({ ...production, EMAIL_LOGO_URL: "http://cdn.example.com/logo.png" })).toEqual(
+      ["EMAIL_LOGO_URL must be https in production"],
+    );
+  });
+
   it("links a privacy policy and terms of service only when they're set, as full URLs", () => {
     const none = parseEnv({ ...valid, PRIVACY_POLICY_URL: "", TERMS_OF_SERVICE_URL: " " });
     expect(none.ok && none.env.legal).toEqual({

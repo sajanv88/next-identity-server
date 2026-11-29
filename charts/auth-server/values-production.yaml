@@ -101,6 +101,9 @@ config:
   # browser tab's icon: a full https URL; a square image looks best. Empty, or an image that
   # fails to load, shows the shield. Its origin is allowed in the CSP.
   LOGO_URL: ""
+  # The logo in the emails when LOGO_URL is an SVG (Gmail and Outlook don't show SVG): a
+  # PNG, JPEG or GIF.
+  EMAIL_LOGO_URL: ""
   # Your privacy policy and terms of service, as full https URLs, linked under the sign-in
   # and sign-up forms (in a new tab). Each is shown only when it's set.
   PRIVACY_POLICY_URL: ""

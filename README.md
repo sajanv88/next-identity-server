@@ -73,6 +73,7 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `SMTP_PASSWORD` | **secret** | The SMTP password or API token. |
 | `TWO_FACTOR_REQUIRED_FOR_ADMINS` | config | Optional: `true` makes every admin set up two-factor before anything else. Admins can require it of anyone on **/admin/users**. |
 | `APP_NAME`, `LOGO_URL` | config | Optional: your product's name and a square logo (https), on every page and in the emails. |
+| `EMAIL_LOGO_URL` | config | Optional: the logo in the emails when `LOGO_URL` is an SVG, which Gmail and Outlook don't show. A PNG, JPEG or GIF (https). |
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Optional: your privacy policy and terms of service (https), linked under the sign-in and sign-up forms. Each shows only when it's set. |
 | `OAUTH_RESOURCES`, `OAUTH_API_SCOPES` | config | Optional: your APIs (e.g. `https://api.example.com`) and their scopes (e.g. `crm,booking`). An API's tokens can last less than the server's: `https://api.example.com access=5m refresh=8h`. |
 | `MCP_CLIENT_HOSTS` | config | Optional: the hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. Empty, the default, turns it off. See [MCP clients](#mcp-clients). |

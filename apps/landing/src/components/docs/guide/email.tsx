@@ -49,7 +49,8 @@ SMTP_PASSWORD=...`}
         <Step title="Brand them">
           <p className="article__text">
             <C>APP_NAME</C> is the name in every subject, heading and sign-off, and <C>LOGO_URL</C>{" "}
-            puts your logo beside it (not an SVG, which Gmail and Outlook don't show).
+            puts your logo beside it. Gmail and Outlook don't show an SVG, so when your logo is one,
+            set <C>EMAIL_LOGO_URL</C> to a PNG of it for the emails.
           </p>
         </Step>
         <Step title="Send one">
