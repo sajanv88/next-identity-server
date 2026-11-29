@@ -101,6 +101,7 @@ describe("create-client form rules", () => {
       redirectUris: [redirectUri],
       scopes: null,
       disabled: false,
+      metadata: null,
       origin: "admin",
       createdAt,
     };
@@ -111,11 +112,27 @@ describe("create-client form rules", () => {
       redirectUris: [redirectUri],
       disabled: false,
       origin: "admin",
+      tokenExchange: [],
       createdAt: "2026-11-21T10:00:00.000Z",
     });
     expect(toClientRow({ ...summary, tokenEndpointAuthMethod: null }).kind).toBe("confidential");
     // An MCP client made it itself.
     expect(toClientRow({ ...summary, origin: "registration" }).origin).toBe("registration");
+    // A token exchange policy from provisioning, as the list names it.
+    expect(
+      toClientRow({
+        ...summary,
+        metadata: {
+          token_exchange: [
+            {
+              from: "https://mcp.example.com/mcp",
+              to: ["https://api.example.com"],
+              scopes: ["crm:read"],
+            },
+          ],
+        },
+      }).tokenExchange,
+    ).toEqual(["https://mcp.example.com/mcp → https://api.example.com (crm:read)"]);
   });
 });
 
