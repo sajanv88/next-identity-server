@@ -75,6 +75,7 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `APP_NAME`, `LOGO_URL` | config | Optional: your product's name and a square logo (https), on every page and in the emails. |
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Optional: your privacy policy and terms of service (https), linked under the sign-in and sign-up forms. Each shows only when it's set. |
 | `OAUTH_RESOURCES`, `OAUTH_API_SCOPES` | config | Optional: your APIs (e.g. `https://api.example.com`) and their scopes (e.g. `crm,booking`). An API's tokens can last less than the server's: `https://api.example.com access=5m refresh=8h`. |
+| `MCP_CLIENT_HOSTS` | config | Optional: the hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. Empty, the default, turns it off. See [MCP clients](#mcp-clients). |
 | `ACCESS_TOKEN_LIFETIME`, `ID_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | config | Optional: how long tokens last, as `15m`, `8h` or `30d`. Access and ID tokens 10 minutes by default (1 minute to 24 hours), refresh tokens 30 days (1 hour to 365 days). |
 | `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Optional: each sign-in provider is on when its client ID (config) and its `*_CLIENT_SECRET` (secret) are both set. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | config, **secret** | Optional: Cloudflare Turnstile, both or neither. |
@@ -109,6 +110,18 @@ Every setting is an environment variable, checked at startup: a missing or wrong
    - `machine` clients are services that call an API as themselves, with client credentials.
 3. Run `pnpm clients:provision <file>` with `PROVISION_ADMIN_EMAIL` set to an admin. It creates what's missing and updates the rest, never deletes, and prints each new secret once. Run it again whenever the file changes.
 4. Apps add `resource=https://api.example.com` to the authorization or token request. The access token is then a JWT whose `aud` is that API, which verifies it against `/jwks`. An app gets tokens only for the APIs it's linked to.
+
+### MCP clients
+
+Agents such as Claude connect to an MCP server, and the MCP server trusts this server to sign the person in.
+
+1. Mark the MCP server in `OAUTH_RESOURCES` with `mcp` after its URL, exactly as clients will name it: `https://mcp.example.com/mcp mcp`. Add the scopes its tools need to `OAUTH_API_SCOPES`.
+2. Set `MCP_CLIENT_HOSTS` to the hosts whose clients you allow, for example `claude.ai` (Claude Code's [metadata document](https://claude.ai/oauth/claude-code-client-metadata) is there). `*` allows any public host.
+3. A client then signs in with an https URL as its `client_id`, where its Client ID Metadata Document names it and its redirect URIs. This server fetches the document, checks it, and keeps the client.
+
+Those clients always see the consent screen, which says your administrators didn't add them and names the host they're from. They get tokens only for the APIs marked `mcp`. On **/admin/clients** they're marked Discovered, and you can disable one there.
+
+**Cursor can't connect this way yet.** It registers through Dynamic Client Registration (or static credentials), not a metadata document, and registration is off. Cursor users can't connect until registration is supported and turned on.
 
 Apps on the same parent domain can read the shared session cookie instead of using OIDC. Only do that for apps you fully trust: every subdomain receives the cookie.
 

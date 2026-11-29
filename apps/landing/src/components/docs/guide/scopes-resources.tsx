@@ -94,6 +94,11 @@ OAUTH_API_SCOPES=crm,booking`}
             (<C>15m</C>, <C>8h</C>, <C>30d</C>). One API's tokens can last less, after a space:{" "}
             <C>https://pay.example.com access=5m refresh=8h</C>.
           </p>
+          <p className="article__text">
+            An MCP server is marked with <C>mcp</C> after its URL. With <C>MCP_CLIENT_HOSTS</C> set
+            (for example <C>claude.ai</C>), agents sign in with a Client ID Metadata Document: they
+            always see the consent screen, and get tokens only for the MCP servers.
+          </p>
         </Step>
         <Step title="Link each app to the APIs it may call">
           <p className="article__text">

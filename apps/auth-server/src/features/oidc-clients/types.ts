@@ -14,6 +14,11 @@ export type ClientRow = {
   kind: ClientKind;
   redirectUris: string[];
   disabled: boolean;
+  /**
+   * It registered itself (an MCP client's Client ID Metadata Document): its name and redirect
+   * URIs are its document's, so it can only be disabled or enabled here.
+   */
+  discovered: boolean;
   /** ISO 8601. */
   createdAt: string;
 };

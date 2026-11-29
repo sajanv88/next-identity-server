@@ -9,6 +9,7 @@ import {
 import { getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import type { ConsentPageContext, ConsentRequest } from "../types";
+import { discoveredFrom, returnDestination } from "./destination";
 import { consentScopes, type ScopeWording } from "./scopes";
 
 /**
@@ -31,6 +32,7 @@ export async function readConsentRequest(
     status: "valid",
     clientId: params.get("client_id") ?? "",
     scopes: consentScopes(params.get("scope"), wording),
+    redirectUri: params.get("redirect_uri"),
     restartUrl,
   };
 }
@@ -59,6 +61,8 @@ export async function consentPageContext(
     status: "ready",
     clientName: client.name ?? client.clientId,
     scopes: request.scopes,
+    returnTo: returnDestination(request.redirectUri),
+    discoveredFrom: client.clientDiscoveryId ? discoveredFrom(client.clientId) : undefined,
     email: session.user.email,
     restartUrl: request.restartUrl,
     oidcQuery: signedOidcQuery(searchParams),

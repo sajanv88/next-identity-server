@@ -16,6 +16,7 @@
     "clients:provision": "pnpm run clients:build && node --env-file-if-exists=../../.env dist/provision-clients.mjs"
   },
   "dependencies": {
+    "@better-auth/cimd": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@nuvui/backgrounds": "catalog:",
     "@nuvui/barcodes": "catalog:",

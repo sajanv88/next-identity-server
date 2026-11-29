@@ -31,6 +31,8 @@ export type AuthFlow =
   | "admin.client.rotate_secret"
   | "admin.client.update"
   | "admin.client.delete"
+  | "admin.client.disable"
+  | "admin.client.enable"
   | "admin.user.disable"
   | "admin.user.enable"
   | "admin.user.sign_out"

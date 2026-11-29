@@ -59,6 +59,7 @@ describe("oauth client queries", () => {
   it("listOAuthClients never returns the secret", async () => {
     const [row] = await listOAuthClients(db, { limit: 1 });
     expect(Object.keys(row ?? {}).sort()).toEqual([
+      "clientDiscoveryId",
       "clientId",
       "createdAt",
       "disabled",
@@ -79,6 +80,7 @@ describe("oauth client queries", () => {
       policy: null,
       tos: null,
       disabled: false,
+      clientDiscoveryId: null,
     });
     expect(await getOAuthClientPublicInfo(db, "missing")).toBeUndefined();
   });

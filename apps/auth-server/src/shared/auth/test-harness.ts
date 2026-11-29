@@ -3,7 +3,7 @@
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
-import { createAuth } from "./auth-config";
+import { type AuthDeps, createAuth } from "./auth-config";
 import { type AuthCaller, callEndpoint } from "./endpoint";
 
 export const BASE_URL = "http://auth.localtest.me:3000";
@@ -21,7 +21,13 @@ export const testEnv: ServerEnv = {
   email: { provider: "console", from: "Auth <no-reply@localtest.me>" },
   turnstile: undefined,
   social: {},
-  oauth: { resources: [], resourceLifetimes: {}, mcpResources: [], apiScopes: [] },
+  oauth: {
+    resources: [],
+    resourceLifetimes: {},
+    mcpResources: [],
+    apiScopes: [],
+    mcpClientHosts: { allowed: "none" },
+  },
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,
   appName: "Next-Identity Server",
@@ -29,8 +35,19 @@ export const testEnv: ServerEnv = {
   legal: { privacyPolicyUrl: undefined, termsOfServiceUrl: undefined },
 };
 
-/** `overrides` change the configuration, e.g. `{ turnstile: … }` to turn the captcha on. */
-export async function createHarness(overrides: Partial<ServerEnv> = {}) {
+/** The APIs part of the configuration: the harness's defaults with `overrides` over them. */
+export function testOAuth(overrides: Partial<ServerEnv["oauth"]> = {}): ServerEnv["oauth"] {
+  return { ...testEnv.oauth, ...overrides };
+}
+
+/**
+ * `overrides` change the configuration, e.g. `{ turnstile: … }` to turn the captcha on.
+ * `fetchClientMetadata` plays the hosts of MCP clients' metadata documents.
+ */
+export async function createHarness(
+  overrides: Partial<ServerEnv> = {},
+  options: Pick<AuthDeps, "fetchClientMetadata"> = {},
+) {
   const database = await createTestDb();
   const emails: EmailMessage[] = [];
   // Rendered in order, after the response like the app's; each request waits for them, so a
@@ -43,7 +60,7 @@ export async function createHarness(overrides: Partial<ServerEnv> = {}) {
       emails.push({ to, ...(await email) });
     });
   };
-  const auth = createAuth({ env, database, sendEmail });
+  const auth = createAuth({ env, database, sendEmail, ...options });
   /** Waits for the emails sent so far, outside a request (which waits by itself). */
   const settled = () => outbox;
 

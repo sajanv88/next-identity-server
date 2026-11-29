@@ -25,6 +25,11 @@ export {
   type UserSummary,
   userStatus,
 } from "./queries/admin-users";
+export {
+  linkClientToResources,
+  setDiscoveredClientDisabled,
+  syncDiscoveredClientResources,
+} from "./queries/discovered-clients";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
   countOAuthClients,

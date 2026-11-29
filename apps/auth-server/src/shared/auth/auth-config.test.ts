@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createAuth } from "./auth-config";
 import { withRootJwksUri } from "./discovery";
 import { machineClientDefaults, oidcClientDefaults } from "./oidc-client-defaults";
-import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "./test-harness";
+import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -590,12 +590,7 @@ describe("APIs: resources, API scopes, client credentials, back-channel logout",
 
   beforeAll(async () => {
     h = await createHarness({
-      oauth: {
-        resources: [api],
-        resourceLifetimes: {},
-        mcpResources: [],
-        apiScopes: ["crm", "booking"],
-      },
+      oauth: testOAuth({ resources: [api], apiScopes: ["crm", "booking"] }),
     });
     const admin = await verifiedUser(h, "admin@example.com", ip);
     await h.sql("update users set role = 'admin' where email = $1", ["admin@example.com"]);
@@ -819,12 +814,12 @@ describe("token lifetimes: the server's settings, and an API's own", () => {
   const shortApi = "https://payments.localtest.me";
   const ip = "203.0.113.65";
   const lifetimes = { accessToken: 300, idToken: 120, refreshToken: 2 * 3600 };
-  const oauth = {
+  const oauth = testOAuth({
     resources: [api, shortApi],
     resourceLifetimes: { [shortApi]: { accessToken: 60, refreshToken: 3600 } },
     mcpResources: [shortApi],
     apiScopes: ["crm"],
-  };
+  });
   type Credentials = { client_id: string; client_secret?: string | undefined };
   let h: Harness;
   let user: Awaited<ReturnType<typeof verifiedUser>>;
