@@ -97,7 +97,9 @@ OAUTH_API_SCOPES=crm,booking`}
           <p className="article__text">
             An MCP server is marked with <C>mcp</C> after its URL. With <C>MCP_CLIENT_HOSTS</C> set
             (for example <C>claude.ai</C>), agents sign in with a Client ID Metadata Document: they
-            always see the consent screen, and get tokens only for the MCP servers.
+            always see the consent screen, and get tokens only for the MCP servers. Cursor registers
+            itself instead, so it needs <C>CLIENT_REGISTRATION</C> set to <C>open</C>; registered
+            clients nobody signs in with are deleted after 7 days.
           </p>
         </Step>
         <Step title="Link each app to the APIs it may call">

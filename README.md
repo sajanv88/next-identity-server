@@ -77,6 +77,7 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Optional: your privacy policy and terms of service (https), linked under the sign-in and sign-up forms. Each shows only when it's set. |
 | `OAUTH_RESOURCES`, `OAUTH_API_SCOPES` | config | Optional: your APIs (e.g. `https://api.example.com`) and their scopes (e.g. `crm,booking`). An API's tokens can last less than the server's: `https://api.example.com access=5m refresh=8h`. |
 | `MCP_CLIENT_HOSTS` | config | Optional: the hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. Empty, the default, turns it off. See [MCP clients](#mcp-clients). |
+| `CLIENT_REGISTRATION` | config | Optional: whether MCP clients may register themselves (Dynamic Client Registration), as Cursor does. `off`, the default; `token`, only with a registration token from **/admin/clients**; or `open`, anyone. Needs an API marked `mcp`. See [MCP clients](#mcp-clients). |
 | `ACCESS_TOKEN_LIFETIME`, `ID_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | config | Optional: how long tokens last, as `15m`, `8h` or `30d`. Access and ID tokens 10 minutes by default (1 minute to 24 hours), refresh tokens 30 days (1 hour to 365 days). |
 | `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Optional: each sign-in provider is on when its client ID (config) and its `*_CLIENT_SECRET` (secret) are both set. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | config, **secret** | Optional: Cloudflare Turnstile, both or neither. |
@@ -122,7 +123,12 @@ Agents such as Claude connect to an MCP server, and the MCP server trusts this s
 
 Those clients always see the consent screen, which says your administrators didn't add them and names the host they're from. They get tokens only for the APIs marked `mcp`. On **/admin/clients** they're marked Discovered, and you can disable one there.
 
-**Cursor can't connect this way yet.** It registers through Dynamic Client Registration (or static credentials), not a metadata document, and registration is off. Cursor users can't connect until registration is supported and turned on.
+**Cursor doesn't use a metadata document.** It registers itself through Dynamic Client Registration, so Cursor users can connect only once `CLIENT_REGISTRATION` is on:
+
+- `open`: any client may register, the way Cursor expects. The plugin limits it to 5 registrations a minute from one address.
+- `token`: a client registers only with a registration token, sent as a Bearer token. Make one on **/admin/clients** with a name, how long it lasts and how many clients it may register; it's shown once, and only its hash is stored. Use it for clients that can send a token when they register; check that yours can before choosing it over `open`.
+
+A registered client has no secret unless it asks for one, never skips the consent screen (which says it registered itself), gets tokens only for the APIs marked `mcp`, and can't use client credentials. A registration that names any other API is refused. Cursor registers again each time it reconnects, so a registered client that nobody has signed in with (no consent, no token) is deleted after 7 days. On **/admin/clients** they're marked Registered, and you can disable one there.
 
 Apps on the same parent domain can read the shared session cookie instead of using OIDC. Only do that for apps you fully trust: every subdomain receives the cookie.
 
