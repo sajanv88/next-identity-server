@@ -145,11 +145,16 @@ config:
   # Clients are linked to them by `pnpm clients:provision` (or not at all). An API's tokens
   # can last less than the server's, after a space: "https://api.example.com access=5m refresh=8h".
   # "mcp" after the URI marks an MCP server: the only APIs MCP clients that register
-  # themselves will be linked to, through consent (Client ID Metadata Documents, coming next).
+  # themselves will be linked to, through consent (MCP_CLIENT_HOSTS).
   OAUTH_RESOURCES: ""
   # Scopes for those APIs (crm, booking…), offered beside openid, profile, email and
   # offline_access, separated by commas or spaces.
   OAUTH_API_SCOPES: ""
+  # MCP clients that sign in with a Client ID Metadata Document (an https URL as client_id):
+  # empty for none (the default), * for any public host, or the hosts allowed, comma
+  # separated: "claude.ai" (Claude Code's document is there), "*.example.com" for subdomains.
+  # They always see the consent screen, and get tokens only for the APIs marked "mcp".
+  MCP_CLIENT_HOSTS: ""
   # How long tokens last, as a duration (90s, 15m, 8h, 30d). Access tokens (a service's too)
   # and ID tokens: 1 minute to 24 hours. Refresh tokens: 1 hour to 365 days, and longer than
   # access tokens.
