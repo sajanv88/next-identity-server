@@ -295,6 +295,29 @@ cookie.
 
 `auth.signInPath(returnTo, { prompt, reauthenticate })` builds these links.
 
+### Pushing the sign-in first (PAR)
+
+With `pushedAuthorization`, `/auth/login` posts the sign-in's parameters to the auth server
+first (RFC 9126), authenticated as at the token endpoint, and sends the browser to authorize
+with only `client_id` and the one-time `request_uri` it got back. Nothing the browser carries,
+keeps in its history or leaves in a log can then be read or changed.
+
+```ts
+const auth = idp({ /* … */ pushedAuthorization: true });
+```
+
+- `false` (the default): an ordinary authorize request. PKCE, `state` and `nonce` already
+  protect the flow; pushing costs one more request per sign-in.
+- `"auto"`: push when the auth server's discovery advertises
+  `pushed_authorization_request_endpoint` (Next-Identity Server does), sign in the ordinary
+  way when it doesn't.
+- `true`: always push; without the endpoint, every sign-in fails.
+
+The push is made when `/auth/login` is opened (a `request_uri` works once, for a minute), and
+tried once. If it's refused or gets no answer, `/auth/login` answers 503, as when discovery
+fails, and `onError` gets an `IdpError` with the code `pushed_authorization_failed`: it never
+falls back to an ordinary authorize request.
+
 ## The session
 
 ```ts
@@ -343,6 +366,7 @@ Pass them to `idp({...})`, or set the variable in brackets. A function works too
 | `signOutOfIdp` | `false` | Sign out of the auth server too, unless the form says otherwise. |
 | `reauthenticateAfterSignOut` | `false` | After a sign-out, the next sign-in asks for the password again (`prompt=login`), unless its link says `reauthenticate=false` ([above](#asking-for-the-password-again)). |
 | `userinfo` | `false` | Fill the session's email, name and picture from userinfo: one more request at sign-in, and at each refresh that brings a new ID token ([above](#the-session)). |
+| `pushedAuthorization` | `false` | Push each sign-in's parameters first (PAR, RFC 9126), so the browser carries only a `request_uri`: `true`, or `"auto"` when discovery advertises it ([above](#pushing-the-sign-in-first-par)). |
 | `sessionMaxAge` | 7 days | Renewed at every refresh. |
 | `cookiePrefix` | `nextidp` | Cookies are `__Host-nextidp.session` on https. |
 | `store` | none: sessions live in the cookie | Keep sessions in a store instead ([below](#sessions-in-a-store-and-back-channel-logout)). |

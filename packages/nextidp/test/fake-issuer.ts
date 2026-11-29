@@ -1,6 +1,7 @@
 // A small OpenID provider for the tests, behind a stubbed fetch: discovery, JWKS, the token
 // endpoint (authorization code with PKCE S256, refresh with rotation), revocation and
-// userinfo. Codes are handed out by `issueCode`, as the auth server would after sign-in.
+// userinfo, and pushed authorization requests (RFC 9126). Codes are handed out by
+// `issueCode`, as the auth server would after sign-in, for an authorize URL or a request_uri.
 // For APIs: `accessToken` mints a JWT access token the way the auth server's OAuth plugin
 // does (typ at+jwt, aud, client_id, azp, scope, jti), and `opaqueToken` registers one for the
 // introspection endpoint, which answers API_CLIENT_ID with API_CLIENT_SECRET only. The same
@@ -34,7 +35,9 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-export async function fakeIssuer(options: { endSession?: boolean; userinfo?: boolean } = {}) {
+export async function fakeIssuer(
+  options: { endSession?: boolean; userinfo?: boolean; pushedAuthorization?: boolean } = {},
+) {
   const real = await generateKeyPair("RS256");
   const other = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(real.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
@@ -60,7 +63,33 @@ export async function fakeIssuer(options: { endSession?: boolean; userinfo?: boo
     /** What userinfo answers instead of its default, with this status. */
     userinfo: undefined as Record<string, unknown> | undefined,
     userinfoStatus: 200,
+    /** Make the PAR endpoint answer this status with `{ error }` instead. */
+    parFailure: undefined as { status: number; error: string } | undefined,
   };
+  /** Pushed authorization requests, by request_uri; each is used once. */
+  const pushed = new Map<string, URLSearchParams>();
+
+  /**
+   * RFC 9126, as Next-Identity Server answers: the client authenticated as at the token
+   * endpoint (Basic, or client_id alone for a public client), each parameter once, 201 with a
+   * request_uri that works once.
+   */
+  function par(form: URLSearchParams, headers: Headers): Response {
+    if (settings.parFailure)
+      return json({ error: settings.parFailure.error }, settings.parFailure.status);
+    const basic = headers.get("authorization")?.startsWith("Basic ");
+    if (!basic && form.get("client_id") !== CLIENT_ID)
+      return json({ error: "invalid_client" }, 401);
+    const names = [...form.keys()];
+    if (new Set(names).size !== names.length || form.has("request_uri")) {
+      return json({ error: "invalid_request" }, 400);
+    }
+    const requestUri = `urn:ietf:params:oauth:request_uri:${random()}`;
+    const kept = new URLSearchParams(form);
+    kept.set("client_id", CLIENT_ID);
+    pushed.set(requestUri, kept);
+    return json({ request_uri: requestUri, expires_in: 60 }, 201);
+  }
 
   const random = () => randomBytes(16).toString("base64url");
 
@@ -235,7 +264,12 @@ export async function fakeIssuer(options: { endSession?: boolean; userinfo?: boo
             ? {}
             : { end_session_endpoint: `${ISSUER}/end-session` }),
           id_token_signing_alg_values_supported: ["RS256"],
+          ...(options.pushedAuthorization === false
+            ? {}
+            : { pushed_authorization_request_endpoint: `${ISSUER}/par` }),
         });
+      case `POST ${ISSUER}/par`:
+        return par(new URLSearchParams(body), request.headers);
       case `GET ${ISSUER}/jwks`:
         return json({ keys: [jwk] });
       case `POST ${ISSUER}/token`:
@@ -289,7 +323,17 @@ export async function fakeIssuer(options: { endSession?: boolean; userinfo?: boo
     refreshTokens,
     /** A code for the sign-in an authorize URL started, as the auth server would issue it. */
     issueCode(authorizeUrl: string, sub = "user-1", overrides: { nonce?: string } = {}): string {
-      const params = new URL(authorizeUrl).searchParams;
+      let params = new URL(authorizeUrl).searchParams;
+      // A pushed request: its parameters, once, for the client that pushed them.
+      const requestUri = params.get("request_uri");
+      if (requestUri) {
+        const found = pushed.get(requestUri);
+        pushed.delete(requestUri);
+        if (!found || found.get("client_id") !== params.get("client_id")) {
+          throw new Error("Unknown or used request_uri.");
+        }
+        params = found;
+      }
       const code = random();
       codes.set(code, {
         challenge: params.get("code_challenge") ?? "",

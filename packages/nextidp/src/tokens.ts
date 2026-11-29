@@ -19,7 +19,7 @@ export type TokenResponse = v.InferOutput<typeof TokenResponseSchema>;
 export type Client = { clientId: string; clientSecret: string | undefined };
 
 /** A public client names itself in the body; a confidential one authenticates with Basic. */
-function authenticate(client: Client, form: URLSearchParams): Record<string, string> {
+export function authenticate(client: Client, form: URLSearchParams): Record<string, string> {
   if (!client.clientSecret) {
     form.set("client_id", client.clientId);
     return {};
@@ -30,7 +30,7 @@ function authenticate(client: Client, form: URLSearchParams): Record<string, str
 }
 
 /** The OAuth error code in a refusal, if it's a plain word; never its description. */
-function oauthError(data: unknown): string | undefined {
+export function oauthError(data: unknown): string | undefined {
   const error = (data as { error?: unknown } | null | undefined)?.error;
   return typeof error === "string" && /^[A-Za-z0-9_.-]{1,64}$/.test(error) ? error : undefined;
 }

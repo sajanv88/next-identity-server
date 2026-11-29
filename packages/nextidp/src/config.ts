@@ -71,6 +71,17 @@ export type IdpOptions = {
    * `onError` is told. Costs one more request. Default false.
    */
   userinfo?: boolean | undefined;
+  /**
+   * Start each sign-in with a pushed authorization request (RFC 9126): `/login` posts the
+   * sign-in's parameters to the auth server first, authenticated as at the token endpoint,
+   * and sends the browser to authorize with only `client_id` and the `request_uri` it got
+   * back, so nothing in the browser, its history or a log can be read or changed. `"auto"`
+   * pushes when discovery advertises the endpoint; `true` requires it, and a sign-in fails
+   * without it. A push that fails is a 503, never an ordinary authorize request instead.
+   * PKCE, `state` and `nonce` already protect the flow; this costs one more request per
+   * sign-in. Default false.
+   */
+  pushedAuthorization?: boolean | "auto" | undefined;
   /** How long the session cookie lasts, in seconds, renewed at every refresh. Default 7 days. */
   sessionMaxAge?: number | undefined;
   /** The start of this app's cookie names. Default `nextidp`. */
@@ -147,6 +158,7 @@ export type IdpConfig = {
   signOutOfIdp: boolean;
   reauthenticateAfterSignOut: boolean;
   userinfo: boolean;
+  pushedAuthorization: boolean | "auto";
   sessionMaxAge: number;
   /** https: cookies are Secure, with `__Host-` names (`__Secure-` for `signedOut`). */
   secure: boolean;
@@ -411,6 +423,15 @@ export function resolveConfig(options: IdpOptions): IdpConfig {
   const afterSignOut = path(options.afterSignOut, "afterSignOut", "/", problems);
   const errorPath = path(options.errorPath, "errorPath", "/", problems);
 
+  const pushedAuthorization = options.pushedAuthorization ?? false;
+  if (
+    pushedAuthorization !== true &&
+    pushedAuthorization !== false &&
+    pushedAuthorization !== "auto"
+  ) {
+    problems.push('pushedAuthorization must be true, false or "auto"');
+  }
+
   const sessionMaxAge = options.sessionMaxAge ?? SEVEN_DAYS;
   if (!Number.isInteger(sessionMaxAge) || sessionMaxAge < 60) {
     problems.push("sessionMaxAge must be a whole number of seconds, at least 60");
@@ -455,6 +476,7 @@ export function resolveConfig(options: IdpOptions): IdpConfig {
     signOutOfIdp: options.signOutOfIdp ?? false,
     reauthenticateAfterSignOut: options.reauthenticateAfterSignOut ?? false,
     userinfo: options.userinfo ?? false,
+    pushedAuthorization,
     sessionMaxAge,
     secure,
     cookies: {

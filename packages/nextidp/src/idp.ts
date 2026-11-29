@@ -34,6 +34,7 @@ import { createIdpHttp, type Http } from "./http.js";
 import { createKeys, verifyIdToken } from "./id-token.js";
 import { verifyLogoutToken } from "./logout-token.js";
 import { challengeFor, randomToken, sameString } from "./pkce.js";
+import { pushAuthorizationRequest } from "./pushed-authorization.js";
 import { safePath } from "./return-path.js";
 import { Sealer } from "./sealed.js";
 import {
@@ -550,6 +551,18 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     };
   }
 
+  /**
+   * Where to push this sign-in (`pushedAuthorization`): the PAR endpoint, undefined for an
+   * ordinary authorize request, or "missing" when it's required and discovery has none.
+   */
+  function pushEndpoint(s: State, discovery: Discovery): string | "missing" | undefined {
+    const setting = s.config.pushedAuthorization;
+    if (setting === false) return undefined;
+    const endpoint = discovery.pushed_authorization_request_endpoint;
+    if (endpoint) return endpoint;
+    return setting === true ? "missing" : undefined;
+  }
+
   async function login(s: State, request: Request, url: URL): Promise<Response> {
     const returnTo = safePath(url.searchParams.get("returnTo")) ?? s.config.afterSignIn;
     const { prompt, setCookies } = promptOf(s, request, url);
@@ -561,8 +574,8 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       return plain(503, "The sign-in service can't be reached. Try again in a moment.");
     }
     const flow = { verifier: randomToken(), state: randomToken(), nonce: randomToken(), returnTo };
-    const authorize = new URL(discovery.authorization_endpoint);
-    authorize.search = new URLSearchParams({
+    // Each parameter once: at most one resource, which a pushed request needs too.
+    const parameters = new URLSearchParams({
       response_type: "code",
       client_id: s.config.clientId,
       redirect_uri: s.config.redirectUri,
@@ -573,7 +586,35 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       code_challenge_method: "S256",
       ...(s.config.resource ? { resource: s.config.resource } : {}),
       ...(prompt ? { prompt } : {}),
-    }).toString();
+    });
+    const authorize = new URL(discovery.authorization_endpoint);
+    const push = pushEndpoint(s, discovery);
+    if (push === "missing") {
+      fail(
+        new IdpError(
+          "pushed_authorization_failed",
+          "pushedAuthorization is true, and the auth server doesn't advertise pushed_authorization_request_endpoint.",
+        ),
+      );
+      return plain(503, "The sign-in service can't be reached. Try again in a moment.");
+    }
+    if (push) {
+      // The push is made now, not earlier: its request_uri works once, for a minute.
+      let requestUri: string;
+      try {
+        requestUri = await pushAuthorizationRequest(s.http, push, s.client, parameters);
+      } catch (error) {
+        // Never an ordinary authorize request instead: the push was asked for.
+        fail(error);
+        return plain(503, "The sign-in service can't be reached. Try again in a moment.");
+      }
+      authorize.search = new URLSearchParams({
+        client_id: s.config.clientId,
+        request_uri: requestUri,
+      }).toString();
+    } else {
+      authorize.search = parameters.toString();
+    }
     const sealed = await s.sealer.seal(flow, FLOW_PURPOSE, FLOW_MAX_AGE);
     return redirect(authorize.toString(), 302, [
       // Lax: the cookie comes back on the top-level redirect from the auth server.
