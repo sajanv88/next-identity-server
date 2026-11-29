@@ -138,6 +138,12 @@ OAUTH_API_SCOPES=crm,booking`}
 # Acme CRM: created (client ID <its client ID>)
 #   client secret, shown only now: <its secret>`}
           />
+          <p className="article__text">
+            An MCP server that calls one of your APIs for the person gets a client too, with{" "}
+            <C>tokenExchange</C>: the token it was sent (<C>from</C> its own API) can then be traded
+            at the token endpoint for one meant for an API it names in <C>to</C>, with no more than
+            the scopes listed. Without a policy, a client can't exchange anything.
+          </p>
         </Step>
         <Step title="Ask for a token for the API">
           <p className="article__text">

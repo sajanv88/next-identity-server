@@ -25,6 +25,19 @@
       "name": "Platform jobs",
       "scopes": ["crm"],
       "resources": ["https://api.example.com"]
+    },
+    {
+      "type": "machine",
+      "name": "MCP server",
+      "scopes": ["crm"],
+      "resources": ["https://api.example.com"],
+      "tokenExchange": [
+        {
+          "from": "https://mcp.example.com/mcp",
+          "to": ["https://api.example.com"],
+          "scopes": ["crm"]
+        }
+      ]
     }
   ]
 }
