@@ -17,6 +17,7 @@ export type OAuthClientSummary = Pick<
   | "redirectUris"
   | "scopes"
   | "disabled"
+  | "metadata"
   | "createdAt"
 > & {
   /** Whether an admin made it, or it registered itself (a metadata document, a registration). */
@@ -38,6 +39,7 @@ export async function listOAuthClients(
       redirectUris: oauthClients.redirectUris,
       scopes: oauthClients.scopes,
       disabled: oauthClients.disabled,
+      metadata: oauthClients.metadata,
       clientDiscoveryId: oauthClients.clientDiscoveryId,
       userId: oauthClients.userId,
       referenceId: oauthClients.referenceId,

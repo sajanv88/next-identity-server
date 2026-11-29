@@ -64,6 +64,7 @@ describe("oauth client queries", () => {
       "createdAt",
       "disabled",
       "id",
+      "metadata",
       "name",
       "origin",
       "redirectUris",
