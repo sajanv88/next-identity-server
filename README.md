@@ -12,7 +12,7 @@
 **[Read the guide](https://sajanv88.github.io/next-identity-server/docs/)**: from `docker compose up` to a Helm release, step by step, with screenshots: the first admin, social sign-in, scopes and APIs, PKCE and client secrets, security, SMTP and Kubernetes. · [Website](https://sajanv88.github.io/next-identity-server/) · [Releases](https://github.com/sajanv88/next-identity-server/releases)
 
 <p>
-  <img src="apps/landing/src/content/docs/consent.webp" alt="The consent screen: Allow Acme CRM to use your account? with the scopes it asks for, an API scope among them, and Deny and Allow buttons." width="49%">
+  <img src="apps/landing/src/content/docs/consent.webp" alt="The consent screen: Allow Sajan's Org CRM to use your account? with the scopes it asks for, an API scope among them, where you go back to, and Deny and Allow buttons." width="49%">
   <img src="apps/landing/src/content/docs/admin-clients.png" alt="The OIDC clients page: registered apps, public and confidential, with their client IDs and redirect URIs." width="49%">
 </p>
 

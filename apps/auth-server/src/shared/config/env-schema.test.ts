@@ -463,11 +463,11 @@ describe("parseEnv", () => {
       const result = parseEnv({ ...valid, APP_NAME });
       expect(result.ok && result.env.appName).toBe("Next-Identity Server");
     }
-    const named = parseEnv({ ...valid, APP_NAME: "  Acme ID  " });
-    expect(named.ok && named.env.appName).toBe("Acme ID");
+    const named = parseEnv({ ...valid, APP_NAME: "  Sajan's Org  " });
+    expect(named.ok && named.env.appName).toBe("Sajan's Org");
 
     // It goes into email subjects: a line break could add a header.
-    expect(errorsFor({ ...valid, APP_NAME: "Acme\r\nBcc: someone@example.com" })).toEqual([
+    expect(errorsFor({ ...valid, APP_NAME: "Sajan's Org\r\nBcc: someone@example.com" })).toEqual([
       "APP_NAME must be one line, without control characters",
     ]);
     expect(errorsFor({ ...valid, APP_NAME: "x".repeat(51) })).toEqual([

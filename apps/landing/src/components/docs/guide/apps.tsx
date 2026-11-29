@@ -39,7 +39,7 @@ export function RegisterApp() {
           <Shot
             src={newClient}
             narrow
-            alt="The New client dialog: a Name field filled with Acme Billing, Public and Confidential choices with Confidential selected, and a Redirect URIs field with https://billing.localtest.me/callback."
+            alt="The New client dialog: a Name field filled with Sajan's Org Billing, Public and Confidential choices with Confidential selected, and a Redirect URIs field with https://billing.localtest.me/callback."
             caption="A confidential client for a server-side app."
           />
         </Step>
@@ -51,7 +51,7 @@ export function RegisterApp() {
           <Shot
             src={clientSecret}
             narrow
-            alt="Acme Billing is ready: the client ID and the client secret, each with a Copy button, and a warning to copy the secret now because it's stored hashed and can't be shown again."
+            alt="Sajan's Org Billing is ready: the client ID and the client secret, each with a Copy button, and a warning to copy the secret now because it's stored hashed and can't be shown again."
             caption="The secret is stored hashed: if it's lost, rotate it for a new one."
           />
         </Step>

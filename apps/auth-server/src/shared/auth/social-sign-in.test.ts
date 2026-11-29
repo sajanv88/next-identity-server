@@ -41,7 +41,7 @@ describe("signing in with another account", () => {
     h = await createHarness({
       social: {
         sso: {
-          name: "Acme ID",
+          name: "Sajan's Org",
           discoveryUrl: DISCOVERY_URL,
           clientId: CLIENT_ID,
           clientSecret: "s",

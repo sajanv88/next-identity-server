@@ -59,7 +59,7 @@ export function Scopes() {
       </Steps>
       <Shot
         src={consent}
-        alt="The consent screen: Allow Acme CRM to use your account? It lists Know it's you, Your name and picture, Your email address, and Act for you in crm, with Deny and Allow buttons and the signed-in account."
+        alt="The consent screen: Allow Sajan's Org CRM to use your account? It lists Know it's you, Your name and picture, Your email address, and Act for you in crm, then that you go back to app.localtest.me, with Deny and Allow buttons and the signed-in account."
         caption="What the user agrees to: each scope in words, the API scope included. An app registered as first party skips this screen."
       />
     </Section>
@@ -116,7 +116,7 @@ OAUTH_API_SCOPES=crm,booking`}
   "clients": [
     {
       "type": "web",
-      "name": "Acme CRM",
+      "name": "Sajan's Org CRM",
       "redirectUris": ["https://crm.example.com/callback"],
       "scopes": ["crm"],
       "resources": ["https://api.example.com"]
@@ -135,7 +135,7 @@ OAUTH_API_SCOPES=crm,booking`}
             title="Terminal"
             label="Provision"
             code={`pnpm clients:provision clients.json
-# Acme CRM: created (client ID <its client ID>)
+# Sajan's Org CRM: created (client ID <its client ID>)
 #   client secret, shown only now: <its secret>`}
           />
           <p className="article__text">
