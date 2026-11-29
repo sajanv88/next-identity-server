@@ -16,6 +16,14 @@ export type World = {
   twoFactor?: TwoFactor;
   usedBackupCode?: string;
   client?: { name: string; redirectUri: string; clientId: string; secret: string };
+  /** An MCP client's part: what it was told, found, and got (mcp.steps.ts). */
+  mcp?: {
+    status: number;
+    challenge: string;
+    endpoints?: { authorize: string; token: string; register: string };
+    accessToken?: string;
+    toolResult?: unknown;
+  };
   /** Someone an admin manages in the scenario ("they"), and their own browser. */
   someone?: Person;
   theirDevice?: Page;

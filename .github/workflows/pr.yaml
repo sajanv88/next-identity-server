@@ -60,7 +60,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/tests/* | packages/nextidp/* |                 *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nextidp-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | packages/nextidp/* |                 *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nextidp-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -133,9 +133,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run build --affected
-      # The local seed (`pnpm db:seed`) is a separate esbuild bundle no build task makes.
+      # The local seed (`pnpm db:seed`) and `pnpm clients:provision` are separate esbuild
+      # bundles no build task makes. They run `createAuth` in plain Node with `next` left out, and
+      # Node can't load a `next/…` subpath import (no exports map): keep them free of it.
       - if: ${{ needs.changes.outputs.server == 'true' }}
-        run: pnpm --filter auth-server seed:build
+        working-directory: apps/auth-server
+        run: |
+          pnpm run seed:build
+          pnpm run clients:build
+          if grep -nE "from ['\"]next/" dist/seed.mjs dist/provision-clients.mjs; then
+            echo "::error::A bundled script imports a next/ subpath, which plain Node can't load. Keep Next out of createAuth's imports (see shared/telemetry/trace-step.ts)."
+            exit 1
+          fi
 
   docker:
     needs: changes

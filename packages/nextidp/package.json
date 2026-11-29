@@ -1,6 +1,6 @@
 {
   "name": "nextidp",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "Sign people in to Next.js, Express, Fastify, Hono and Node apps, and protect NestJS, Express, Fastify, Hono and Next.js APIs, with Next-Identity Server, in one call. Runs on Node and edge runtimes.",
   "keywords": [
     "oidc",
@@ -15,7 +15,8 @@
     "cloudflare-workers",
     "edge",
     "jwt",
-    "idp"
+    "idp",
+    "mcp"
   ],
   "homepage": "https://sajanv88.github.io/next-identity-server/docs/#nextidp",
   "bugs": "https://github.com/sajanv88/next-identity-server/issues",

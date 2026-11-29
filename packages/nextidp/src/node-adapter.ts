@@ -28,6 +28,8 @@ export type NodeAdapter = {
     options?: SessionOptions,
   ): Promise<Session | null>;
   turnAway(req: IncomingMessage, res: ServerResponse, returnTo?: string): void;
+  /** Answers a request for the protected resource metadata and returns true; else false. */
+  resourceMetadata(req: IncomingMessage, res: ServerResponse): Promise<boolean>;
 };
 
 export function nodeAdapter(core: Idp): NodeAdapter {
@@ -49,6 +51,16 @@ export function nodeAdapter(core: Idp): NodeAdapter {
         return true;
       }
       await sendWebResponse(res, await core.handler(request));
+      return true;
+    },
+
+    async resourceMetadata(req, res) {
+      // Only the method and the path matter: the document names the audience, not the Host.
+      const response = core.resourceMetadataResponse(
+        new Request(new URL(req.url ?? "/", "http://localhost"), { method: req.method ?? "GET" }),
+      );
+      if (!response) return false;
+      await sendWebResponse(res, response);
       return true;
     },
 

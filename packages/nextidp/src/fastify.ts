@@ -8,7 +8,7 @@ import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
 import { createIdp, type Idp } from "./idp.js";
 import { nodeAdapter, type SessionOptions } from "./node-adapter.js";
-import { pathOf, urlOf } from "./node-http.js";
+import { pathOf, sendWebResponse, urlOf } from "./node-http.js";
 import type { Session } from "./session.js";
 
 /** A hook for a route's `onRequest` (or `preHandler`): it answers, or lets the request on. */
@@ -49,6 +49,17 @@ export type FastifyIdp = Idp & {
   requireToken(requirements?: TokenRequirements): IdpHook;
   /** The access token `requireToken` checked for this request. */
   tokenOf(request: FastifyRequest): AccessToken | undefined;
+  /**
+   * For an API with `resourceMetadata` on: a plugin that answers its protected resource
+   * metadata (RFC 9728) at `/.well-known/oauth-protected-resource` and the audience's path, so
+   * MCP clients find the auth server. Register it on the app itself, not under a prefix: the
+   * well-known path is at the root, whatever prefix the API's routes have.
+   *
+   * ```ts
+   * await app.register(auth.resourceMetadata());
+   * ```
+   */
+  resourceMetadata(): FastifyPluginAsync;
 };
 
 function authorizationOf(request: FastifyRequest): string | undefined {
@@ -128,6 +139,21 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
       return plugin;
     },
 
+    resourceMetadata() {
+      const plugin: FastifyPluginAsync = async (app: FastifyInstance) => {
+        app.addHook("onRequest", async (request, reply) => {
+          const response = core.resourceMetadataResponse(
+            new Request(new URL(request.url, "http://localhost"), { method: request.method }),
+          );
+          if (!response) return;
+          reply.hijack();
+          await sendWebResponse(reply.raw, response);
+        });
+      };
+      Object.assign(plugin, { [Symbol.for("skip-override")]: true });
+      return plugin;
+    },
+
     requireSession() {
       return async (request, reply) => {
         const session = await sessionFor(request, reply);
@@ -185,7 +211,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
   };
 }
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpConfig, IdpOptions } from "./config.js";
 export {
   IdpError,
@@ -197,6 +223,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
 export type { SessionOptions } from "./node-adapter.js";
 export type {

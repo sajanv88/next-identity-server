@@ -34,6 +34,18 @@ export type IdpOptions = {
    * so only tokens for this API pass.
    */
   acceptOwnTokens?: boolean | undefined;
+  /**
+   * For an API, an MCP server above all: publish its protected resource metadata (RFC 9728),
+   * which tells a client which auth server to sign in with. `audience` must then be an http(s)
+   * URL: the document is served at `/.well-known/oauth-protected-resource` followed by its
+   * path (each adapter's `resourceMetadata()`), and every 401 and 403 names it in
+   * `WWW-Authenticate`. `scopes` are listed as `scopes_supported`, `name` as `resource_name`.
+   * Default off (IDP_RESOURCE_METADATA=true turns it on).
+   */
+  resourceMetadata?:
+    | boolean
+    | { scopes?: readonly string[] | undefined; name?: string | undefined }
+    | undefined;
   /** Where nextidp's routes live. Default `/auth`: the redirect URI is `<appUrl>/auth/callback`. */
   basePath?: string | undefined;
   /** Where a sign-in lands when it wasn't asked to return somewhere. Default `/`. */
@@ -90,7 +102,21 @@ export type ApiConfig = {
   clientSecret: string | undefined;
   /** See IdpOptions.acceptOwnTokens. */
   acceptOwnTokens: boolean;
+  /** See IdpOptions.resourceMetadata: where it's served, and what it says. */
+  resourceMetadata: ResourceMetadataConfig | undefined;
 };
+
+export type ResourceMetadataConfig = {
+  /** The document's URL: the audience's origin, the well-known path, then its path. */
+  url: string;
+  /** Its path alone, for matching a request. */
+  path: string;
+  scopes: string[];
+  name: string | undefined;
+};
+
+/** RFC 9728 3.1: the well-known path goes between the host and the resource's own path. */
+export const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 
 /** What a service needs to get tokens of its own: a confidential client. */
 export type ServiceConfig = {
@@ -265,6 +291,9 @@ export function resolveApiConfig(options: IdpOptions): ApiConfig {
   if (!audience && !problems.some((p) => p.startsWith("audience"))) {
     problems.push("audience (IDP_AUDIENCE) is required to check access tokens: this API's URI");
   }
+  const resourceMetadata = audience
+    ? resourceMetadataConfig(options, env, audience, problems)
+    : undefined;
   if (problems.length > 0 || !issuer || !audience) throw misconfigured(problems);
   return {
     issuer: issuer.href.replace(/\/+$/, ""),
@@ -272,7 +301,40 @@ export function resolveApiConfig(options: IdpOptions): ApiConfig {
     clientId: pick(options.clientId, env, "IDP_CLIENT_ID"),
     clientSecret: pick(options.clientSecret, env, "IDP_CLIENT_SECRET"),
     acceptOwnTokens: options.acceptOwnTokens ?? false,
+    resourceMetadata,
   };
+}
+
+/** Where the protected resource metadata lives and what it lists, when it's on. */
+function resourceMetadataConfig(
+  options: IdpOptions,
+  env: IdpOptions["env"],
+  audience: string,
+  problems: Problems,
+): ResourceMetadataConfig | undefined {
+  const setting = options.resourceMetadata ?? pick(undefined, env, "IDP_RESOURCE_METADATA");
+  if (setting === undefined || setting === false || setting === "false") return undefined;
+  if (typeof setting === "string" && setting !== "true") {
+    problems.push('resourceMetadata (IDP_RESOURCE_METADATA) must be "true" or "false"');
+    return undefined;
+  }
+  const url = URL.canParse(audience) ? new URL(audience) : undefined;
+  if (!url || (url.protocol !== "https:" && url.protocol !== "http:") || url.search || url.hash) {
+    problems.push(
+      "resourceMetadata needs audience (IDP_AUDIENCE) to be an http(s) URL with no query, like https://mcp.example.com/mcp",
+    );
+    return undefined;
+  }
+  const own = url.pathname.replace(/\/+$/, "");
+  const path = `${RESOURCE_METADATA_PATH}${own}`;
+  const details = typeof setting === "object" ? setting : {};
+  const scopes = [...new Set((details.scopes ?? []).map((scope) => scope.trim()))].filter(
+    (scope) => scope !== "" && scope !== "offline_access",
+  );
+  if (scopes.some((scope) => /\s/.test(scope))) {
+    problems.push("resourceMetadata's scopes can't hold spaces");
+  }
+  return { url: `${url.origin}${path}`, path, scopes, name: details.name?.trim() || undefined };
 }
 
 /**

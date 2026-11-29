@@ -106,6 +106,30 @@ export function clientCredentials(
   return tokenRequest(http, discovery, client, form, "service_token_failed");
 }
 
+const TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange";
+const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+
+/**
+ * Token exchange (RFC 8693): the access token this API was called with, traded for one meant
+ * for another API, for the same person, with this client's own credentials.
+ */
+export function exchangeAccessToken(
+  http: Http,
+  discovery: Discovery,
+  client: Client,
+  input: { subjectToken: string; resource: string; scope: string | undefined },
+): Promise<TokenResponse> {
+  const form = new URLSearchParams({
+    grant_type: TOKEN_EXCHANGE_GRANT,
+    subject_token: input.subjectToken,
+    subject_token_type: ACCESS_TOKEN_TYPE,
+    requested_token_type: ACCESS_TOKEN_TYPE,
+    resource: input.resource,
+  });
+  if (input.scope) form.set("scope", input.scope);
+  return tokenRequest(http, discovery, client, form, "token_exchange_failed");
+}
+
 /** Revokes a refresh token at sign-out, when the server offers revocation. Never throws. */
 export async function revokeRefreshToken(
   http: Http,

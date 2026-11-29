@@ -23,6 +23,11 @@ export type AccessToken = {
   expiresAt: number | undefined;
   /** Every claim, or every field of the introspection answer. */
   claims: Record<string, unknown>;
+  /**
+   * The token itself, as the caller sent it: for `exchangeToken`, never to pass on to
+   * another API. Don't log it.
+   */
+  raw: string;
 };
 
 export type TokenRequirements = {
@@ -50,7 +55,7 @@ function list(value: unknown): string[] {
     : [];
 }
 
-function toAccessToken(claims: Record<string, unknown>): AccessToken {
+function toAccessToken(claims: Record<string, unknown>): Omit<AccessToken, "raw"> {
   const subject = typeof claims.sub === "string" ? claims.sub : undefined;
   const clientId =
     typeof claims.client_id === "string"
@@ -70,7 +75,10 @@ function toAccessToken(claims: Record<string, unknown>): AccessToken {
 }
 
 /** Throws insufficient_scope (403) unless every required scope was granted. */
-export function requireScopes(token: AccessToken, required: readonly string[] = []): AccessToken {
+export function requireScopes<T extends Pick<AccessToken, "scopes">>(
+  token: T,
+  required: readonly string[] = [],
+): T {
   const missing = required.filter((scope) => !token.scopes.includes(scope));
   if (missing.length > 0) {
     throw new IdpError("insufficient_scope", `The access token lacks: ${missing.join(" ")}.`, {
@@ -101,7 +109,7 @@ export async function verifyJwtAccessToken(
   token: string,
   keys: JWTVerifyGetKey,
   config: Pick<ApiConfig, "issuer" | "audience">,
-): Promise<AccessToken> {
+): Promise<Omit<AccessToken, "raw">> {
   const { typ } = decodeProtectedHeader(token);
   if (typ === undefined || !ACCESS_TOKEN_TYPES.has(typ.toLowerCase())) {
     throw invalid("The token isn't a JWT access token (its typ isn't at+jwt).");
@@ -143,7 +151,7 @@ export async function introspect(
   discovery: Discovery,
   config: ApiConfig,
   token: string,
-): Promise<AccessToken> {
+): Promise<Omit<AccessToken, "raw">> {
   if (!discovery.introspection_endpoint) {
     throw invalid("The auth server has no introspection endpoint, and the token isn't a JWT.");
   }
@@ -197,18 +205,81 @@ function quoted(value: string): string {
 
 /**
  * The WWW-Authenticate challenge for a refused request (RFC 6750 3): no error code when
- * there was no token at all, else invalid_token or insufficient_scope with the scopes needed.
+ * there was no token at all, else invalid_token or insufficient_scope; then the scopes the
+ * route needs, every one of them, and the protected resource metadata (RFC 9728 5.1) when
+ * the API publishes it, which is how an MCP client finds the auth server.
  */
 export function bearerChallenge(error: IdpError): string {
-  if (error.code === "missing_token") return "Bearer";
-  const parts = [
-    `error=${quoted(error.code === "insufficient_scope" ? "insufficient_scope" : "invalid_token")}`,
-  ];
-  parts.push(`error_description=${quoted(error.message)}`);
-  if (error.code === "insufficient_scope" && error.scopes?.length) {
-    parts.push(`scope=${quoted(error.scopes.join(" "))}`);
+  const parts: string[] = [];
+  if (error.code !== "missing_token") {
+    parts.push(
+      `error=${quoted(error.code === "insufficient_scope" ? "insufficient_scope" : "invalid_token")}`,
+      `error_description=${quoted(error.message)}`,
+    );
   }
-  return `Bearer ${parts.join(", ")}`;
+  if (error.scopes?.length) parts.push(`scope=${quoted(error.scopes.join(" "))}`);
+  if (error.resourceMetadata) parts.push(`resource_metadata=${quoted(error.resourceMetadata)}`);
+  return parts.length > 0 ? `Bearer ${parts.join(", ")}` : "Bearer";
+}
+
+/** The protected resource metadata document (RFC 9728 2). */
+export type ResourceMetadata = {
+  resource: string;
+  authorization_servers: string[];
+  bearer_methods_supported: ["header"];
+  scopes_supported?: string[];
+  resource_name?: string;
+};
+
+export function resourceMetadataDocument(
+  config: Pick<ApiConfig, "issuer" | "audience" | "resourceMetadata">,
+): ResourceMetadata | undefined {
+  const metadata = config.resourceMetadata;
+  if (!metadata) return undefined;
+  return {
+    // Exactly as the auth server lists it: clients compare it as a string.
+    resource: config.audience,
+    authorization_servers: [config.issuer],
+    bearer_methods_supported: ["header"],
+    ...(metadata.scopes.length > 0 ? { scopes_supported: metadata.scopes } : {}),
+    ...(metadata.name ? { resource_name: metadata.name } : {}),
+  };
+}
+
+const METADATA_CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, HEAD, OPTIONS",
+  "access-control-allow-headers": "*",
+};
+
+/**
+ * The answer for a request to the protected resource metadata's path, or undefined for any
+ * other request (or while it's off). Public and the same for everyone, so any origin may read
+ * it: MCP clients in a browser (the MCP Inspector) fetch it too.
+ */
+export function resourceMetadataResponse(
+  config: Pick<ApiConfig, "issuer" | "audience" | "resourceMetadata">,
+  request: { method: string; url: string },
+): Response | undefined {
+  const document = resourceMetadataDocument(config);
+  if (!document || !config.resourceMetadata) return undefined;
+  if (new URL(request.url).pathname.replace(/\/+$/, "") !== config.resourceMetadata.path) {
+    return undefined;
+  }
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: METADATA_CORS });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(null, { status: 405, headers: { allow: "GET, HEAD, OPTIONS" } });
+  }
+  return new Response(request.method === "HEAD" ? null : JSON.stringify(document), {
+    status: 200,
+    headers: {
+      "content-type": "application/json",
+      "cache-control": "public, max-age=3600",
+      ...METADATA_CORS,
+    },
+  });
 }
 
 /** The status, challenge and JSON body to answer a refused request with. */

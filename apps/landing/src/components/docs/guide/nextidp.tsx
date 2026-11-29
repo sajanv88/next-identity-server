@@ -253,6 +253,34 @@ auth.useServiceToken(orders, { scopes: ["orders:read"], resource: "https://order
 
 // Or by hand: await auth.serviceToken({ scopes: ["orders:read"] })`}
       />
+
+      <Subheading id="nextidp-mcp">An MCP server</Subheading>
+      <p className="article__text">
+        With <C>resourceMetadata</C> on, an MCP server publishes its protected resource metadata,
+        and every 401 names it, so MCP clients find this server to sign in with. Its tools call
+        other APIs with <C>exchangeToken</C>: the person's token, traded for one meant for that API,
+        within the client's <C>tokenExchange</C> policy, never passed on.
+      </p>
+      <Code
+        language="ts"
+        title="mcp.ts"
+        label="An MCP server with nextidp/express"
+        code={`import { idp } from "nextidp/express";
+
+const auth = idp({
+  audience: "https://mcp.example.com/mcp", // marked mcp in OAUTH_RESOURCES
+  resourceMetadata: { scopes: ["orders:read"] },
+});
+
+app.use(auth.resourceMetadata()); // /.well-known/oauth-protected-resource/mcp
+app.post("/mcp", auth.requireToken({ scopes: ["orders:read"] }), async (req, res) => {
+  const orders = await auth.exchangeToken({
+    subjectToken: auth.tokenOf(req).raw,
+    resource: "https://orders.example.com",
+  });
+  // … the MCP request, its tools calling the orders API with \`Bearer \${orders}\`
+});`}
+      />
     </Section>
   );
 }

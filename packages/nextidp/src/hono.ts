@@ -40,6 +40,16 @@ export type HonoIdp = Idp & {
    * WWW-Authenticate (RFC 6750); one that can't be checked now (the auth server is down) 503.
    */
   requireToken(requirements?: TokenRequirements): MiddlewareHandler<IdpEnv>;
+  /**
+   * For an API with `resourceMetadata` on: answers its protected resource metadata (RFC 9728)
+   * at `/.well-known/oauth-protected-resource` and the audience's path, so MCP clients find the
+   * auth server; every other request goes on.
+   *
+   * ```ts
+   * app.use(auth.resourceMetadata());
+   * ```
+   */
+  resourceMetadata(): MiddlewareHandler<IdpEnv>;
 };
 
 /**
@@ -137,6 +147,15 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): HonoIdp {
       };
     },
 
+    resourceMetadata() {
+      return async (c, next) => {
+        const response = core.resourceMetadataResponse(c.req.raw);
+        if (response) return response;
+        await next();
+        return undefined;
+      };
+    },
+
     requireToken(requirements = {}) {
       return async (c, next) => {
         let token: AccessToken;
@@ -165,7 +184,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): HonoIdp {
   };
 }
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpConfig, IdpOptions } from "./config.js";
 export {
   IdpError,
@@ -177,6 +196,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
 export type {
   InterceptableClient,

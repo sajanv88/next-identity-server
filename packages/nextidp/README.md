@@ -335,6 +335,7 @@ Pass them to `idp({...})`, or set the variable in brackets. A function works too
 | `resource` (IDP_RESOURCE) | none | An API's URI (RFC 8707): the access token is then a JWT for it. |
 | `audience` (IDP_AUDIENCE) | none: required to check tokens | For an API: its own URI, exactly as in the auth server's `OAUTH_RESOURCES`. Every token must name it. Never taken from `resource`, which is the API an app asks tokens *for*. |
 | `acceptOwnTokens` | `false` | For an API: also accept an opaque token issued to its own `clientId` that doesn't name `audience`. |
+| `resourceMetadata` (IDP_RESOURCE_METADATA) | `false` | For an API, an MCP server above all: publish its protected resource metadata (RFC 9728), `{ scopes, name }` for what it lists ([below](#an-mcp-server)). |
 | `basePath` | `/auth` | Where the routes live. |
 | `afterSignIn` | `/` | Where a sign-in lands without a `returnTo`. |
 | `afterSignOut` | `/` | Where sign-out lands: also the post-logout redirect URI. |
@@ -461,8 +462,12 @@ type AccessToken = {
   audience: string[];
   expiresAt: number | undefined;
   claims: Record<string, unknown>;
+  raw: string;                  // the token as sent: for exchangeToken, never to pass on
 };
 ```
+
+A refusal's challenge names every scope the route needs (`scope="orders:read"`), on the 401
+as well as the 403, and with `resourceMetadata` on, the metadata too.
 
 **Opaque tokens.** A token asked for without `resource` isn't a JWT, and only introspection
 can check it. Pass the API's own `clientId` and `clientSecret` (a confidential client) for
@@ -471,6 +476,63 @@ it's linked to, and nextidp still requires the token to name `audience`: a token
 was issued for something else passes only with `acceptOwnTokens: true`. Answers are kept
 for a minute at most, so a revoked token is refused within a minute. For APIs, prefer JWTs:
 ask for tokens with `resource`.
+
+## An MCP server
+
+An MCP client (Claude, Cursor, VS Code) finds the auth server from the MCP server itself:
+its first call gets a 401 naming the server's protected resource metadata (RFC 9728), which
+names the auth server. Turn it on, with the scopes the tools need:
+
+```ts
+// nextidp/express; the same in nextidp/hono, nextidp/fastify, nextidp/node and nextidp/next
+const auth = idp({
+  issuer: "https://auth.example.com",
+  audience: "https://mcp.example.com/mcp", // exactly as in OAUTH_RESOURCES, marked mcp
+  resourceMetadata: { scopes: ["orders:read"], name: "Orders" },
+});
+
+app.use(auth.resourceMetadata()); // GET /.well-known/oauth-protected-resource/mcp
+app.post("/mcp", auth.requireToken({ scopes: ["orders:read"] }), mcpHandler);
+```
+
+- **The document** is served at `/.well-known/oauth-protected-resource` followed by the
+  audience's path, as RFC 9728 places it, to any origin (an MCP client in a browser reads it
+  too): `resource`, `authorization_servers`, `scopes_supported` (never `offline_access`),
+  `resource_name`. The audience must be an http(s) URL.
+- **Each adapter serves it:** `app.use(auth.resourceMetadata())` in Express and Hono,
+  `await app.register(auth.resourceMetadata())` in Fastify (on the app, not under a prefix),
+  `if (await auth.resourceMetadata(req, res)) return;` on Node's own server, and in Next.js
+  `export const { GET, OPTIONS } = auth.resourceMetadata();` in
+  `app/.well-known/oauth-protected-resource/[[...path]]/route.ts`. Anywhere else,
+  `auth.resourceMetadataResponse(request)` answers a Web `Request` (undefined for any other
+  path).
+- **Every 401 and 403** then says `resource_metadata="<its URL>"` in `WWW-Authenticate`,
+  with every scope the route needs.
+
+### Calling another API for the person
+
+An MCP server mustn't pass the person's token on: it was issued for the MCP server alone.
+With token exchange (RFC 8693) it trades the token for one meant for the API it calls, as the
+same person, with its own client (a confidential one: `clientId` and `clientSecret`), within
+the policy the auth server has for that client (`tokenExchange` in Next-Identity Server's
+provisioning file):
+
+```ts
+const token = auth.tokenOf(req); // checked by requireToken
+const crm = await auth.exchangeToken({
+  subjectToken: token.raw,
+  resource: "https://crm.example.com",
+  scopes: ["crm:read"], // optional: within the token's and the policy's
+});
+await fetch("https://crm.example.com/contacts", { headers: { authorization: `Bearer ${crm}` } });
+```
+
+The exchanged token is kept until a minute before it expires, and never past the token it
+came from, per token, API and scopes; calls at the same time share one request, and a refusal
+isn't kept. A refusal throws `IdpError` with the code `token_exchange_failed` and the auth
+server's error code in the message. The example in
+[apps/example-mcp](https://github.com/sajanv88/next-identity-server/tree/main/apps/example-mcp)
+is a whole MCP server built this way.
 
 ## Calling an API as a service
 
