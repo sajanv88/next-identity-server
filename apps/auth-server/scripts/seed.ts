@@ -5,7 +5,14 @@ import { db } from "@repo/db";
 import { createAuth } from "@/shared/auth/auth-config";
 import { PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
 import { parseEnv } from "@/shared/config/env-schema";
-import { SeedError, seed } from "./seed-core";
+import { parseProvisionFile, provision } from "./provision-core";
+import {
+  EXAMPLE_MCP_SCOPE,
+  exampleMcpClient,
+  exampleMcpResources,
+  SeedError,
+  seed,
+} from "./seed-core";
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -42,6 +49,38 @@ async function main(): Promise<void> {
     `Example app client: ${result.client.status}. Redirect URI ${redirectUri}, after sign-out ${postLogoutRedirectUri}`,
   );
   say(`For apps/example-client, put this in .env:\n  EXAMPLE_CLIENT_ID=${result.client.clientId}`);
+
+  // apps/example-mcp, when this server has its APIs: its own client, to exchange tokens with.
+  const mcpOrigin = process.env.EXAMPLE_MCP_URL?.trim() || "http://mcp.localtest.me:3004";
+  const { mcp, orders } = exampleMcpResources(mcpOrigin);
+  const { oauth } = parsed.env;
+  if (
+    !oauth.mcpResources.includes(mcp) ||
+    !oauth.resources.includes(orders) ||
+    !oauth.apiScopes.includes(EXAMPLE_MCP_SCOPE)
+  ) {
+    say(
+      `Example MCP server: skipped. To try apps/example-mcp, put this in .env and run the seed again:
+  OAUTH_RESOURCES=${mcp} mcp, ${orders}
+  OAUTH_API_SCOPES=${EXAMPLE_MCP_SCOPE}
+  CLIENT_REGISTRATION=open`,
+    );
+    return;
+  }
+  const [client] = await provision(auth, db, {
+    adminEmail: email,
+    file: parseProvisionFile({ clients: [exampleMcpClient(mcpOrigin)] }),
+    oauth,
+  });
+  if (!client) return;
+  say(`Example MCP server client: ${client.status}.`);
+  say(
+    client.clientSecret
+      ? `For apps/example-mcp, put this in .env (the secret is shown only now):
+  EXAMPLE_MCP_CLIENT_ID=${client.clientId}
+  EXAMPLE_MCP_CLIENT_SECRET=${client.clientSecret}`
+      : `For apps/example-mcp: EXAMPLE_MCP_CLIENT_ID=${client.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
+  );
 }
 
 main()

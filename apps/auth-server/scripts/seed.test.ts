@@ -2,7 +2,8 @@
 // makes nothing new.
 import { beforeAll, describe, expect, it } from "vitest";
 import { createHarness } from "@/shared/auth/test-harness";
-import { SeedError, seed } from "./seed-core";
+import { parseProvisionFile, provision } from "./provision-core";
+import { exampleMcpClient, exampleMcpResources, SeedError, seed } from "./seed-core";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -89,5 +90,37 @@ describe("the seed", () => {
         admin: { ...input.admin, password: "not the admin's password" },
       }),
     ).rejects.toThrow(SeedError);
+  });
+});
+
+describe("the example MCP server's client", () => {
+  it("is provisioned with a token exchange policy from its MCP API to its orders API", async () => {
+    const origin = "http://mcp.localtest.me:3004";
+    const { mcp, orders } = exampleMcpResources(origin);
+    const h = await createHarness({
+      oauth: {
+        resources: [mcp, orders],
+        resourceLifetimes: {},
+        mcpResources: [mcp],
+        apiScopes: ["orders:read"],
+        mcpClientHosts: { allowed: "none" },
+        clientRegistration: "open",
+      },
+    });
+    await seed(h.auth, h.database, input);
+    const [client] = await provision(h.auth, h.database, {
+      adminEmail: input.admin.email,
+      file: parseProvisionFile({ clients: [exampleMcpClient(origin)] }),
+      oauth: h.env.oauth,
+    });
+    expect(client).toMatchObject({ name: "Example MCP server", status: "created" });
+    expect(client?.clientSecret).toEqual(expect.any(String));
+    const { rows } = await h.sql(
+      "select grant_types, metadata from oauth_clients where name = 'Example MCP server'",
+    );
+    expect(rows[0]).toMatchObject({
+      grant_types: ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
+      metadata: { token_exchange: [{ from: mcp, to: [orders], scopes: ["orders:read"] }] },
+    });
   });
 });

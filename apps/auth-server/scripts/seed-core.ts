@@ -115,3 +115,31 @@ export async function seed(auth: Auth, database: Executor, input: SeedInput): Pr
     await auth.api.signOut({ headers: session }).catch(() => undefined);
   }
 }
+
+/** The scope the example MCP server's tool needs, and passes on to its orders API. */
+export const EXAMPLE_MCP_SCOPE = "orders:read";
+
+/**
+ * apps/example-mcp's two APIs, from its origin (EXAMPLE_MCP_URL): the MCP server, and the
+ * orders API its tool calls.
+ */
+export function exampleMcpResources(origin: string): { mcp: string; orders: string } {
+  const base = new URL(origin).origin;
+  return { mcp: `${base}/mcp`, orders: `${base}/orders` };
+}
+
+/**
+ * The example MCP server's own client, for the provisioning file: confidential, with a token
+ * exchange policy from its MCP API to the orders API. Its tokens come from people signing in
+ * through MCP clients, which register themselves (CLIENT_REGISTRATION).
+ */
+export function exampleMcpClient(origin: string) {
+  const { mcp, orders } = exampleMcpResources(origin);
+  return {
+    type: "machine" as const,
+    name: "Example MCP server",
+    scopes: [EXAMPLE_MCP_SCOPE],
+    resources: [orders],
+    tokenExchange: [{ from: mcp, to: [orders], scopes: [EXAMPLE_MCP_SCOPE] }],
+  };
+}
