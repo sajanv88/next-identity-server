@@ -152,28 +152,40 @@ const ResourceSchema = v.pipe(
 /** One API's own lifetimes, shorter than the server's: `access=5m`, `refresh=8h`. */
 export type ResourceLifetimes = { accessToken?: number; refreshToken?: number };
 
-export type ResourceConfig = { identifier: string; lifetimes: ResourceLifetimes };
+/**
+ * A configured API: its own lifetimes, and whether it's an MCP server (`mcp`): the API that
+ * MCP clients, which register themselves, may get tokens for (and only through consent).
+ */
+export type ResourceConfig = { identifier: string; lifetimes: ResourceLifetimes; mcp: boolean };
+
+type ResourceOptions = Omit<ResourceConfig, "identifier">;
 
 const LIFETIME_OPTION = /^(access|refresh)=(.+)$/;
 
-function resourceLifetimes(options: string[]): ResourceLifetimes | undefined {
-  const lifetimes: ResourceLifetimes = {};
+/** The words after an entry's URI: `access=5m`, `refresh=8h` and `mcp`, each once at most. */
+function resourceOptions(options: string[]): ResourceOptions | undefined {
+  const parsed: ResourceOptions = { lifetimes: {}, mcp: false };
   for (const option of options) {
+    if (option === "mcp") {
+      if (parsed.mcp) return undefined;
+      parsed.mcp = true;
+      continue;
+    }
     const match = LIFETIME_OPTION.exec(option);
     const seconds = match?.[2] === undefined ? undefined : durationSeconds(match[2]);
     if (!match || seconds === undefined) return undefined;
     const key = match[1] === "access" ? "accessToken" : "refreshToken";
-    if (lifetimes[key] !== undefined) return undefined;
-    lifetimes[key] = seconds;
+    if (parsed.lifetimes[key] !== undefined) return undefined;
+    parsed.lifetimes[key] = seconds;
   }
-  return lifetimes;
+  return parsed;
 }
 
 const words = (entry: string) => entry.trim().split(/\s+/);
 
 /**
- * An OAUTH_RESOURCES entry: the identifier, then optionally its own lifetimes after a space,
- * `https://api.example.com access=5m refresh=8h`.
+ * An OAUTH_RESOURCES entry: the identifier, then optionally, after a space, its own lifetimes
+ * and whether it's an MCP server: `https://mcp.example.com/mcp mcp access=5m refresh=8h`.
  */
 const ResourceEntrySchema = v.pipe(
   v.string(),
@@ -182,12 +194,12 @@ const ResourceEntrySchema = v.pipe(
     "must be absolute URIs such as https://api.example.com, without ? or #",
   ),
   v.check(
-    (entry) => resourceLifetimes(words(entry).slice(1)) !== undefined,
-    "takes its lifetimes after a space, once each, as access=5m or refresh=8h",
+    (entry) => resourceOptions(words(entry).slice(1)) !== undefined,
+    "takes its options after a space, once each: access=5m, refresh=8h or mcp",
   ),
   v.check(
     (entry) => {
-      const { accessToken, refreshToken } = resourceLifetimes(words(entry).slice(1)) ?? {};
+      const { accessToken, refreshToken } = resourceOptions(words(entry).slice(1))?.lifetimes ?? {};
       return (
         (accessToken === undefined || inBounds(accessToken, TOKEN_LIFETIME_BOUNDS.accessToken)) &&
         (refreshToken === undefined || inBounds(refreshToken, TOKEN_LIFETIME_BOUNDS.refreshToken))
@@ -197,7 +209,7 @@ const ResourceEntrySchema = v.pipe(
   ),
   v.transform((entry): ResourceConfig => {
     const [identifier = "", ...options] = words(entry);
-    return { identifier, lifetimes: resourceLifetimes(options) ?? {} };
+    return { identifier, ...(resourceOptions(options) ?? { lifetimes: {}, mcp: false }) };
   }),
 );
 
@@ -401,6 +413,11 @@ export type OAuthApiConfig = {
   resources: string[];
   /** The APIs whose tokens last less than the server's, by identifier. */
   resourceLifetimes: Record<string, ResourceLifetimes>;
+  /**
+   * The APIs that are MCP servers (`mcp` in OAUTH_RESOURCES): the only ones a client that
+   * registered itself (Client ID Metadata Document, dynamic registration) is linked to.
+   */
+  mcpResources: string[];
   /** API scopes, offered beside openid, profile, email and offline_access. */
   apiScopes: string[];
 };
@@ -587,6 +604,9 @@ const EnvSchema = v.pipe(
             ({ lifetimes }) =>
               lifetimes.accessToken !== undefined || lifetimes.refreshToken !== undefined,
           ).map(({ identifier, lifetimes }) => [identifier, lifetimes]),
+        ),
+        mcpResources: env.OAUTH_RESOURCES.filter(({ mcp }) => mcp).map(
+          ({ identifier }) => identifier,
         ),
         apiScopes: env.OAUTH_API_SCOPES,
       },

@@ -590,7 +590,12 @@ describe("APIs: resources, API scopes, client credentials, back-channel logout",
 
   beforeAll(async () => {
     h = await createHarness({
-      oauth: { resources: [api], resourceLifetimes: {}, apiScopes: ["crm", "booking"] },
+      oauth: {
+        resources: [api],
+        resourceLifetimes: {},
+        mcpResources: [],
+        apiScopes: ["crm", "booking"],
+      },
     });
     const admin = await verifiedUser(h, "admin@example.com", ip);
     await h.sql("update users set role = 'admin' where email = $1", ["admin@example.com"]);
@@ -817,6 +822,7 @@ describe("token lifetimes: the server's settings, and an API's own", () => {
   const oauth = {
     resources: [api, shortApi],
     resourceLifetimes: { [shortApi]: { accessToken: 60, refreshToken: 3600 } },
+    mcpResources: [shortApi],
     apiScopes: ["crm"],
   };
   type Credentials = { client_id: string; client_secret?: string | undefined };
@@ -938,19 +944,28 @@ describe("token lifetimes: the server's settings, and an API's own", () => {
     expect(lifetimeOf(forShortApi.access_token)).toBe(60);
   });
 
-  it("writes an API's lifetimes on start, and takes them back out when the setting does", async () => {
-    const policy = async () =>
+  it("writes an API's lifetimes and MCP mark on start, and takes them back out when the setting does", async () => {
+    const policy = async (identifier = shortApi) =>
       (
         await h.sql(
-          "select access_token_ttl, refresh_token_ttl from oauth_resources where identifier = $1",
-          [shortApi],
+          "select access_token_ttl, refresh_token_ttl, metadata from oauth_resources where identifier = $1",
+          [identifier],
         )
       ).rows[0];
-    expect(await policy()).toEqual({ access_token_ttl: 60, refresh_token_ttl: 3600 });
+    expect(await policy()).toEqual({
+      access_token_ttl: 60,
+      refresh_token_ttl: 3600,
+      metadata: { mcp: true },
+    });
+    expect(await policy(api)).toEqual({
+      access_token_ttl: null,
+      refresh_token_ttl: null,
+      metadata: null,
+    });
 
-    // The same database, restarted without the API's own lifetimes.
+    // The same database, restarted without the API's own lifetimes or its MCP mark.
     const restarted = createAuth({
-      env: { ...h.env, oauth: { ...oauth, resourceLifetimes: {} } },
+      env: { ...h.env, oauth: { ...oauth, resourceLifetimes: {}, mcpResources: [] } },
       database: h.database,
       sendEmail: h.sendEmail,
     });
@@ -962,7 +977,11 @@ describe("token lifetimes: the server's settings, and an API's own", () => {
       }),
     );
     expect(response.expires_in).toBe(lifetimes.accessToken);
-    expect(await policy()).toEqual({ access_token_ttl: null, refresh_token_ttl: null });
+    expect(await policy()).toEqual({
+      access_token_ttl: null,
+      refresh_token_ttl: null,
+      metadata: null,
+    });
   });
 });
 
