@@ -1,0 +1,39 @@
+# Screenshots for the guide
+
+Takes every screenshot in the guide (`apps/landing/src/content/docs`) from the auth server's production image, the way it runs in a deployment: behind TLS, sending email over SMTP with TLS, on a database of its own. One command, and the same pictures every time. This is tooling only: nothing here is shipped.
+
+```sh
+cd tools/screenshots
+pnpm install
+pnpm exec playwright install chromium   # once
+pnpm shots
+```
+
+It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Windows brings is found by itself; `OPENSSL` names another). Ports 8443 and 55433 on 127.0.0.1 must be free. Your `.env` and your database aren't touched: everything it starts is removed at the end.
+
+| Option | What it does |
+|---|---|
+| `--image <tag>` | The image to run, `auth-server:shots` by default. Built from `apps/auth-server/Dockerfile` when it doesn't exist. |
+| `--build` | Build the image again first, after a change to the app. |
+| `--only <names>` | Only these shots, by name, comma-separated: `--only mcp-consent,mcp-clients`. |
+| `--keep` | Leave the server running at `https://auth.localtest.me:8443` afterwards, `admin@localtest.me` with the password in `.work/admin-password.txt`. |
+
+## What it does
+
+1. **A CA of its own** (`openssl`), and one certificate from it for `auth.localtest.me` and the SMTP sink. The browser is told to accept it; the auth server trusts it through `NODE_EXTRA_CA_CERTS`, and checks it as it would any SMTP server's.
+2. **A private Docker network** with Postgres (compose.yaml's image, by digest), an SMTP sink (`server/smtp-sink.mjs`: TLS on 465, keeps each email in `.work/mail`) and a TLS proxy (`server/https-proxy.mjs`: `https://auth.localtest.me:8443` to the server, with `X-Forwarded-For`), both on the image's own Node.
+3. **The data**, through the repo's own scripts against that database: `pnpm db:migrate`, `pnpm db:seed` (the admin and the example app), `pnpm clients:provision data/clients.json`, and `data/people.sql` for the admin's user page (Ada Lovelace, her two devices, and Grace Hopper's changes in her history). The secret and the admin's password are made for the run and never shown.
+4. **The server, three times**, each with the settings its shots need, and Chromium driving it (`capture.ts`): a 1280×800 window at 1.5× (1920×1200 pixels), light, UTC, reduced motion, from the documentation address `203.0.113.50`.
+5. **Into the guide's folder**: WebP for the sign-in and consent pages, PNG for the rest.
+
+| Server | Shots |
+|---|---|
+| `APP_NAME=Sajan's Org`, one API (`https://crm.localtest.me`, scope `crm`) | `sign-in`, `admin-clients`, `new-client`, `client-secret`, `sessions`, `admin-user`, `consent`, `email` |
+| The same, with Google, Microsoft and GitHub (placeholder keys: the buttons are only shown) | `social-sign-in` |
+| An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (Cursor registers itself with it, as Cursor does, and asks the admin), `mcp-clients` (the clients page after) |
+
+`two-factor.png` isn't taken here: its QR code and setup key change with every run, and it has no name in it.
+
+## When a shot fails
+
+The steps find things by their role and name, as the end-to-end suite does (`apps/tests`), so a changed label breaks the step that looks for it. `--keep` leaves the server up to look; `docker logs screenshots-auth` has the server's log.

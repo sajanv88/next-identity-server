@@ -1,0 +1,281 @@
+// The screenshots themselves, one function per server setup (run.ts starts each). Every page
+// is a 1280×800 window at 1.5× (1920×1200 pixels), light, UTC, still (reduced motion).
+import { createHash, randomBytes } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+  request,
+} from "playwright";
+
+const say = (line: string) => process.stdout.write(`${line}\n`);
+
+export type Capture = {
+  browser: Browser;
+  /** The auth server, behind the TLS proxy. */
+  auth: string;
+  admin: { email: string; password: string };
+  /** Where the raw PNGs go. */
+  out: string;
+  /** Where the SMTP sink keeps what it was sent. */
+  mail: string;
+  /** The CRM client's ID, for its consent screen. */
+  crmClientId: string;
+  /** Only these shots, when given. */
+  only: Set<string> | undefined;
+};
+
+/** The URI the MCP server's resource is listed under, marked mcp in OAUTH_RESOURCES. */
+export const MCP_RESOURCE = "https://mcp.localtest.me/mcp";
+export const CRM_RESOURCE = "https://crm.localtest.me";
+
+/** The address the sessions list shows: a documentation one (RFC 5737), passed on by the proxy. */
+const FORWARDED = { "x-forwarded-for": "203.0.113.50" };
+
+const CONTEXT: BrowserContextOptions = {
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1.5,
+  ignoreHTTPSErrors: true,
+  reducedMotion: "reduce",
+  locale: "en-US",
+  timezoneId: "UTC",
+  colorScheme: "light",
+  userAgent:
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+  extraHTTPHeaders: FORWARDED,
+};
+
+const field = (scope: Page | Locator, name: string) =>
+  scope.getByRole("textbox", { name, exact: true });
+
+async function visible(locator: Locator): Promise<void> {
+  await locator.first().waitFor({ state: "visible", timeout: 30_000 });
+}
+
+/** Waits for the page to be done: requests, fonts, and the pointer out of the way. */
+async function settle(page: Page): Promise<void> {
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+}
+
+async function shoot(
+  c: Capture,
+  target: Page | Locator,
+  name: string,
+  options: { fullPage?: boolean } = {},
+): Promise<void> {
+  if (c.only && !c.only.has(name)) return;
+  await target.screenshot({ path: join(c.out, `${name}.png`), animations: "disabled", ...options });
+  say(`  ${name}`);
+}
+
+/** Presses `trigger` until `dialog` shows: a press before React hydrates does nothing. */
+async function openDialog(trigger: Locator, dialog: Locator): Promise<void> {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await trigger.click();
+    try {
+      await dialog.waitFor({ state: "visible", timeout: 1_000 });
+      return;
+    } catch {
+      // not hydrated yet
+    }
+  }
+  throw new Error("The dialog didn't open.");
+}
+
+async function signIn(c: Capture, page: Page): Promise<void> {
+  await page.goto(`${c.auth}/login`);
+  await field(page, "Email").fill(c.admin.email);
+  await field(page, "Password").fill(c.admin.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL(`${c.auth}/account/security`);
+}
+
+/** An authorization request with PKCE, for the consent screen it leads to. */
+function authorizeUrl(
+  c: Capture,
+  query: { clientId: string; redirectUri: string; scope: string; resource: string },
+): string {
+  const url = new URL(`${c.auth}/api/auth/oauth2/authorize`);
+  url.search = new URLSearchParams({
+    response_type: "code",
+    client_id: query.clientId,
+    redirect_uri: query.redirectUri,
+    scope: query.scope,
+    state: "screenshots",
+    code_challenge: createHash("sha256")
+      .update(randomBytes(32).toString("base64url"))
+      .digest("base64url"),
+    code_challenge_method: "S256",
+    resource: query.resource,
+  }).toString();
+  return url.toString();
+}
+
+async function consent(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await visible(page.getByRole("heading", { name: /^Allow .+ to use your account\?$/ }));
+  await settle(page);
+}
+
+/** Everything without social sign-in or MCP: the sign-in page, the admin, consent, the email. */
+export async function capturePlain(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+
+  await page.goto(`${c.auth}/login`);
+  await settle(page);
+  await shoot(c, page, "sign-in");
+
+  await signIn(c, page);
+
+  await page.goto(`${c.auth}/admin/clients`);
+  await visible(page.getByRole("row", { name: /Nightly jobs/ }));
+  await settle(page);
+  await shoot(c, page, "admin-clients");
+
+  // A new client, as an admin fills it in, then its secret.
+  const dialog = page.getByRole("dialog");
+  await openDialog(page.getByRole("button", { name: "New client" }), dialog);
+  await field(dialog, "Name").fill("Sajan's Org Billing");
+  await dialog.getByRole("radio", { name: /^Confidential/ }).click();
+  await field(dialog, "Redirect URIs").fill("https://billing.localtest.me/callback");
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "new-client");
+  await dialog.getByRole("button", { name: "Create client" }).click();
+  await visible(dialog.getByRole("heading", { name: "Sajan's Org Billing is ready" }));
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "client-secret");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.goto(`${c.auth}/account/security/sessions`);
+  await visible(page.getByText("This device"));
+  await settle(page);
+  await shoot(c, page, "sessions");
+
+  await page.goto(`${c.auth}/admin/users?q=ada%40example.com`);
+  await page.getByRole("link", { name: "Ada Lovelace", exact: true }).click();
+  await visible(page.getByRole("heading", { level: 1, name: "Ada Lovelace" }));
+  await visible(page.getByText("Two-factor reset"));
+  await settle(page);
+  await shoot(c, page, "admin-user", { fullPage: true });
+
+  await consent(
+    page,
+    authorizeUrl(c, {
+      clientId: c.crmClientId,
+      redirectUri: "https://app.localtest.me/callback",
+      scope: "openid profile email crm",
+      resource: CRM_RESOURCE,
+    }),
+  );
+  await shoot(c, page, "consent");
+
+  // The reset email, as the server sent it to the sink, drawn on its own.
+  const before = new Set(readdirSync(c.mail));
+  const guest = await (await c.browser.newContext(CONTEXT)).newPage();
+  await guest.goto(`${c.auth}/forgot-password`);
+  await field(guest, "Email").fill(c.admin.email);
+  await guest.getByRole("button", { name: "Send reset link" }).click();
+  let mail = "";
+  for (let i = 0; i < 40 && !mail; i++) {
+    await guest.waitForTimeout(250);
+    mail = readdirSync(c.mail).find((file) => !before.has(file)) ?? "";
+  }
+  if (!mail) throw new Error("No email reached the sink.");
+  const view = await (
+    await c.browser.newContext({ ...CONTEXT, viewport: { width: 760, height: 640 } })
+  ).newPage();
+  await view.setContent(htmlOf(readFileSync(join(c.mail, mail), "utf8")), { waitUntil: "load" });
+  await view.waitForTimeout(300);
+  await shoot(c, view, "email");
+}
+
+/** The sign-in page with Google, Microsoft and GitHub on. */
+export async function captureSocial(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await page.goto(`${c.auth}/login`);
+  await visible(page.getByRole("button", { name: /Google/ }));
+  await settle(page);
+  await shoot(c, page, "social-sign-in");
+}
+
+/**
+ * MCP, with CLIENT_REGISTRATION=token: an admin makes a registration token, an MCP client
+ * (Cursor, as it registers) registers itself with it and asks the person, and the clients page
+ * then shows the token, the registered client and the MCP server's token exchange.
+ */
+export async function captureMcp(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await signIn(c, page);
+
+  await page.goto(`${c.auth}/admin/clients`);
+  const dialog = page.getByRole("dialog");
+  await openDialog(page.getByRole("button", { name: "New token" }), dialog);
+  await field(dialog, "Name").fill("Cursor for the team");
+  await dialog.getByRole("button", { name: "Create token" }).click();
+  await visible(dialog.getByRole("heading", { name: "Cursor for the team is ready" }));
+  const token = (await dialog.locator("code").first().textContent())?.trim() ?? "";
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "registration-token");
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  // Cursor's registration: no application_type, no secret, its own scheme as the redirect.
+  const redirectUri = "cursor://anysphere.cursor-mcp/oauth/callback";
+  const api = await request.newContext({ ignoreHTTPSErrors: true, extraHTTPHeaders: FORWARDED });
+  const registered = await api.post(`${c.auth}/api/auth/oauth2/register`, {
+    headers: { authorization: `Bearer ${token}` },
+    data: {
+      client_name: "Cursor",
+      redirect_uris: [redirectUri],
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+      token_endpoint_auth_method: "none",
+    },
+  });
+  if (registered.status() !== 201) {
+    throw new Error(`Registration failed: ${registered.status()} ${await registered.text()}`);
+  }
+  const { client_id: clientId } = (await registered.json()) as { client_id: string };
+  await api.dispose();
+
+  await consent(
+    page,
+    authorizeUrl(c, { clientId, redirectUri, scope: "crm", resource: MCP_RESOURCE }),
+  );
+  await shoot(c, page, "mcp-consent");
+
+  await page.goto(`${c.auth}/admin/clients`);
+  await visible(page.getByText("Registered", { exact: true }));
+  await settle(page);
+  await shoot(c, page, "mcp-clients", { fullPage: true });
+}
+
+/** The HTML part of a message, quoted-printable or base64 decoded. */
+function htmlOf(message: string): string {
+  const boundary = /boundary="?([^";\r\n]+)"?/i.exec(message)?.[1];
+  const parts = boundary ? message.split(`--${boundary}`) : [message];
+  const part = parts.find((p) => /content-type:\s*text\/html/i.test(p));
+  if (!part) throw new Error("The email has no HTML part.");
+  const split = part.search(/\r?\n\r?\n/);
+  const headers = part.slice(0, split);
+  const body = part.slice(split).trim();
+  if (/content-transfer-encoding:\s*base64/i.test(headers)) {
+    return Buffer.from(body, "base64").toString("utf8");
+  }
+  if (/content-transfer-encoding:\s*quoted-printable/i.test(headers)) {
+    const bytes = body
+      .replace(/=\r?\n/g, "")
+      .replace(/=([0-9A-F]{2})/gi, (_, hex: string) =>
+        String.fromCharCode(Number.parseInt(hex, 16)),
+      );
+    return Buffer.from(bytes, "latin1").toString("utf8");
+  }
+  return body;
+}

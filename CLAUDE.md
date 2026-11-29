@@ -54,6 +54,8 @@ apps/landing/                the project's landing page on :3002: `output: "expo
 apps/auth-server/Dockerfile  standalone image; build context is the repo root
 packages/tsconfig/       shared tsconfig (base.json)
 packages/nextidp/        `nextidp` on npm: an app's side of sign-in (published by nextidp-release.yaml)
+tools/loadtest/          k6 load tests and a user seed; its own pnpm root, not in the workspace
+tools/screenshots/       `pnpm shots`: the guide's screenshots from the production image behind TLS, on a throwaway database (README); its own pnpm root
 charts/auth-server/          Helm chart, one per app
 .github/workflows/       pr.yaml, main.yaml, release.yaml, e2e.yaml, pages.yaml
 ```
@@ -94,7 +96,7 @@ charts/auth-server/          Helm chart, one per app
 ## Delivery
 
 PR → `pr.yaml` checks (Biome, stylelint, typecheck, build, Docker build + health check, helm lint + kubeconform). Nothing is published. A first `changes` job sorts the diff, so each part is checked only when it changed: `quality` and `build` for any code (both `turbo --affected`, so a nextidp change never tests or builds the auth server, nor the other way round), `docker`, `helm`, `db` and the seed build for what goes into the auth server's image (the same list as `main.yaml`'s `paths-ignore`), and `nextidp` (build, publint, Are the Types Wrong) for the package or the root config it builds on. A skipped job counts as passed for required checks.
-Merge to `main` → `main.yaml` builds the image once (amd64 + arm64) and pushes `ghcr.io/sajanv88/auth-server:sha-<short-sha>` and `:main`, unless the push changed only what isn't in the image (its `paths-ignore`: `apps/landing`, `apps/example-client`, `apps/example-mcp`, `apps/tests`, `packages/nextidp`, `pages.yaml`, `e2e.yaml`, `nextidp-release.yaml`, Markdown); `workflow_dispatch` builds main's head by hand.
+Merge to `main` → `main.yaml` builds the image once (amd64 + arm64) and pushes `ghcr.io/sajanv88/auth-server:sha-<short-sha>` and `:main`, unless the push changed only what isn't in the image (its `paths-ignore`: `apps/landing`, `apps/example-client`, `apps/example-mcp`, `apps/tests`, `tools`, `packages/nextidp`, `pages.yaml`, `e2e.yaml`, `nextidp-release.yaml`, Markdown); `workflow_dispatch` builds main's head by hand.
 Tag `vX.Y.Z` → `release.yaml` retags that commit's image as `:vX.Y.Z` and `:latest` (no rebuild; for a commit `main.yaml` skipped, the nearest earlier image on main, and only if nothing in the image changed since: `in_image()` mirrors the `paths-ignore`), pushes the chart to `oci://ghcr.io/sajanv88/charts/auth-server` at `X.Y.Z`, and creates the GitHub Release.
 End-to-end: `apps/tests` starts the auth server, `example-client` and `example-mcp` (`scripts/serve.ts`); `08-mcp.feature` plays an MCP client (the 401, the metadata, registration with `CLIENT_REGISTRATION=open`, sign-in and consent, the tool) and skips without `EXAMPLE_MCP_CLIENT_ID`/`EXAMPLE_MCP_CLIENT_SECRET`, which `pnpm db:seed` prints when `OAUTH_RESOURCES` has the example's two APIs (`exampleMcpClient` in `seed-core.ts`, through `provision()`); `e2e.yaml` sets those settings and reads the credentials from the seed's output, masking the secret.
 Tag `nextidp-vX.Y.Z` → `nextidp-release.yaml` checks the tag against `packages/nextidp/package.json` and main, tests, builds and checks the package, publishes it to npm with trusted publishing (OIDC, no npm token; the job runs in the `npm` environment, whose reviewers approve it), and creates a GitHub Release from its changelog.

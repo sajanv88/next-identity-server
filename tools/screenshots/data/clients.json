@@ -1,0 +1,17 @@
+{
+  "clients": [
+    {
+      "type": "web",
+      "name": "Sajan's Org CRM",
+      "redirectUris": ["https://app.localtest.me/callback"],
+      "scopes": ["crm"],
+      "resources": ["https://crm.localtest.me"]
+    },
+    {
+      "type": "machine",
+      "name": "Nightly jobs",
+      "scopes": ["crm"],
+      "resources": ["https://crm.localtest.me"]
+    }
+  ]
+}

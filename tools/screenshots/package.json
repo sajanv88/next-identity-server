@@ -1,0 +1,23 @@
+{
+  "name": "auth-server-screenshots",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Takes the guide's screenshots from the production image behind TLS, on a throwaway database. Not part of the pnpm workspace.",
+  "type": "module",
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "shots": "node run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "playwright": "1.65.1",
+    "sharp": "0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "typescript": "7.0.2"
+  }
+}
