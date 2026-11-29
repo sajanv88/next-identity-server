@@ -32,6 +32,11 @@ export type NodeIdp = Idp & {
     res: ServerResponse,
     returnTo?: string,
   ): Promise<Session | null>;
+  /**
+   * For an API with `resourceMetadata` on: answers a request for its protected resource
+   * metadata (RFC 9728) and returns true; any other path is left to you, and it returns false.
+   */
+  resourceMetadata(req: IncomingMessage, res: ServerResponse): Promise<boolean>;
 };
 
 /**
@@ -58,6 +63,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NodeIdp {
     ...core,
     handle: node.handle,
     session: node.session,
+    resourceMetadata: node.resourceMetadata,
     async requireSession(req, res, returnTo) {
       const session = await node.session(req, res);
       if (!session) node.turnAway(req, res, returnTo);
@@ -66,7 +72,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NodeIdp {
   };
 }
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpConfig, IdpOptions } from "./config.js";
 export {
   IdpError,
@@ -78,6 +84,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
 export type { SessionOptions } from "./node-adapter.js";
 export type {

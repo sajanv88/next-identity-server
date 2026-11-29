@@ -45,6 +45,8 @@ export type IdpErrorCode =
   | "insufficient_scope"
   /** The token endpoint refused this service's client credentials, or didn't answer. */
   | "service_token_failed"
+  /** The token endpoint refused a token exchange (RFC 8693), or didn't answer. */
+  | "token_exchange_failed"
   /** A back-channel logout request's token didn't verify, or isn't a logout token. */
   | "invalid_logout_token";
 
@@ -73,18 +75,29 @@ export class IdpError extends Error {
    * the status to answer the caller with (401 or 403).
    */
   readonly status: number | undefined;
-  /** For insufficient_scope: the scopes the route needs, for the WWW-Authenticate challenge. */
+  /** For a token error: the scopes the route needs, for the WWW-Authenticate challenge. */
   readonly scopes: readonly string[] | undefined;
+  /**
+   * For a token error: this API's protected resource metadata (RFC 9728), named in the
+   * challenge so a client (an MCP client) can find the auth server.
+   */
+  readonly resourceMetadata: string | undefined;
 
   constructor(
     code: IdpErrorCode,
     message: string,
-    options?: { status?: number; cause?: unknown; scopes?: readonly string[] },
+    options?: {
+      status?: number | undefined;
+      cause?: unknown;
+      scopes?: readonly string[] | undefined;
+      resourceMetadata?: string | undefined;
+    },
   ) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.code = code;
     this.status = options?.status;
     this.scopes = options?.scopes;
+    this.resourceMetadata = options?.resourceMetadata;
   }
 }
 

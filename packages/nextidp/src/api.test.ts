@@ -268,7 +268,7 @@ describe("Express-style middleware", () => {
   });
 
   it("answers 401 without a token, 401 for a bad one and 403 for a missing scope", async () => {
-    expect(await call()).toMatchObject({ status: 401, challenge: "Bearer" });
+    expect(await call()).toMatchObject({ status: 401, challenge: 'Bearer scope="orders:read"' });
     expect(await call("Bearer not-a-jwt")).toMatchObject({ status: 401 });
     const readless = await issuer.accessToken({ scope: "openid" });
     const scoped = await call(`Bearer ${readless}`);
@@ -308,7 +308,7 @@ describe("Next.js route handlers", () => {
     expect(await ok.json()).toEqual({ subject: "user-1" });
     const refused = await handler(request(), {});
     expect(refused.status).toBe(401);
-    expect(refused.headers.get("www-authenticate")).toBe("Bearer");
+    expect(refused.headers.get("www-authenticate")).toBe('Bearer scope="orders:read"');
   });
 });
 
@@ -368,7 +368,10 @@ describe("NestJS", () => {
   };
 
   it("guards every route, and @Public() opens one", async () => {
-    expect(await call("/orders")).toMatchObject({ status: 401, challenge: "Bearer" });
+    expect(await call("/orders")).toMatchObject({
+      status: 401,
+      challenge: 'Bearer scope="orders:read"',
+    });
     expect(await call("/orders/health")).toMatchObject({ status: 200, body: { ok: true } });
   });
 

@@ -189,6 +189,30 @@ export async function fakeIssuer(options: { endSession?: boolean; userinfo?: boo
         ...(scope ? { scope } : {}),
       });
     }
+    if (form.get("grant_type") === "urn:ietf:params:oauth:grant-type:token-exchange") {
+      // As the API's own client, as Next-Identity Server requires: confidential, with Basic.
+      if (
+        headers.get("authorization") !== `Basic ${btoa(`${API_CLIENT_ID}:${API_CLIENT_SECRET}`)}`
+      ) {
+        return json({ error: "invalid_client" }, 401);
+      }
+      if (
+        !form.get("subject_token") ||
+        form.get("subject_token_type") !== "urn:ietf:params:oauth:token-type:access_token"
+      ) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      if (form.get("resource")?.includes("forbidden")) {
+        return json({ error: "invalid_target" }, 400);
+      }
+      return json({
+        access_token: random(),
+        issued_token_type: "urn:ietf:params:oauth:token-type:access_token",
+        token_type: "Bearer",
+        expires_in: settings.accessTokenLifetime,
+        scope: form.get("scope") ?? "orders:read",
+      });
+    }
     return json({ error: "unsupported_grant_type" }, 400);
   }
 

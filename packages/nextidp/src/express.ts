@@ -55,6 +55,16 @@ export type ExpressIdp = Idp & {
    * ```
    */
   requireToken(requirements?: TokenRequirements): Middleware;
+  /**
+   * For an API with `resourceMetadata` on: answers its protected resource metadata (RFC 9728)
+   * at `/.well-known/oauth-protected-resource` and the audience's path, so MCP clients find the
+   * auth server. Mount it on the app, before anything that needs a token:
+   *
+   * ```ts
+   * app.use(auth.resourceMetadata());
+   * ```
+   */
+  resourceMetadata(): Middleware;
   /** The access token `requireToken` checked for this request. */
   tokenOf(req: IncomingMessage): AccessToken | undefined;
 };
@@ -142,11 +152,19 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): ExpressIdp {
       };
     },
 
+    resourceMetadata() {
+      return (req, res, next) => {
+        node.resourceMetadata(req, res).then((handled) => {
+          if (!handled) next();
+        }, next);
+      };
+    },
+
     tokenOf: (req) => (req as IdpRequest).idp?.token,
   };
 }
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpConfig, IdpOptions } from "./config.js";
 export {
   IdpError,
@@ -158,6 +176,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
 export type { SessionOptions } from "./node-adapter.js";
 export type {

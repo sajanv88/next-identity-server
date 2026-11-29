@@ -3,7 +3,10 @@ import {
   bearerToken,
   introspect,
   isJwt,
+  type ResourceMetadata,
   requireScopes,
+  resourceMetadataDocument,
+  resourceMetadataResponse,
   type TokenRequirements,
   tokenRefusal,
   verifyJwtAccessToken,
@@ -25,7 +28,8 @@ import {
   writeCookie,
 } from "./cookies.js";
 import { createDiscovery, type Discovery } from "./discovery.js";
-import { IdpError, isIdpError, type SignInErrorCode } from "./errors.js";
+import { IdpError, isIdpError, isTokenError, type SignInErrorCode } from "./errors.js";
+import { createTokenExchange, type ExchangeTokenOptions, type TokenExchange } from "./exchange.js";
 import { createIdpHttp, type Http } from "./http.js";
 import { createKeys, verifyIdToken } from "./id-token.js";
 import { verifyLogoutToken } from "./logout-token.js";
@@ -114,6 +118,32 @@ export type Idp = {
   ): Promise<AccessToken>;
   /** The 401 or 403 for a refused token, with its WWW-Authenticate challenge (RFC 6750). */
   tokenErrorResponse(error: IdpError): Response;
+  /**
+   * This API's protected resource metadata (RFC 9728), with `resourceMetadata` on: the auth
+   * server to sign in with, and the scopes. MCP clients read it to find the auth server.
+   */
+  resourceMetadataDocument(): ResourceMetadata;
+  /**
+   * The answer to a request for the protected resource metadata (at
+   * `/.well-known/oauth-protected-resource` and the audience's path), or undefined for any
+   * other request, or while `resourceMetadata` is off. The adapters' `resourceMetadata()`
+   * serve it.
+   */
+  resourceMetadataResponse(request: Request): Response | undefined;
+
+  /**
+   * Token exchange (RFC 8693), for an MCP server that calls another API as the person: the
+   * access token it was called with, traded for one meant for `resource`, with this
+   * service's credentials (`clientId` and `clientSecret`) and within the policy the auth
+   * server has for it. Kept until a minute before it expires, never past the token it came
+   * from; calls at the same time share one request. Throws IdpError("token_exchange_failed")
+   * when the auth server refuses or doesn't answer.
+   *
+   * ```ts
+   * const crm = await auth.exchangeToken({ subjectToken: token.raw, resource: "https://crm.example.com" });
+   * ```
+   */
+  exchangeToken(options: ExchangeTokenOptions): Promise<string>;
 
   /**
    * This service's own access token (client credentials), to call another API as itself.
@@ -186,7 +216,7 @@ type State = Shared & {
 type ApiState = Shared & {
   config: ApiConfig;
   /** Introspection answers, by the token's SHA-256, kept at most a minute. */
-  introspected: Map<string, { token: AccessToken; until: number }>;
+  introspected: Map<string, { token: Omit<AccessToken, "raw">; until: number }>;
 };
 
 /** How long an introspection answer is kept: a revoked token is refused within a minute. */
@@ -260,6 +290,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
   let state: State | undefined;
   let apiState: ApiState | undefined;
   let serviceTokens: ServiceTokens | undefined;
+  let tokenExchange: TokenExchange | undefined;
   const shared = new Map<string, Shared>();
   let resolvedOptions: IdpOptions | undefined;
 
@@ -315,6 +346,14 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     return serviceTokens;
   };
 
+  const exchangeReady = (): TokenExchange => {
+    if (tokenExchange) return tokenExchange;
+    const config = resolveServiceConfig(optionsOf());
+    const { http, discovery } = sharedFor(config.issuer);
+    tokenExchange = createTokenExchange({ http, discovery, config });
+    return tokenExchange;
+  };
+
   const introspectCached = async (s: ApiState, discovery: Discovery, token: string) => {
     const key = await sha256(token);
     const now = Date.now();
@@ -337,13 +376,29 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     return checked;
   };
 
+  /**
+   * A token refusal, with what the challenge names besides the error: every scope the route
+   * needs, and the protected resource metadata when it's on.
+   */
+  const refusalFor = (error: IdpError, s: ApiState, requirements: TokenRequirements) =>
+    new IdpError(error.code, error.message, {
+      status: error.status,
+      cause: error.cause,
+      scopes: requirements.scopes?.length ? requirements.scopes : error.scopes,
+      resourceMetadata: s.config.resourceMetadata?.url,
+    });
+
   const verifyAccessToken = async (token: string, requirements: TokenRequirements = {}) => {
     const s = apiReady();
-    const discovery = await s.discovery();
-    const checked = isJwt(token)
-      ? await verifyJwtAccessToken(token, s.keys(discovery.jwks_uri), s.config)
-      : await introspectCached(s, discovery, token);
-    return requireScopes(checked, requirements.scopes);
+    try {
+      const discovery = await s.discovery();
+      const checked = isJwt(token)
+        ? await verifyJwtAccessToken(token, s.keys(discovery.jwks_uri), s.config)
+        : await introspectCached(s, discovery, token);
+      return { ...requireScopes(checked, requirements.scopes), raw: token };
+    } catch (error) {
+      throw isTokenError(error) ? refusalFor(error, s, requirements) : error;
+    }
   };
 
   const fail = (error: unknown): IdpError => {
@@ -760,10 +815,14 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
 
     verifyAccessToken,
 
-    async verifyBearer(authorization, requirements) {
+    async verifyBearer(authorization, requirements = {}) {
       const token = bearerToken(authorization);
       if (!token) {
-        throw new IdpError("missing_token", "An access token is required.", { status: 401 });
+        throw refusalFor(
+          new IdpError("missing_token", "An access token is required.", { status: 401 }),
+          apiReady(),
+          requirements,
+        );
       }
       return verifyAccessToken(token, requirements);
     },
@@ -775,6 +834,21 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
         headers: refusal.headers,
       });
     },
+
+    resourceMetadataDocument() {
+      const document = resourceMetadataDocument(apiReady().config);
+      if (!document) {
+        throw new IdpError(
+          "misconfigured",
+          "nextidp is misconfigured: resourceMetadata (IDP_RESOURCE_METADATA) is off.",
+        );
+      }
+      return document;
+    },
+
+    resourceMetadataResponse: (request) => resourceMetadataResponse(apiReady().config, request),
+
+    exchangeToken: async (options) => exchangeReady().exchange(options),
 
     serviceToken: async (options) => serviceReady().get(options),
 

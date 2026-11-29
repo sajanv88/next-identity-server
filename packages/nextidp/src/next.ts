@@ -46,6 +46,16 @@ export type NextIdp = Idp & {
    * );
    * ```
    */
+  /**
+   * For an API with `resourceMetadata` on: its protected resource metadata (RFC 9728), so MCP
+   * clients find the auth server. In
+   * `app/.well-known/oauth-protected-resource/[[...path]]/route.ts`:
+   * `export const { GET, OPTIONS } = auth.resourceMetadata();`
+   */
+  resourceMetadata(): {
+    GET: (request: Request) => Response;
+    OPTIONS: (request: Request) => Response;
+  };
   withToken<Context extends object = object>(
     requirements: TokenRequirements,
     handler: (
@@ -107,6 +117,13 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NextIdp {
     ...core,
 
     routes: () => ({ GET: handle, POST: handle }),
+
+    resourceMetadata() {
+      // Another path under the well-known one (a resource this API isn't) is not found.
+      const answer = (request: Request) =>
+        core.resourceMetadataResponse(request) ?? new Response("Not found", { status: 404 });
+      return { GET: answer, OPTIONS: answer };
+    },
 
     session,
 
@@ -178,7 +195,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NextIdp {
   };
 }
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpConfig, IdpOptions } from "./config.js";
 export {
   IdpError,
@@ -190,6 +207,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
 export type {
   InterceptableClient,

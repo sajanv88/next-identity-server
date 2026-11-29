@@ -171,9 +171,10 @@ export class IdpModule {
 }
 Module({})(IdpModule);
 
-export type { AccessToken, TokenRequirements } from "./access-token.js";
+export type { AccessToken, ResourceMetadata, TokenRequirements } from "./access-token.js";
 export type { ApiConfig, IdpOptions } from "./config.js";
 export { IdpError, isIdpError, isTokenError, type TokenErrorCode } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export { createIdp as idp, type Idp } from "./idp.js";
 export type {
   InterceptableClient,

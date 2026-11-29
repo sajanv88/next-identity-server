@@ -6,6 +6,7 @@ import type { ServiceConfig } from "./config.js";
 import type { Discovery } from "./discovery.js";
 import { IdpError } from "./errors.js";
 import type { Http } from "./http.js";
+import { createTokenCache, issued } from "./token-cache.js";
 import { clientCredentials } from "./tokens.js";
 
 export type ServiceTokenOptions = {
@@ -45,11 +46,6 @@ export type InterceptableClient = {
   };
 };
 
-type Issued = { token: string; until: number };
-type Kept = { pending: Promise<Issued>; issued?: Issued };
-
-/** How long before its expiry a kept token is renewed: a minute, or half a short lifetime. */
-const RENEW_BEFORE_S = 60;
 const MAX_KEPT = 100;
 
 function misconfigured(problem: string): IdpError {
@@ -57,13 +53,13 @@ function misconfigured(problem: string): IdpError {
 }
 
 /** The scopes as the token endpoint gets them, sorted, so the same set is one key. */
-function scopeOf(scopes: readonly string[] | undefined): string | undefined {
+export function scopeOf(scopes: readonly string[] | undefined): string | undefined {
   const list = [...new Set((scopes ?? []).map((scope) => scope.trim()).filter(Boolean))];
   if (list.some((scope) => /\s/.test(scope))) throw misconfigured("a scope can't hold spaces");
   return list.length > 0 ? list.sort().join(" ") : undefined;
 }
 
-function resourceOf(resource: string | undefined): string | undefined {
+export function resourceOf(resource: string | undefined): string | undefined {
   if (resource === undefined) return undefined;
   if (!URL.canParse(resource) || /\s/.test(resource)) {
     throw misconfigured("resource must be an absolute URI");
@@ -83,27 +79,8 @@ export function createServiceTokens(deps: {
   discovery: () => Promise<Discovery>;
   config: ServiceConfig;
 }): ServiceTokens {
-  const kept = new Map<string, Kept>();
+  const cache = createTokenCache(MAX_KEPT);
   const client = { clientId: deps.config.clientId, clientSecret: deps.config.clientSecret };
-
-  const issue = async (scope: string | undefined, resource: string | undefined) => {
-    const tokens = await clientCredentials(deps.http, await deps.discovery(), client, {
-      scope,
-      resource,
-    });
-    const lifetime = tokens.expires_in ?? 0;
-    const renewIn = lifetime - Math.min(RENEW_BEFORE_S, lifetime / 2);
-    return { token: tokens.access_token, until: Date.now() + Math.max(0, renewIn) * 1000 };
-  };
-
-  const prune = (now: number) => {
-    for (const [key, entry] of kept) {
-      if (entry.issued && entry.issued.until <= now) kept.delete(key);
-    }
-    // Still full (every one in flight or fresh): the oldest goes.
-    const oldest = kept.keys().next();
-    if (kept.size >= MAX_KEPT && !oldest.done) kept.delete(oldest.value);
-  };
 
   return {
     async get(options = {}) {
@@ -111,34 +88,17 @@ export function createServiceTokens(deps: {
       const resource = resourceOf(options.resource ?? deps.config.resource);
       // Unambiguous, whatever the two hold.
       const key = JSON.stringify([resource ?? null, scope ?? null]);
-      const now = Date.now();
-      const known = kept.get(key);
-      if (known && !options.fresh) {
-        if (!known.issued) return (await known.pending).token;
-        if (known.issued.until > now) return known.issued.token;
-      }
-      if (kept.size >= MAX_KEPT) prune(now);
-      const entry: Kept = { pending: issue(scope, resource) };
-      // Marked issued before any caller gets the token, so a drop() of it always finds it.
-      entry.pending.then(
-        (issued) => {
-          entry.issued = issued;
-        },
-        () => undefined,
+      return cache.get(
+        key,
+        async () =>
+          issued(
+            await clientCredentials(deps.http, await deps.discovery(), client, { scope, resource }),
+          ),
+        options.fresh,
       );
-      kept.set(key, entry);
-      try {
-        return (await entry.pending).token;
-      } catch (error) {
-        // A refusal isn't kept: the next call asks again.
-        if (kept.get(key) === entry) kept.delete(key);
-        throw error;
-      }
     },
 
-    drop(token) {
-      for (const [key, entry] of kept) if (entry.issued?.token === token) kept.delete(key);
-    },
+    drop: (token) => cache.drop(token),
 
     defaultResource: deps.config.resource,
   };

@@ -6,9 +6,16 @@ export {
   type AccessToken,
   bearerChallenge,
   bearerToken,
+  type ResourceMetadata,
   type TokenRequirements,
 } from "./access-token.js";
-export type { ApiConfig, IdpConfig, IdpOptions, ServiceConfig } from "./config.js";
+export type {
+  ApiConfig,
+  IdpConfig,
+  IdpOptions,
+  ResourceMetadataConfig,
+  ServiceConfig,
+} from "./config.js";
 export { DEFAULT_SCOPES } from "./config.js";
 export {
   IdpError,
@@ -20,6 +27,7 @@ export {
   type SignInErrorCode,
   type TokenErrorCode,
 } from "./errors.js";
+export type { ExchangeTokenOptions } from "./exchange.js";
 export {
   type CookieSource,
   createIdp as idp,

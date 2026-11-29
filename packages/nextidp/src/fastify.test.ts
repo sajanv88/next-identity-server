@@ -265,7 +265,7 @@ describe("Fastify, an API", () => {
   });
 
   it("answers 401 without a token, 401 for a bad one and 403 for a missing scope", async () => {
-    expect(await call()).toMatchObject({ status: 401, challenge: "Bearer" });
+    expect(await call()).toMatchObject({ status: 401, challenge: 'Bearer scope="orders:read"' });
     expect(await call("Bearer not-a-jwt")).toMatchObject({
       status: 401,
       body: { error: "invalid_token" },

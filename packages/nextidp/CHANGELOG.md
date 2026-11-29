@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0
+
+### MCP servers
+
+- `resourceMetadata` (IDP_RESOURCE_METADATA): an API publishes its protected resource
+  metadata (RFC 9728), the document MCP clients read to find the auth server, at
+  `/.well-known/oauth-protected-resource` followed by the audience's path: `resource`,
+  `authorization_servers`, `bearer_methods_supported`, and with `{ scopes, name }`,
+  `scopes_supported` (never `offline_access`) and `resource_name`. Readable from any origin.
+  The audience must then be an http(s) URL.
+- Each adapter serves it: `resourceMetadata()` in `nextidp/express` and `nextidp/hono`
+  (middleware), `nextidp/fastify` (a plugin, for the whole app), `nextidp/node` (`(req, res)`,
+  true when it answered) and `nextidp/next` (`{ GET, OPTIONS }` for a catch-all route). The
+  core has `resourceMetadataDocument()` and `resourceMetadataResponse(request)`.
+- Token refusals name the protected resource metadata in `WWW-Authenticate`
+  (`resource_metadata="…"`), and every scope the route needs (`scope="…"`) on the 401 too,
+  not only the 403. `IdpError` carries both (`scopes`, `resourceMetadata`).
+- `exchangeToken({ subjectToken, resource, scopes })`: token exchange (RFC 8693) with this
+  service's own credentials, for an MCP server that calls another API as the person. Kept
+  until a minute before it expires and never past the subject token, per subject, API and
+  scopes, one request shared between concurrent calls; a refusal is never kept and throws
+  `token_exchange_failed`.
+- `AccessToken.raw`: the token as the caller sent it, for `exchangeToken`.
+
 ## 0.1.5
 
 ### Fastify
