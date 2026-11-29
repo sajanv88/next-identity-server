@@ -257,8 +257,9 @@ describe("the clients file", () => {
         firstParty: false,
         scopes: [],
         resources: [],
+        tokenExchange: [],
       },
-      { type: "machine", name: "Jobs", scopes: ["crm"], resources: [] },
+      { type: "machine", name: "Jobs", scopes: ["crm"], resources: [], tokenExchange: [] },
     ]);
   });
 
