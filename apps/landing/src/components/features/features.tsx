@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRightIcon,
   BotIcon,
   CpuIcon,
   GaugeIcon,
@@ -11,9 +12,33 @@ import {
   ServerIcon,
   ShieldCheckIcon,
   SmartphoneIcon,
+  TerminalIcon,
+  WorkflowIcon,
 } from "@nuvui/icons";
-import { Card, CardDescription, CardHeader, CardTitle } from "@nuvui/react";
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nuvui/react";
 import "./features.scss";
+
+/** What's new, in a row of its own above the rest, each with what it's built on. */
+const MCP_FEATURES = [
+  {
+    Icon: WorkflowIcon,
+    title: "MCP clients sign in on their own",
+    text: "Claude, Cursor and VS Code follow your MCP server's 401 here, register themselves and ask the person, on a consent screen that says the app added itself.",
+    builtOn: ["RFC 9728", "CIMD", "RFC 7591"],
+  },
+  {
+    Icon: ArrowLeftRightIcon,
+    title: "Agents act for people, not as them",
+    text: "Token exchange trades the person's token for one meant for the next API, with the agent named in act, and only where that client's rules allow it.",
+    builtOn: ["RFC 8693", "RFC 8707"],
+  },
+  {
+    Icon: TerminalIcon,
+    title: "An MCP server in a few lines",
+    text: "nextidp publishes your MCP server's metadata, answers with the challenges MCP clients follow, and swaps tokens with exchangeToken().",
+    builtOn: ["nextidp", "Express", "Hono", "Next.js"],
+  },
+];
 
 const FEATURES = [
   {
@@ -88,9 +113,42 @@ export function Features() {
             Everything between “Sign in” and a verified ID token, nothing sold separately
           </h2>
           <p className="section__lead">
-            Social sign-in, two-factor, API tokens, back-channel logout and bot protection aren't
-            add-ons or paid tiers: they're in the image, on when you set their keys.
+            Social sign-in, two-factor, API tokens, sign-in for MCP servers, back-channel logout and
+            bot protection aren't add-ons or paid tiers: they're in the image, on when you set their
+            keys.
           </p>
+        </div>
+        <div className="features__spotlight">
+          <p className="features__label" id="mcp">
+            <Badge intent="primary">New</Badge>
+            Built for MCP servers and the agents that call them
+          </p>
+          <ul className="features" aria-labelledby="mcp">
+            {MCP_FEATURES.map(({ Icon, title, text, builtOn }) => (
+              <li key={title}>
+                <Card className="features__card features__card--new">
+                  <CardHeader>
+                    <span className="features__icon features__icon--new">
+                      <Icon size={20} />
+                    </span>
+                    <CardTitle asChild>
+                      <h3>{title}</h3>
+                    </CardTitle>
+                    <CardDescription>{text}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="features__built-on">
+                    <ul className="features__tags" aria-label="Built on">
+                      {builtOn.map((tag) => (
+                        <li key={tag}>
+                          <Badge variant="outline">{tag}</Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
         </div>
         <ul className="features">
           {FEATURES.map(({ Icon, title, text }) => (
