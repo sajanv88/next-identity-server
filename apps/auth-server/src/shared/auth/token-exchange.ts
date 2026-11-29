@@ -5,7 +5,7 @@ import {
 } from "@better-auth/oauth-provider";
 import type { BetterAuthPlugin, User } from "better-auth";
 import { APIError, isAPIError } from "better-auth/api";
-import { traceFlow } from "@/shared/telemetry/trace-flow";
+import { traceStep } from "@/shared/telemetry/trace-step";
 import {
   ACCESS_TOKEN_TYPE,
   MAX_ACTOR_DEPTH,
@@ -197,7 +197,7 @@ export function tokenExchange(): BetterAuthPlugin {
   const extension: OAuthProviderExtension = {
     grants: {
       [TOKEN_EXCHANGE_GRANT]: async (input) => {
-        const result = await traceFlow("oauth.token_exchange", () => exchange(input));
+        const result = await traceStep("oauth.token_exchange", () => exchange(input));
         if (!result.ok) {
           throw new APIError("BAD_REQUEST", {
             error: result.problem,

@@ -133,9 +133,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec turbo run build --affected
-      # The local seed (`pnpm db:seed`) is a separate esbuild bundle no build task makes.
+      # The local seed (`pnpm db:seed`) and `pnpm clients:provision` are separate esbuild
+      # bundles no build task makes. They run `createAuth` in plain Node with `next` left out, and
+      # Node can't load a `next/…` subpath import (no exports map): keep them free of it.
       - if: ${{ needs.changes.outputs.server == 'true' }}
-        run: pnpm --filter auth-server seed:build
+        working-directory: apps/auth-server
+        run: |
+          pnpm run seed:build
+          pnpm run clients:build
+          if grep -nE "from ['\"]next/" dist/seed.mjs dist/provision-clients.mjs; then
+            echo "::error::A bundled script imports a next/ subpath, which plain Node can't load. Keep Next out of createAuth's imports (see shared/telemetry/trace-step.ts)."
+            exit 1
+          fi
 
   docker:
     needs: changes
