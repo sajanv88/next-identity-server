@@ -1,6 +1,6 @@
 # The end-to-end BDD suite (apps/tests): every second day, and on demand from the Actions tab.
-# Both apps run as `next dev` against a fresh Postgres, the way they run locally, and
-# Playwright drives them in Chromium. Publishes nothing.
+# The apps run as `next dev` (and the example MCP server as `node --watch`) against a fresh
+# Postgres, the way they run locally, and Playwright drives them in Chromium. Publishes nothing.
 name: E2E
 
 on:
@@ -49,6 +49,12 @@ jobs:
       SEED_ADMIN_EMAIL: admin@localtest.me
       EXAMPLE_AUTH_SERVER_URL: http://auth.localtest.me:3000
       EXAMPLE_APP_URL: http://app.localtest.me:3001
+      # The example MCP server (apps/example-mcp): its two APIs, and MCP clients registering
+      # themselves, as Cursor does.
+      EXAMPLE_MCP_URL: http://mcp.localtest.me:3004
+      OAUTH_RESOURCES: http://mcp.localtest.me:3004/mcp mcp, http://mcp.localtest.me:3004/orders
+      OAUTH_API_SCOPES: orders:read
+      CLIENT_REGISTRATION: open
       # The servers' output, outside the checkout (see apps/tests/support/env.ts).
       E2E_OUTPUT_DIR: /tmp/auth-server-e2e
     steps:
@@ -64,7 +70,7 @@ jobs:
 
       # *.localtest.me resolves to 127.0.0.1 in public DNS; pin it so no resolver is involved.
       - name: Point the local hosts at this machine
-        run: echo "127.0.0.1 auth.localtest.me app.localtest.me" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 auth.localtest.me app.localtest.me mcp.localtest.me" | sudo tee -a /etc/hosts
 
       - name: Make throwaway secrets for this run
         run: |
@@ -75,12 +81,22 @@ jobs:
           done
 
       - run: pnpm db:migrate
-      - name: Seed the admin and the example app's client
+      - name: Seed the admin, and the example app's and the example MCP server's clients
         run: |
-          pnpm db:seed | tee seed.log
+          pnpm db:seed > seed.log
           client_id="$(sed -n 's/^ *EXAMPLE_CLIENT_ID=//p' seed.log)"
-          test -n "${client_id}"
-          echo "EXAMPLE_CLIENT_ID=${client_id}" >> "$GITHUB_ENV"
+          mcp_client_id="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_ID=//p' seed.log)"
+          mcp_client_secret="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_SECRET=//p' seed.log)"
+          test -n "${client_id}" && test -n "${mcp_client_id}" && test -n "${mcp_client_secret}"
+          echo "::add-mask::${mcp_client_secret}"
+          # The log without the secret.
+          grep -v 'EXAMPLE_MCP_CLIENT_SECRET=' seed.log
+          {
+            echo "EXAMPLE_CLIENT_ID=${client_id}"
+            echo "EXAMPLE_MCP_CLIENT_ID=${mcp_client_id}"
+            echo "EXAMPLE_MCP_CLIENT_SECRET=${mcp_client_secret}"
+          } >> "$GITHUB_ENV"
+          rm seed.log
 
       - name: Cache Playwright's Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const APPS = ["auth-server", "example-client"] as const;
+const APPS = ["auth-server", "example-client", "example-mcp"] as const;
 type App = (typeof APPS)[number];
 
 const app = process.argv[2];
@@ -23,8 +23,13 @@ if (!outputDir) {
 mkdirSync(outputDir, { recursive: true });
 const log = createWriteStream(join(outputDir, `${app}.log`), { flags: "w" });
 
-// One command string: `app` is one of the names above, never input from elsewhere.
-const child = spawn(`pnpm --filter ${app} dev`, {
+// example-mcp without its `dev`, which builds nextidp first: Playwright starts the servers one
+// after another, so example-client's `dev` has just built it, and a second build would empty
+// nextidp's dist under the running example-client ("Can't resolve 'nextidp/next'").
+const script = app === "example-mcp" ? "start" : "dev";
+
+// One command string: `app` and `script` are fixed names above, never input from elsewhere.
+const child = spawn(`pnpm --filter ${app} ${script}`, {
   cwd: join(import.meta.dirname, "..", "..", ".."),
   shell: true,
   stdio: ["ignore", "pipe", "pipe"],

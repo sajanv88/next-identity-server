@@ -17,6 +17,9 @@ export const AUTH_URL = origin(process.env.BETTER_AUTH_URL, "http://auth.localte
 /** The example app: the relying party on a sibling subdomain. */
 export const APP_URL = origin(process.env.EXAMPLE_APP_URL, "http://app.localtest.me:3001");
 
+/** The example MCP server (apps/example-mcp), with the orders API its tool calls. */
+export const MCP_URL = origin(process.env.EXAMPLE_MCP_URL, "http://mcp.localtest.me:3004");
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on

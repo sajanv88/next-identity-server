@@ -60,7 +60,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/tests/* | packages/nextidp/* |                 *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nextidp-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | packages/nextidp/* |                 *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nextidp-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
