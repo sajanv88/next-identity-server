@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+### Pushed authorization requests
+
+- `pushedAuthorization`: `/login` posts the sign-in's parameters to the auth server's PAR
+  endpoint first (RFC 9126), authenticated as at the token endpoint (Basic for a confidential
+  client, `client_id` alone for a public one), and sends the browser to authorize with only
+  `client_id` and the `request_uri` it got back. `false` by default; `"auto"` pushes when
+  discovery advertises `pushed_authorization_request_endpoint`; `true` requires it.
+- The push is made when `/login` is opened, tried once, and never followed by an ordinary
+  authorize request: a refusal, no answer, or (with `true`) no endpoint answers 503 and
+  reports an `IdpError` with the new code `pushed_authorization_failed` through `onError`.
+
 ## 0.2.0
 
 ### MCP servers

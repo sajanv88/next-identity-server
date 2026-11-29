@@ -47,6 +47,11 @@ export type IdpErrorCode =
   | "service_token_failed"
   /** The token endpoint refused a token exchange (RFC 8693), or didn't answer. */
   | "token_exchange_failed"
+  /**
+   * A sign-in's pushed authorization request (RFC 9126) was refused or got no answer, or
+   * `pushedAuthorization: true` and the auth server doesn't advertise the endpoint.
+   */
+  | "pushed_authorization_failed"
   /** A back-channel logout request's token didn't verify, or isn't a logout token. */
   | "invalid_logout_token";
 

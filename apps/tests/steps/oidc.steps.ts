@@ -46,7 +46,14 @@ async function registerConfidentialApp(page: Page, world: World): Promise<Locato
 
 async function startOidcSignIn(page: Page): Promise<void> {
   await page.goto(APP_URL);
+  // The example app pushes its sign-ins first (PAR, RFC 9126): the browser only ever carries
+  // client_id and the request_uri the auth server handed back.
+  const authorize = page.waitForRequest(
+    (request) => new URL(request.url()).pathname === "/api/auth/oauth2/authorize",
+  );
   await page.getByRole("link", { name: "Sign in with OIDC" }).click();
+  const params = new URL((await authorize).url()).searchParams;
+  expect([...params.keys()].sort()).toEqual(["client_id", "request_uri"]);
 }
 
 async function expectAppSignedIn(page: Page, email: string): Promise<void> {

@@ -18,6 +18,8 @@ const DiscoverySchema = v.object({
   introspection_endpoint: v.optional(Url),
   /** RP-initiated logout: where to send someone to sign out of the auth server too. */
   end_session_endpoint: v.optional(Url),
+  /** RFC 9126: where a sign-in's parameters can be pushed first (`pushedAuthorization`). */
+  pushed_authorization_request_endpoint: v.optional(Url),
   id_token_signing_alg_values_supported: v.optional(v.array(v.string())),
 });
 

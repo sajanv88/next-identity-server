@@ -159,6 +159,11 @@ curl -X POST https://auth.example.com/api/auth/oauth2/token \\
 # 201 {"request_uri":"urn:ietf:params:oauth:request_uri:…","expires_in":60}
 # Then: /api/auth/oauth2/authorize?client_id=your-client-id&request_uri=<that request_uri>`}
       />
+      <p className="article__text">
+        With nextidp it's one setting, <C>pushedAuthorization: true</C> (or <C>"auto"</C>, to push
+        whenever discovery advertises the endpoint): every sign-in is pushed when it starts, and one
+        that can't be pushed fails with a 503 instead of going the ordinary way.
+      </p>
       <Subheading id="sign-out">Signing out here too</Subheading>
       <p className="article__text">
         Clearing the app's own cookie signs someone out of the app, but not of this server: their
