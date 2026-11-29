@@ -41,7 +41,8 @@ export type AuthFlow =
   | "admin.user.role"
   | "admin.user.two_factor.require"
   | "admin.user.two_factor.reset"
-  | "admin.user.delete";
+  | "admin.user.delete"
+  | "oauth.token_exchange";
 
 /** Outcomes are metric attributes: short fixed words only, never text from a request. */
 const OUTCOME = /^[a-z][a-z0-9_-]{0,39}$/;

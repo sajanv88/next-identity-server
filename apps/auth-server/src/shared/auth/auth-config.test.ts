@@ -268,6 +268,8 @@ describe("auth configuration", () => {
         "authorization_code",
         "client_credentials",
         "refresh_token",
+        // Token exchange (RFC 8693), for clients whose policy allows it.
+        "urn:ietf:params:oauth:grant-type:token-exchange",
       ]);
       expect(config.code_challenge_methods_supported).toEqual(["S256"]);
       expect(config.scopes_supported).toEqual(["openid", "profile", "email", "offline_access"]);
