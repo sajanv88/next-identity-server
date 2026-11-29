@@ -56,6 +56,15 @@ export function ClientsTable({ clients }: { clients: ClientRow[] }) {
                     Registered
                   </Badge>
                 ) : null}
+                {client.tokenExchange.length > 0 ? (
+                  <Badge
+                    variant="outline"
+                    intent="primary"
+                    title={`Exchanges tokens: ${client.tokenExchange.join("; ")}`}
+                  >
+                    Token exchange
+                  </Badge>
+                ) : null}
                 {client.disabled ? (
                   <Badge intent="warning" variant="outline">
                     Disabled

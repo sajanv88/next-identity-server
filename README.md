@@ -97,7 +97,7 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `GET /jwks` | The keys ID tokens and API tokens are signed with (RS256) |
 | `GET /api/auth/oauth2/authorize` | Starts a sign-in |
 | `POST /api/auth/oauth2/par` | Pushes a sign-in's parameters first (PAR) |
-| `POST /api/auth/oauth2/token` | A code, a refresh token or client credentials for tokens |
+| `POST /api/auth/oauth2/token` | A code, a refresh token or client credentials for tokens; token exchange (RFC 8693) for clients whose policy allows it |
 | `GET /api/auth/oauth2/userinfo` | The signed-in user's claims |
 | `POST /api/auth/oauth2/revoke`, `/introspect` | Revokes a token; says whether one is active |
 | `GET /api/auth/oauth2/end-session` | Signs the user out here too (RP-initiated logout), back to a registered post-logout address |
@@ -129,6 +129,35 @@ Those clients always see the consent screen, which says your administrators didn
 - `token`: a client registers only with a registration token, sent as a Bearer token. Make one on **/admin/clients** with a name, how long it lasts and how many clients it may register; it's shown once, and only its hash is stored. Use it for clients that can send a token when they register; check that yours can before choosing it over `open`.
 
 A registered client has no secret unless it asks for one, never skips the consent screen (which says it registered itself), gets tokens only for the APIs marked `mcp`, and can't use client credentials. A registration that names any other API is refused. Cursor registers again each time it reconnects, so a registered client that nobody has signed in with (no consent, no token) is deleted after 7 days. On **/admin/clients** they're marked Registered, and you can disable one there.
+
+### Token exchange: an MCP server calling your APIs
+
+An MCP server mustn't pass the token it was sent on to another API. With token exchange (RFC 8693) it trades that token for one meant for the API it calls, acting for the same person. It needs a client of its own, in the provisioning file, with a policy saying what it may exchange:
+
+```json
+{
+  "type": "machine",
+  "name": "MCP server",
+  "scopes": ["crm:read"],
+  "resources": ["https://api.example.com"],
+  "tokenExchange": [
+    { "from": "https://mcp.example.com/mcp", "to": ["https://api.example.com"], "scopes": ["crm:read"] }
+  ]
+}
+```
+
+`from` is the MCP server's own API, `to` the APIs it may get tokens for (each must also be in `resources`), and `scopes` the most it may pass on. A client without a policy can't exchange anything. The MCP server then asks the token endpoint with its own credentials:
+
+```sh
+curl -X POST https://auth.example.com/api/auth/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+  -d subject_token="$TOKEN_IT_WAS_SENT" \
+  -d subject_token_type=urn:ietf:params:oauth:token-type:access_token \
+  -d resource=https://api.example.com
+```
+
+The new token is the person's, for that API only. Its scopes are those of the original that the policy allows (or fewer, with `scope`), and its `act` claim names the MCP server, nested when a token passes through several clients, three at most. It comes without a refresh token or an ID token, and it lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`, else `ACCESS_TOKEN_LIFETIME`), not what's left of the original: give the APIs you exchange tokens for a short `access=`. It belongs to the person's session, so introspection says it's inactive once they sign out; an API that checks JWTs itself accepts it until it expires, as with any access token. On **/admin/clients** a client with a policy is marked Token exchange.
 
 Apps on the same parent domain can read the shared session cookie instead of using OIDC. Only do that for apps you fully trust: every subdomain receives the cookie.
 

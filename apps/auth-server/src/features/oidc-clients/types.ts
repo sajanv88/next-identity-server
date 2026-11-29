@@ -22,6 +22,11 @@ export type ClientRow = {
    * can only be disabled or enabled here.
    */
   origin: ClientOrigin;
+  /**
+   * What it may trade tokens for (RFC 8693), from provisioning: shown, not edited here.
+   * Each as "from → to, to (scopes)".
+   */
+  tokenExchange: string[];
   /** ISO 8601. */
   createdAt: string;
 };

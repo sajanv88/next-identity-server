@@ -8,6 +8,12 @@ import { makeSignature } from "better-auth/crypto";
 import * as v from "valibot";
 import type { Auth } from "@/shared/auth/auth-config";
 import { machineClientDefaults, oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
+import {
+  POLICY_KEY,
+  TOKEN_EXCHANGE_GRANT,
+  type TokenExchangePolicy,
+  TokenExchangePolicySchema,
+} from "@/shared/auth/token-exchange-policy";
 import type { OAuthApiConfig } from "@/shared/config/env";
 
 // Provisioning: the OIDC clients a deployment needs (one per platform zone, one per service
@@ -37,6 +43,8 @@ const WebClientSchema = v.object({
   scopes: v.optional(Names, []),
   /** APIs (OAUTH_RESOURCES) it may ask tokens for. */
   resources: v.optional(Names, []),
+  /** Token exchange (RFC 8693): which tokens it may trade for which APIs' (token-exchange.ts). */
+  tokenExchange: v.optional(TokenExchangePolicySchema, []),
 });
 
 /** A service that calls APIs as itself, with client credentials. */
@@ -45,6 +53,8 @@ const MachineClientSchema = v.object({
   name: Name,
   scopes: v.pipe(Names, v.minLength(1, "needs at least one scope")),
   resources: v.optional(Names, []),
+  /** An MCP server's own client: the tokens it was sent, traded for another API's. */
+  tokenExchange: v.optional(TokenExchangePolicySchema, []),
 });
 
 export const ProvisionFileSchema = v.pipe(
@@ -96,6 +106,23 @@ function checkAgainstServer(file: ProvisionFile, oauth: OAuthApiConfig): void {
         problems.push(`${client.name}: resource "${resource}" isn't in OAUTH_RESOURCES`);
       }
     }
+    for (const rule of client.tokenExchange) {
+      if (!oauth.resources.includes(rule.from)) {
+        problems.push(`${client.name}: tokenExchange from "${rule.from}" isn't in OAUTH_RESOURCES`);
+      }
+      for (const target of rule.to) {
+        if (!client.resources.includes(target)) {
+          problems.push(
+            `${client.name}: tokenExchange to "${target}" must be in its resources too, so it may get tokens for it`,
+          );
+        }
+      }
+      for (const scope of rule.scopes) {
+        if (!oauth.apiScopes.includes(scope)) {
+          problems.push(`${client.name}: tokenExchange scope "${scope}" isn't in OAUTH_API_SCOPES`);
+        }
+      }
+    }
   }
   if (problems.length > 0) throw new ProvisionError(problems.join("\n"));
 }
@@ -137,6 +164,26 @@ async function adminSession(
  * never made first-party or linked to the APIs by accident.
  */
 const PROVISIONED_BY = "clients:provision";
+
+/**
+ * What the script keeps in a client's metadata: its mark, and its token exchange policy when
+ * it has one. Written whole on every run, so a policy taken out of the file goes.
+ */
+function metadataFor(policy: TokenExchangePolicy): Record<string, unknown> {
+  return {
+    provisioned_by: PROVISIONED_BY,
+    ...(policy.length > 0 ? { [POLICY_KEY]: policy } : {}),
+  };
+}
+
+/** The grant types a client has: its kind's, and token exchange when it has a policy. */
+function grantTypesFor(spec: ClientSpec): string[] {
+  const base =
+    spec.type === "machine"
+      ? machineClientDefaults(spec.scopes).grant_types
+      : oidcClientDefaults(spec.scopes).grant_types;
+  return spec.tokenExchange.length > 0 ? [...base, TOKEN_EXCHANGE_GRANT] : [...base];
+}
 
 function kindOf(existing: OAuthClientRegistration): ClientSpec["type"] {
   return existing.grantTypes?.includes("client_credentials") ? "machine" : "web";
@@ -184,8 +231,9 @@ async function create(auth: Auth, headers: Headers, spec: ClientSpec): Promise<P
     headers,
     body: {
       ...body,
+      grant_types: grantTypesFor(spec),
       ...(spec.resources.length > 0 ? { resources: spec.resources } : {}),
-      metadata: { provisioned_by: PROVISIONED_BY },
+      metadata: metadataFor(spec.tokenExchange),
     },
   });
   return {
@@ -223,7 +271,14 @@ async function update(
         };
   await auth.api.adminUpdateOAuthClient({
     headers,
-    body: { client_id: existing.clientId, update: changes },
+    body: {
+      client_id: existing.clientId,
+      update: {
+        ...changes,
+        grant_types: grantTypesFor(spec),
+        metadata: metadataFor(spec.tokenExchange),
+      },
+    },
   });
 
   const params = (identifier: string) => ({ identifier, client_id: existing.clientId });

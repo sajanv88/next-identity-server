@@ -10,6 +10,7 @@ import {
 import type { Auth } from "@/shared/auth/auth-config";
 import { oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
 import { requireAdmin } from "@/shared/auth/session";
+import { tokenExchangePolicyOf } from "@/shared/auth/token-exchange-policy";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
 import {
   CLIENTS_PER_PAGE,
@@ -39,6 +40,9 @@ export function toClientRow(client: OAuthClientSummary): ClientRow {
     redirectUris: client.redirectUris,
     disabled: client.disabled,
     origin: client.origin,
+    tokenExchange: tokenExchangePolicyOf(client.metadata).map(
+      (rule) => `${rule.from} → ${rule.to.join(", ")} (${rule.scopes.join(" ")})`,
+    ),
     createdAt: client.createdAt.toISOString(),
   };
 }

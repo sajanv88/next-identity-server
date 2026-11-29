@@ -28,6 +28,7 @@ import {
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
+import { tokenExchange } from "./token-exchange";
 import { mustSetUpTwoFactor } from "./two-factor-policy";
 
 // Lifetimes, in seconds. Short for anything that's a bearer credential in a URL or a header.
@@ -373,6 +374,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       }),
       // /oauth2/par and its discovery field. After oauthProvider, which it extends.
       pushedAuthorizationRequests(database),
+      // Token exchange (RFC 8693), for clients whose policy allows it (token-exchange.ts).
+      tokenExchange(),
       // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
       ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
       // What a dynamically registered client may ask tokens for: the MCP servers.
