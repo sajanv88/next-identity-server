@@ -1,5 +1,8 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
 import consent from "@/content/docs/consent.webp";
+import mcpClients from "@/content/docs/mcp-clients.png";
+import mcpConsent from "@/content/docs/mcp-consent.webp";
+import registrationToken from "@/content/docs/registration-token.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
 import { C, DataTable } from "../content/content";
@@ -98,8 +101,9 @@ OAUTH_API_SCOPES=crm,booking`}
             An MCP server is marked with <C>mcp</C> after its URL. With <C>MCP_CLIENT_HOSTS</C> set
             (for example <C>claude.ai</C>), agents sign in with a Client ID Metadata Document: they
             always see the consent screen, and get tokens only for the MCP servers. Cursor registers
-            itself instead, so it needs <C>CLIENT_REGISTRATION</C> set to <C>open</C>; registered
-            clients nobody signs in with are deleted after 7 days.
+            itself instead, so it needs <C>CLIENT_REGISTRATION</C>: <C>open</C>, or <C>token</C> for
+            only the clients given a registration token (<a href="#resources-mcp">below</a>);
+            registered clients nobody signs in with are deleted after 7 days.
           </p>
         </Step>
         <Step title="Link each app to the APIs it may call">
@@ -198,6 +202,37 @@ export async function requireToken(authorization: string | undefined, scope: str
           refresh token).
         </AlertDescription>
       </Alert>
+      <Subheading id="resources-mcp">MCP clients, step by step</Subheading>
+      <p className="article__text">
+        With <C>CLIENT_REGISTRATION=token</C>, an MCP client registers itself only with a
+        registration token. Make one under Registration tokens on <C>/admin/clients</C>, and give it
+        to whoever sets the client up: it registers clients until it expires or reaches its number.
+      </p>
+      <Shot
+        src={registrationToken}
+        narrow
+        alt="Cursor for the team is ready: the registration token, starting nrt_, with a Copy button, when it stops working, and a warning to copy it now because only its hash is stored."
+        caption="A registration token, shown once. The client sends it as a Bearer token when it registers."
+      />
+      <p className="article__text">
+        The person then signs in and sees the consent screen as for any app, which says the app
+        added itself, and where the answer goes.
+      </p>
+      <Shot
+        src={mcpConsent}
+        alt="The consent screen: Allow Cursor to use your account? It asks to act for you in crm, warns that your administrators haven't added this app because it registered itself, and says you go back to the app that opens cursor: links, with Deny and Allow buttons."
+        caption="Cursor, after registering itself: it gets tokens only for the MCP servers, and only once the person allows it."
+      />
+      <p className="article__text">
+        On <C>/admin/clients</C>, a client that registered itself is marked Registered (Discovered
+        for one with a metadata document) and can only be disabled or enabled: it would register
+        again if deleted. A client with a <C>tokenExchange</C> policy is marked Token exchange.
+      </p>
+      <Shot
+        src={mcpClients}
+        alt="The OIDC clients page: Cursor marked Registered with its cursor: redirect, Sajan's Org MCP server marked Token exchange, and the other clients; below, Registration tokens with Cursor for the team, 1 of 10 clients registered, when it expires and was last used, and Revoke."
+        caption="The clients page after: the registered client, the MCP server that exchanges tokens, and the token with how many clients it has registered."
+      />
     </Section>
   );
 }

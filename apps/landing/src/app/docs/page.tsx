@@ -33,6 +33,7 @@ const contents: TableOfContentsItem[] = [
   { id: "scopes", title: "Scopes" },
   { id: "resources", title: "Your APIs (resources)" },
   { id: "resources-without", title: "Without a resource", depth: 2 },
+  { id: "resources-mcp", title: "MCP clients, step by step", depth: 2 },
   { id: "register-app", title: "Register an app" },
   { id: "nextidp", title: "Apps and APIs: nextidp" },
   { id: "nextidp-routes", title: "Its routes", depth: 2 },
