@@ -15,7 +15,24 @@ import { APPLY_STORED_APPEARANCE } from "@/components/appearance-menu/appearance
 import { OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
 const description =
-  "A self-hosted OpenID Connect server for your own apps: sign-in, two-factor, consent and an admin for clients, on Next.js 16 and Better Auth, shipped as a Docker image and a Helm chart.";
+  "A self-hosted OpenID Connect server for your apps, your APIs and the MCP servers AI agents call: sign-in, two-factor, consent, MCP client registration, token exchange and an admin for clients, on Next.js 16 and Better Auth, shipped as a Docker image and a Helm chart.";
+
+const keywords = [
+  "OpenID Connect",
+  "OAuth 2.0",
+  "identity server",
+  "self-hosted",
+  "MCP",
+  "Model Context Protocol",
+  "MCP authorization",
+  "AI agents",
+  "token exchange",
+  "Dynamic Client Registration",
+  "Better Auth",
+  "Next.js",
+  "Docker",
+  "Helm",
+];
 
 // Sites that show a link's preview need absolute URLs. The Pages workflow passes the site's
 // address, base path included (https://sajanv88.github.io/next-identity-server).
@@ -29,8 +46,9 @@ const ogImage = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: `${PRODUCT_NAME}: self-hosted OpenID Connect for your apps`,
+  title: `${PRODUCT_NAME}: self-hosted OpenID Connect for apps, APIs and AI agents`,
   description,
+  keywords,
   openGraph: {
     title: `${PRODUCT_NAME}: the identity server you run yourself`,
     description,

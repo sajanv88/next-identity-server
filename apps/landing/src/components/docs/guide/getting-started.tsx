@@ -112,7 +112,7 @@ openssl rand -base64 32   # paste it as BETTER_AUTH_SECRET`}
       <Shot
         src={signIn}
         alt="The sign-in page: an email field, a password field with a link to reset it, a Sign in button, and links to sign in by email or create an account."
-        caption="The sign-in page, here with APP_NAME set to Acme ID. The screenshots in this guide come from the production image, running in Docker behind HTTPS."
+        caption="The sign-in page, here with APP_NAME set to Sajan's Org. The screenshots in this guide come from the production image, running in Docker behind HTTPS."
       />
     </Section>
   );
@@ -134,7 +134,7 @@ export function FirstAdmin() {
       </p>
       <Shot
         src={adminClients}
-        alt="The OIDC clients page with three clients: Example app (public), Nightly jobs (confidential, no redirect URI) and Acme CRM (confidential), each with a copy button for its client ID, its redirect URI, the date and a menu."
+        alt="The OIDC clients page with three clients: Nightly jobs (confidential, no redirect URI), Sajan's Org CRM (confidential) and Example app (public), each with a copy button for its client ID, its redirect URI, the date and a menu."
         caption="Signed in as the seeded admin, OIDC clients lists every registered app. Each row's menu edits it, rotates its secret or deletes it."
       />
       <Subheading id="admin-production">In production: one SQL statement</Subheading>

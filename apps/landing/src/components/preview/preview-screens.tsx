@@ -129,8 +129,8 @@ const SCOPES = [
 export function ConsentScreen() {
   return (
     <Screen
-      title="Allow Acme Notes to use your account?"
-      description={`Acme Notes is asking for this from your ${PRODUCT_NAME} account:`}
+      title="Allow Sajan's Org Notes to use your account?"
+      description={`Sajan's Org Notes is asking for this from your ${PRODUCT_NAME} account:`}
       footer={
         <span>
           Signed in as <strong>ada@example.com</strong>.{" "}

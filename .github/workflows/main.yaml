@@ -13,6 +13,7 @@ on:
       - apps/landing/**
       - apps/example-client/**
       - apps/example-mcp/**
+      - tools/**
       - apps/tests/**
       - packages/nextidp/**
       - .github/workflows/pages.yaml

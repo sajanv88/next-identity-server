@@ -19,7 +19,7 @@ const QUESTIONS = [
     id: "flows",
     question: "Which OAuth and OIDC flows does it support?",
     answer:
-      "The authorization code flow with PKCE (S256) for apps that sign people in, refresh tokens that rotate, and client credentials for services that call your APIs. An app can push its authorization request from its server first (PAR, RFC 9126): it's authenticated and checked before the user sees anything, and the browser carries only a one-time request_uri. No implicit flow and no device flow: they're the ones that go wrong.",
+      "The authorization code flow with PKCE (S256) for apps that sign people in, refresh tokens that rotate, client credentials for services that call your APIs, and token exchange (RFC 8693) for MCP servers that call them for the person. An app can push its authorization request from its server first (PAR, RFC 9126): it's authenticated and checked before the user sees anything, and the browser carries only a one-time request_uri. No implicit flow and no device flow: they're the ones that go wrong.",
   },
   {
     id: "clients",
@@ -32,6 +32,24 @@ const QUESTIONS = [
     question: "Can my own APIs check its tokens?",
     answer:
       "Yes. List them in OAUTH_RESOURCES and an app that names one as resource gets a JWT whose audience is that API. Your API checks it against /jwks, with no call to this server. Only apps linked to an API get tokens for it.",
+  },
+  {
+    id: "mcp-clients",
+    question: "Can AI agents sign in to my MCP servers through it?",
+    answer:
+      "Yes. Mark an MCP server with mcp after its URL in OAUTH_RESOURCES. Claude signs in with a Client ID Metadata Document from a host you allow in MCP_CLIENT_HOSTS; Cursor and VS Code register themselves (Dynamic Client Registration) when CLIENT_REGISTRATION is open, or token for only those given a registration token from /admin/clients. Either way the person sees a consent screen that says the app added itself, and the app gets tokens only for your MCP servers. One that registered itself and that nobody signs in with is deleted after 7 days.",
+  },
+  {
+    id: "mcp-server",
+    question: "How do I put sign-in in front of my own MCP server?",
+    answer:
+      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server; apps/example-mcp in the repository is a whole one.",
+  },
+  {
+    id: "mcp-exchange",
+    question: "Can my MCP server call my other APIs for the person?",
+    answer:
+      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call, exchangeToken().",
   },
   {
     id: "cookie",

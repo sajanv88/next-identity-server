@@ -7,7 +7,7 @@ export const OG_IMAGE = {
   path: "/og.png",
   width: 1200,
   height: 630,
-  alt: `${PRODUCT_NAME}: the identity server you run yourself. Self-hosted OpenID Connect and OAuth 2.0 on Next.js and Better Auth.`,
+  alt: `${PRODUCT_NAME}: the identity server you run yourself. Self-hosted OpenID Connect and OAuth 2.0 for apps, APIs and MCP servers, on Next.js and Better Auth.`,
 };
 
 export const REPO_URL = "https://github.com/sajanv88/next-identity-server";
@@ -35,7 +35,11 @@ export const NAV_GROUPS = [
     name: "Product",
     sections: [
       { id: "why", name: "Why", about: "What you get by running your own identity server." },
-      { id: "features", name: "Features", about: "Sign-in, two-factor, consent and the admin." },
+      {
+        id: "features",
+        name: "Features",
+        about: "Sign-in, two-factor, MCP servers and the admin.",
+      },
       { id: "how-it-works", name: "How it works", about: "An app's sign-in, step by step." },
       { id: "security", name: "Security", about: "What's on by default, and what's yours to set." },
     ],

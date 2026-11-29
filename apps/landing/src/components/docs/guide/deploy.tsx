@@ -34,12 +34,12 @@ BETTER_AUTH_URL=https://auth.example.com
 TRUSTED_ORIGINS=https://app.example.com
 TRUSTED_PROXIES=10.0.0.5                # your TLS proxy
 EMAIL_PROVIDER=smtp
-EMAIL_FROM="Acme ID <no-reply@example.com>"
+EMAIL_FROM="Sajan's Org <no-reply@example.com>"
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=apikey
 SMTP_PASSWORD=...
-APP_NAME=Acme ID`}
+APP_NAME="Sajan's Org"`}
           />
         </Step>
         <Step title="Run the migrations">
@@ -142,11 +142,11 @@ config:
   COOKIE_DOMAIN: ""                 # or .example.com, to share the session cookie
   TRUSTED_ORIGINS: https://app.example.com
   TRUSTED_PROXIES: 10.0.0.0/8       # your ingress controller's pod network
-  EMAIL_FROM: "Acme ID <no-reply@example.com>"
+  EMAIL_FROM: "Sajan's Org <no-reply@example.com>"
   SMTP_HOST: smtp.example.com
   SMTP_PORT: "587"
   SMTP_USER: apikey
-  APP_NAME: Acme ID
+  APP_NAME: Sajan's Org
   OAUTH_RESOURCES: https://api.example.com
   OAUTH_API_SCOPES: crm,booking
 

@@ -1,0 +1,17 @@
+{
+  "clients": [
+    {
+      "type": "machine",
+      "name": "Sajan's Org MCP server",
+      "scopes": ["crm"],
+      "resources": ["https://crm.localtest.me"],
+      "tokenExchange": [
+        {
+          "from": "https://mcp.localtest.me/mcp",
+          "to": ["https://crm.localtest.me"],
+          "scopes": ["crm"]
+        }
+      ]
+    }
+  ]
+}

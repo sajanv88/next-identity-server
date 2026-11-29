@@ -21,6 +21,48 @@
     }
   }
 
+  // What's new: an edge and a wash of the brand color, so a theme changes both.
+  &__card--new {
+    --nuv-card-border: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+    --nuv-card-bg: color-mix(in oklab, var(--color-primary) 5%, var(--color-surface));
+    --nuv-card-shadow: 0 a.space(4) a.space(8) color-mix(in oklab, var(--color-primary) 10%, transparent);
+
+    @include a.hover {
+      border-color: var(--color-primary);
+    }
+  }
+
+  // The row of what's new, under its own line, above the rest.
+  &__spotlight {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__label {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2) a.space(3);
+    align-items: center;
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    text-wrap: balance;
+  }
+
+  // The tags sit at the foot of the card, level across the row.
+  &__built-on {
+    margin-block-start: auto;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   // The tint is mixed from the brand color, so a theme changes it.
   &__icon {
     display: grid;
@@ -32,5 +74,10 @@
     border-radius: var(--radius-md);
     background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
     color: var(--color-surface-foreground);
+  }
+
+  &__icon--new {
+    border-color: color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
+    background-color: color-mix(in oklab, var(--color-primary) 20%, transparent);
   }
 }

@@ -87,8 +87,8 @@ describe("consent rules", () => {
   });
 
   it("names the server as APP_NAME says, or Next-Identity Server", () => {
-    expect(consentScopes("openid", { appName: "Acme ID" })[0]?.description).toBe(
-      "Your Acme ID account ID, so the app recognises you next time.",
+    expect(consentScopes("openid", { appName: "Sajan's Org" })[0]?.description).toBe(
+      "Your Sajan's Org account ID, so the app recognises you next time.",
     );
     expect(consentScopes("openid")[0]?.description).toContain(
       "Your Next-Identity Server account ID",

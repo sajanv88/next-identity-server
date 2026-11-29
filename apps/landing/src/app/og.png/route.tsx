@@ -20,13 +20,13 @@ const COLORS = {
   danger: "#f87171",
 };
 
-const TAGS = ["OpenID Connect", "Two-factor", "Docker + Helm", "MIT"];
+const TAGS = ["OpenID Connect", "MCP", "Token exchange", "Two-factor", "Docker + Helm", "MIT"];
 
 const CODE = [
   ["issuer", "https://auth.example.com"],
   ["token_endpoint", "…/oauth2/token"],
-  ["jwks_uri", "…/jwks"],
-  ["code_challenge", "S256"],
+  ["registration_endpoint", "…/oauth2/register"],
+  ["grant_types_supported", "…:token-exchange"],
 ];
 
 export function GET() {
@@ -48,7 +48,7 @@ export function GET() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          width: 700,
+          width: 660,
         }}
       >
         <div
@@ -73,6 +73,34 @@ export function GET() {
           <div
             style={{
               display: "flex",
+              alignItems: "center",
+              alignSelf: "flex-start",
+              gap: 12,
+              padding: "6px 18px 6px 6px",
+              border: `1px solid ${COLORS.primary}`,
+              borderRadius: 999,
+              backgroundColor: COLORS.surface,
+              fontSize: 22,
+            }}
+          >
+            <span
+              style={{
+                display: "flex",
+                padding: "4px 12px",
+                borderRadius: 999,
+                backgroundColor: COLORS.primary,
+                color: COLORS.background,
+                fontSize: 18,
+                fontWeight: 700,
+              }}
+            >
+              New
+            </span>
+            Sign-in for MCP servers and AI agents
+          </div>
+          <div
+            style={{
+              display: "flex",
               flexDirection: "column",
               fontSize: 62,
               fontWeight: 700,
@@ -84,7 +112,7 @@ export function GET() {
             <span>you run yourself</span>
           </div>
           <div style={{ display: "flex", fontSize: 26, color: COLORS.muted, lineHeight: 1.4 }}>
-            Self-hosted OpenID Connect on Next.js and Better Auth.
+            Self-hosted OpenID Connect for apps, APIs and MCP servers, on Next.js and Better Auth.
           </div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -111,7 +139,7 @@ export function GET() {
           flexDirection: "column",
           alignSelf: "center",
           marginLeft: "auto",
-          width: 360,
+          width: 380,
           border: `1px solid ${COLORS.border}`,
           borderRadius: 16,
           backgroundColor: COLORS.surface,

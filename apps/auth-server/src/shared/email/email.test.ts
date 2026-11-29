@@ -16,35 +16,38 @@ const url = "https://auth.example.com/api/auth/verify?token=abc&callbackURL=%2F"
 
 describe("account notices from admins", () => {
   it("says when a disabled account opens again, or that an admin has to enable it", async () => {
-    const until = await accountDisabledTemplate({ appName: "Acme ID", until: "1 December 2026" });
-    expect(until.subject).toBe("Your account has been disabled · Acme ID");
+    const until = await accountDisabledTemplate({
+      appName: "Sajan's Org",
+      until: "1 December 2026",
+    });
+    expect(until.subject).toBe("Your account has been disabled · Sajan's Org");
     expect(until.text).toContain("You can sign in again from 1 December 2026.");
-    const forever = await accountDisabledTemplate({ appName: "Acme ID" });
+    const forever = await accountDisabledTemplate({ appName: "Sajan's Org" });
     expect(forever.text).toContain("until an administrator enables it again");
   });
 
   it("links an enabled account to sign-in", async () => {
     const email = await accountEnabledTemplate({
-      appName: "Acme ID",
+      appName: "Sajan's Org",
       loginUrl: "https://auth.example.com/login",
     });
-    expect(email.subject).toBe("Your account is enabled again · Acme ID");
+    expect(email.subject).toBe("Your account is enabled again · Sajan's Org");
     expect(email.text.split(/\s+/)).toContain("https://auth.example.com/login");
   });
 
   it("warns of a two-factor reset, and says whether it's required again", async () => {
     const settingsUrl = "https://auth.example.com/account/security/two-factor";
     const required = await twoFactorResetTemplate({
-      appName: "Acme ID",
+      appName: "Sajan's Org",
       settingsUrl,
       required: true,
     });
-    expect(required.subject).toBe("Two-factor authentication was turned off · Acme ID");
+    expect(required.subject).toBe("Two-factor authentication was turned off · Sajan's Org");
     expect(required.text).toContain("the next time you sign in");
     expect(required.text).toContain("tell your administrator now");
     expect(required.text.split(/\s+/)).toContain(settingsUrl);
     const optional = await twoFactorResetTemplate({
-      appName: "Acme ID",
+      appName: "Sajan's Org",
       settingsUrl,
       required: false,
     });
@@ -52,8 +55,8 @@ describe("account notices from admins", () => {
   });
 
   it("says a deleted account can't be brought back", async () => {
-    const email = await accountDeletedTemplate({ appName: "Acme ID" });
-    expect(email.subject).toBe("Your account has been deleted · Acme ID");
+    const email = await accountDeletedTemplate({ appName: "Sajan's Org" });
+    expect(email.subject).toBe("Your account has been deleted · Sajan's Org");
     expect(email.text).toContain("can't be brought back");
   });
 });
@@ -66,9 +69,9 @@ describe("email templates", () => {
   ] as const)(
     "%s has a subject, the link in both parts, and the expiry",
     async (_, template, subject) => {
-      const email = await template({ appName: "Acme ID", url, expiresInMinutes: 15 });
-      expect(email.subject).toBe(`${subject} · Acme ID`);
-      expect(email.text).toContain("Acme ID");
+      const email = await template({ appName: "Sajan's Org", url, expiresInMinutes: 15 });
+      expect(email.subject).toBe(`${subject} · Sajan's Org`);
+      expect(email.text).toContain("Sajan's Org");
       expect(email.text).toContain("15 minutes");
       // Whitespace on both sides, so a link finder takes the address and nothing else.
       expect(email.text.split(/\s+/)).toContain(url);
@@ -78,25 +81,25 @@ describe("email templates", () => {
   );
 
   it("the plain-text part is the message, without the header or the copy-this-address line", async () => {
-    const email = await magicLinkTemplate({ appName: "Acme ID", url, expiresInMinutes: 1 });
+    const email = await magicLinkTemplate({ appName: "Sajan's Org", url, expiresInMinutes: 1 });
     expect(email.text).toBe(
       [
         "Your sign-in link",
         "",
-        "Use this link to sign in to Acme ID.",
+        "Use this link to sign in to Sajan's Org.",
         "",
         `Sign in ${url}`,
         "",
         "The link works once, for 1 minute. If you didn't ask for this, you can ignore this email.",
         "",
-        "Acme ID",
+        "Sajan's Org",
       ].join("\n"),
     );
   });
 
   it("existing-account notice links to sign-in and names the reset page", async () => {
     const email = await existingAccountTemplate({
-      appName: "Acme ID",
+      appName: "Sajan's Org",
       loginUrl: "https://auth.example.com/login",
       resetUrl: "https://auth.example.com/forgot-password",
     });
@@ -107,25 +110,25 @@ describe("email templates", () => {
 
   it("escapes markup in values put into the HTML", async () => {
     const email = await magicLinkTemplate({
-      appName: "Acme <b>ID</b>",
+      appName: "Sajan's <b>Org</b>",
       url: 'https://x.test/"><script>alert(1)</script>',
       expiresInMinutes: 1,
     });
     expect(email.html).not.toContain("<script>");
     expect(email.html).toContain("&lt;script&gt;");
     expect(email.html).not.toContain("<b>");
-    expect(email.html).toContain("Acme &lt;b&gt;ID&lt;/b&gt;");
+    expect(email.html).toContain("Sajan&#x27;s &lt;b&gt;Org&lt;/b&gt;");
   });
 
   it("shows a logo from LOGO_URL beside the name, but not an SVG, which mail apps don't show", async () => {
-    const props = { appName: "Acme ID", url, expiresInMinutes: 5 };
+    const props = { appName: "Sajan's Org", url, expiresInMinutes: 5 };
     const png = await magicLinkTemplate({ ...props, logoUrl: "https://cdn.example.com/logo.png" });
     expect(png.html).toContain('src="https://cdn.example.com/logo.png"');
     const svg = await magicLinkTemplate({ ...props, logoUrl: "https://cdn.example.com/Logo.SVG" });
     expect(svg.html).not.toContain("<img");
     const none = await magicLinkTemplate(props);
     expect(none.html).not.toContain("<img");
-    expect(none.html).toContain("Acme ID</span>");
+    expect(none.html).toContain("Sajan&#x27;s Org</span>");
   });
 });
 

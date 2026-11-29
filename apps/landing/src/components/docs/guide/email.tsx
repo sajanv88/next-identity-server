@@ -21,7 +21,7 @@ export function Email() {
             head={["Setting", "What it is"]}
             rows={[
               [<C key="p">EMAIL_PROVIDER</C>, "smtp in production; console only logs them"],
-              [<C key="f">EMAIL_FROM</C>, "The sender, such as Acme ID <no-reply@example.com>"],
+              [<C key="f">EMAIL_FROM</C>, "The sender, such as Sajan's Org <no-reply@example.com>"],
               [
                 <C key="h">SMTP_HOST</C>,
                 "Your SMTP server, such as Cloudflare's or your provider's",
@@ -39,7 +39,7 @@ export function Email() {
             title=".env"
             label="SMTP"
             code={`EMAIL_PROVIDER=smtp
-EMAIL_FROM="Acme ID <no-reply@acme.example.com>"
+EMAIL_FROM="Sajan's Org <no-reply@example.com>"
 SMTP_HOST=smtp.example.com
 SMTP_PORT=587
 SMTP_USER=apikey
@@ -62,7 +62,7 @@ SMTP_PASSWORD=...`}
       </Steps>
       <Shot
         src={email}
-        alt="A Reset your password email from Acme ID: a sentence, a Choose a new password button, the address to copy, and a note that the link works once for 15 minutes."
+        alt="A Reset your password email from Sajan's Org: a sentence, a Choose a new password button, the address to copy, and a note that the link works once for 15 minutes."
         caption="The password reset email, as it arrived over SMTP with STARTTLS from the container."
       />
       <Subheading id="email-tls">Encrypted, always</Subheading>
