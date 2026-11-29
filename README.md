@@ -159,6 +159,8 @@ curl -X POST https://auth.example.com/api/auth/oauth2/token \
 
 The new token is the person's, for that API only. Its scopes are those of the original that the policy allows (or fewer, with `scope`), and its `act` claim names the MCP server, nested when a token passes through several clients, three at most. It comes without a refresh token or an ID token, and it lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`, else `ACCESS_TOKEN_LIFETIME`), not what's left of the original: give the APIs you exchange tokens for a short `access=`. It belongs to the person's session, so introspection says it's inactive once they sign out; an API that checks JWTs itself accepts it until it expires, as with any access token. On **/admin/clients** a client with a policy is marked Token exchange.
 
+An MCP server built with [nextidp](packages/nextidp) publishes its protected resource metadata, answers with the challenges MCP clients follow, and exchanges tokens with `exchangeToken()`; [apps/example-mcp](apps/example-mcp) is one, with an orders API beside it.
+
 Apps on the same parent domain can read the shared session cookie instead of using OIDC. Only do that for apps you fully trust: every subdomain receives the cookie.
 
 ## Deploy
