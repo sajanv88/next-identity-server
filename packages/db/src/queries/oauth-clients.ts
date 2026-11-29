@@ -16,6 +16,7 @@ export type OAuthClientSummary = Pick<
   | "redirectUris"
   | "scopes"
   | "disabled"
+  | "clientDiscoveryId"
   | "createdAt"
 >;
 
@@ -34,6 +35,7 @@ export async function listOAuthClients(
       redirectUris: oauthClients.redirectUris,
       scopes: oauthClients.scopes,
       disabled: oauthClients.disabled,
+      clientDiscoveryId: oauthClients.clientDiscoveryId,
       createdAt: oauthClients.createdAt,
     })
     .from(oauthClients)
@@ -105,10 +107,13 @@ export async function findOAuthClientsByName(
   }));
 }
 
-/** What the consent screen may show about a client: its public metadata only. */
+/**
+ * What the consent screen may show about a client: its public metadata only, and whether it
+ * registered itself (`clientDiscoveryId`, "cimd" for a Client ID Metadata Document).
+ */
 export type OAuthClientPublicInfo = Pick<
   OAuthClient,
-  "clientId" | "name" | "uri" | "icon" | "policy" | "tos" | "disabled"
+  "clientId" | "name" | "uri" | "icon" | "policy" | "tos" | "disabled" | "clientDiscoveryId"
 >;
 
 export async function getOAuthClientPublicInfo(
@@ -124,6 +129,7 @@ export async function getOAuthClientPublicInfo(
       policy: oauthClients.policy,
       tos: oauthClients.tos,
       disabled: oauthClients.disabled,
+      clientDiscoveryId: oauthClients.clientDiscoveryId,
     })
     .from(oauthClients)
     .where(eq(oauthClients.clientId, clientId))
