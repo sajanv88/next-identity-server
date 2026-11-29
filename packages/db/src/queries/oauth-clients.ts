@@ -2,6 +2,7 @@ import { asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { oauthClientResources } from "../schema/oauth-client-resources";
 import { type OAuthClient, oauthClients } from "../schema/oauth-clients";
+import { type ClientOrigin, clientOrigin } from "./registered-clients";
 
 // Reads of the OAuth clients table for the admin list and the consent screen. Creating,
 // rotating and deleting clients go through @better-auth/oauth-provider, which hashes secrets.
@@ -16,9 +17,11 @@ export type OAuthClientSummary = Pick<
   | "redirectUris"
   | "scopes"
   | "disabled"
-  | "clientDiscoveryId"
   | "createdAt"
->;
+> & {
+  /** Whether an admin made it, or it registered itself (a metadata document, a registration). */
+  origin: ClientOrigin;
+};
 
 /** All clients, newest first, a page at a time (at most 100). */
 export async function listOAuthClients(
@@ -26,7 +29,7 @@ export async function listOAuthClients(
   options: { limit?: number; offset?: number } = {},
 ): Promise<OAuthClientSummary[]> {
   const limit = Math.min(options.limit ?? 50, 100);
-  return db
+  const rows = await db
     .select({
       id: oauthClients.id,
       clientId: oauthClients.clientId,
@@ -36,12 +39,18 @@ export async function listOAuthClients(
       scopes: oauthClients.scopes,
       disabled: oauthClients.disabled,
       clientDiscoveryId: oauthClients.clientDiscoveryId,
+      userId: oauthClients.userId,
+      referenceId: oauthClients.referenceId,
       createdAt: oauthClients.createdAt,
     })
     .from(oauthClients)
     .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id))
     .limit(limit)
     .offset(options.offset ?? 0);
+  return rows.map(({ clientDiscoveryId, userId, referenceId, ...client }) => ({
+    ...client,
+    origin: clientOrigin({ clientDiscoveryId, userId, referenceId }),
+  }));
 }
 
 /** How many clients there are, for paging through listOAuthClients. */
@@ -109,18 +118,18 @@ export async function findOAuthClientsByName(
 
 /**
  * What the consent screen may show about a client: its public metadata only, and whether it
- * registered itself (`clientDiscoveryId`, "cimd" for a Client ID Metadata Document).
+ * registered itself (a Client ID Metadata Document, or a dynamic registration).
  */
 export type OAuthClientPublicInfo = Pick<
   OAuthClient,
-  "clientId" | "name" | "uri" | "icon" | "policy" | "tos" | "disabled" | "clientDiscoveryId"
->;
+  "clientId" | "name" | "uri" | "icon" | "policy" | "tos" | "disabled"
+> & { origin: ClientOrigin };
 
 export async function getOAuthClientPublicInfo(
   db: Executor,
   clientId: string,
 ): Promise<OAuthClientPublicInfo | undefined> {
-  const [client] = await db
+  const [row] = await db
     .select({
       clientId: oauthClients.clientId,
       name: oauthClients.name,
@@ -130,9 +139,13 @@ export async function getOAuthClientPublicInfo(
       tos: oauthClients.tos,
       disabled: oauthClients.disabled,
       clientDiscoveryId: oauthClients.clientDiscoveryId,
+      userId: oauthClients.userId,
+      referenceId: oauthClients.referenceId,
     })
     .from(oauthClients)
     .where(eq(oauthClients.clientId, clientId))
     .limit(1);
-  return client;
+  if (!row) return undefined;
+  const { clientDiscoveryId, userId, referenceId, ...client } = row;
+  return { ...client, origin: clientOrigin({ clientDiscoveryId, userId, referenceId }) };
 }

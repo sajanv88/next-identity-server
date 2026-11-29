@@ -26,10 +26,13 @@ export {
   userStatus,
 } from "./queries/admin-users";
 export {
-  linkClientToResources,
-  setDiscoveredClientDisabled,
-  syncDiscoveredClientResources,
-} from "./queries/discovered-clients";
+  type ClientRegistrationTokenSummary,
+  createClientRegistrationToken,
+  deleteClientRegistrationToken,
+  listClientRegistrationTokens,
+  type NewClientRegistrationToken,
+  useClientRegistrationToken,
+} from "./queries/client-registration-tokens";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
   countOAuthClients,
@@ -46,6 +49,14 @@ export {
   type NewPushedRequest,
 } from "./queries/oauth-pushed-requests";
 export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
+export {
+  type ClientOrigin,
+  clientOrigin,
+  deleteUnusedRegisteredClients,
+  linkClientToResources,
+  setSelfRegisteredClientDisabled,
+  syncSelfRegisteredClientResources,
+} from "./queries/registered-clients";
 export {
   countActiveSessions,
   getSessionToken,

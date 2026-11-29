@@ -35,6 +35,7 @@ describe("oauth client queries", () => {
         name: "Third",
         tokenEndpointAuthMethod: "none",
         uri: "https://third.example.com",
+        referenceId: "admins",
         redirectUris,
         createdAt: new Date(base + 2000),
       },
@@ -59,12 +60,12 @@ describe("oauth client queries", () => {
   it("listOAuthClients never returns the secret", async () => {
     const [row] = await listOAuthClients(db, { limit: 1 });
     expect(Object.keys(row ?? {}).sort()).toEqual([
-      "clientDiscoveryId",
       "clientId",
       "createdAt",
       "disabled",
       "id",
       "name",
+      "origin",
       "redirectUris",
       "scopes",
       "tokenEndpointAuthMethod",
@@ -80,8 +81,10 @@ describe("oauth client queries", () => {
       policy: null,
       tos: null,
       disabled: false,
-      clientDiscoveryId: null,
+      origin: "admin",
     });
+    // No owner: it registered itself.
+    expect((await getOAuthClientPublicInfo(db, "first"))?.origin).toBe("registration");
     expect(await getOAuthClientPublicInfo(db, "missing")).toBeUndefined();
   });
 
