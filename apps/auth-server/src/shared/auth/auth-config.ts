@@ -1,5 +1,5 @@
 import "server-only";
-import { oauthProvider } from "@better-auth/oauth-provider";
+import { type ClientMetadataResourceFetch, oauthProvider } from "@better-auth/oauth-provider";
 import { createAuthAdapter, type Executor, getUserSecurityByEmail } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
@@ -17,6 +17,7 @@ import { SECURITY_PAGES } from "./account-pages";
 import { accountPolicy } from "./account-policy";
 import { AUTH_PAGES } from "./auth-pages";
 import { CAPTCHA_ENDPOINTS } from "./captcha";
+import { clientMetadataDocuments } from "./client-metadata";
 import {
   AUTH_COOKIE_PREFIX,
   LOGIN_PATH,
@@ -128,6 +129,8 @@ export type AuthDeps = {
    * is sent after the response.
    */
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
+  /** How Client ID Metadata Documents are fetched: the CIMD plugin's Node transport by default. */
+  fetchClientMetadata?: ClientMetadataResourceFetch;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -150,7 +153,7 @@ export function allowInsecureRedirectUri(env: Pick<ServerEnv, "isProduction">) {
  * Pure: everything it needs is passed in, so tests build the same configuration against a
  * PGlite database. The app uses getAuth() (auth.ts).
  */
-export function createAuth({ env, database, sendEmail }: AuthDeps) {
+export function createAuth({ env, database, sendEmail, fetchClientMetadata }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
   const ssoProviders = ssoProviderConfig(env.social);
@@ -369,6 +372,8 @@ export function createAuth({ env, database, sendEmail }: AuthDeps) {
       }),
       // /oauth2/par and its discovery field. After oauthProvider, which it extends.
       pushedAuthorizationRequests(database),
+      // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
+      ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before

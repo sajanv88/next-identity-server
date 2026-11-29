@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEnv } from "./env-schema";
+import { mcpClientHostAllowed, parseEnv } from "./env-schema";
 
 const secret = "q3J8v1Zx9LmT0pR7sW2yN5cB4dF6gH8k";
 
@@ -206,6 +206,7 @@ describe("parseEnv", () => {
       resourceLifetimes: {},
       mcpResources: [],
       apiScopes: [],
+      mcpClientHosts: { allowed: "none" },
     });
 
     const on = parseEnv({
@@ -218,6 +219,7 @@ describe("parseEnv", () => {
       resourceLifetimes: {},
       mcpResources: [],
       apiScopes: ["crm", "booking", "invoicing:read"],
+      mcpClientHosts: { allowed: "none" },
     });
   });
 
@@ -291,6 +293,47 @@ describe("parseEnv", () => {
         "https://pay.example.com": { refreshToken: 86400 },
       },
     });
+  });
+
+  it("lets MCP clients sign in from no host, any host, or the hosts MCP_CLIENT_HOSTS lists", () => {
+    const hosts = (value: string | undefined) => {
+      const result = parseEnv({ ...valid, MCP_CLIENT_HOSTS: value });
+      return result.ok ? result.env.oauth.mcpClientHosts : result.errors;
+    };
+    expect(hosts(undefined)).toEqual({ allowed: "none" });
+    expect(hosts(" ")).toEqual({ allowed: "none" });
+    expect(hosts("*")).toEqual({ allowed: "any" });
+    expect(hosts("Claude.ai, *.example.com")).toEqual({
+      allowed: "hosts",
+      hosts: ["claude.ai", "*.example.com"],
+    });
+    expect(hosts("*, claude.ai")).toEqual(["MCP_CLIENT_HOSTS must be * alone, or a list of hosts"]);
+    for (const value of [
+      "https://claude.ai",
+      "claude.ai/x",
+      "*example.com",
+      "a..b",
+      "localhost:3000",
+    ]) {
+      expect(hosts(value)).toEqual([
+        "MCP_CLIENT_HOSTS must be *, or hosts such as claude.ai and *.example.com, comma separated",
+      ]);
+    }
+  });
+
+  it("matches a metadata document's host exactly, or as a subdomain of a pattern", () => {
+    const policy = { allowed: "hosts", hosts: ["claude.ai", "*.example.com"] } as const;
+    expect(mcpClientHostAllowed(policy, "claude.ai")).toBe(true);
+    expect(mcpClientHostAllowed(policy, "CLAUDE.AI")).toBe(true);
+    expect(mcpClientHostAllowed(policy, "evil-claude.ai")).toBe(false);
+    expect(mcpClientHostAllowed(policy, "claude.ai.evil.com")).toBe(false);
+    expect(mcpClientHostAllowed(policy, "app.example.com")).toBe(true);
+    expect(mcpClientHostAllowed(policy, "a.b.example.com")).toBe(true);
+    // The pattern is for subdomains: the domain itself isn't one.
+    expect(mcpClientHostAllowed(policy, "example.com")).toBe(false);
+    expect(mcpClientHostAllowed(policy, "notexample.com")).toBe(false);
+    expect(mcpClientHostAllowed({ allowed: "any" }, "anything.dev")).toBe(true);
+    expect(mcpClientHostAllowed({ allowed: "none" }, "claude.ai")).toBe(false);
   });
 
   it("marks the APIs that are MCP servers, with or beside their own lifetimes", () => {

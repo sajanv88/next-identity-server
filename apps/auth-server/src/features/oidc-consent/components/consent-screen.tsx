@@ -3,6 +3,7 @@ import { env } from "@/shared/config/env";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
 import type { ConsentPageContext } from "../types";
 import { ConsentForm } from "./consent-form/consent-form";
+import { ReturnNotice } from "./return-notice/return-notice";
 import { ScopeList } from "./scope-list/scope-list";
 
 export function ConsentScreen(context: ConsentPageContext) {
@@ -44,6 +45,7 @@ export function ConsentScreen(context: ConsentPageContext) {
           description={`${context.clientName} is asking for this from your ${appName} account:`}
         >
           <ScopeList scopes={context.scopes} />
+          <ReturnNotice returnTo={context.returnTo} discoveredFrom={context.discoveredFrom} />
           <ConsentForm
             email={context.email}
             oidcQuery={context.oidcQuery}

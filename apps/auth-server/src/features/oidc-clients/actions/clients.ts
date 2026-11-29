@@ -1,5 +1,6 @@
 "use server";
 
+import { db } from "@repo/db";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import * as v from "valibot";
@@ -16,6 +17,7 @@ import {
   createClient,
   deleteClient,
   rotateClientSecret,
+  setDiscoveredClientDisabledByAdmin,
   updateClient,
 } from "../server/clients";
 import type {
@@ -174,4 +176,24 @@ export async function deleteClientAction(
   );
   if (result.ok || result.problem === "not-found") refresh();
   return result.ok ? { ok: true } : result;
+}
+
+export async function setClientDisabledAction(
+  clientId: unknown,
+  disabled: unknown,
+): Promise<ClientResult<{ disabled: boolean }>> {
+  await requireAdmin(CLIENTS_PATH);
+  const parsed = v.safeParse(v.object({ clientId: ClientIdSchema, disabled: v.boolean() }), {
+    clientId,
+    disabled,
+  });
+  if (!parsed.success) return NOT_FOUND;
+  const { clientId: id, disabled: off } = parsed.output;
+  const result = await traceFlow(
+    off ? "admin.client.disable" : "admin.client.enable",
+    () => setDiscoveredClientDisabledByAdmin(db, id, off),
+    { "oauth.client.id": id },
+  );
+  refresh();
+  return result;
 }

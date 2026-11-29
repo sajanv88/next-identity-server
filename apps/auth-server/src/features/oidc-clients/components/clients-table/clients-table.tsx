@@ -46,6 +46,11 @@ export function ClientsTable({ clients }: { clients: ClientRow[] }) {
             <TableRow key={client.clientId}>
               <TableCell rowHeader>
                 <span className="clients-table__name">{client.name}</span>
+                {client.discovered ? (
+                  <Badge variant="outline" title="An MCP client's own metadata document">
+                    Discovered
+                  </Badge>
+                ) : null}
                 {client.disabled ? (
                   <Badge intent="warning" variant="outline">
                     Disabled

@@ -7,7 +7,20 @@ export type ConsentRequest =
   | { status: "invalid" }
   /** Signed here, but older than 10 minutes (or altered): start the request again. */
   | { status: "expired"; restartUrl: string | undefined }
-  | { status: "valid"; clientId: string; scopes: ScopeItem[]; restartUrl: string | undefined };
+  | {
+      status: "valid";
+      clientId: string;
+      scopes: ScopeItem[];
+      /** The redirect URI the signature vouches for. */
+      redirectUri: string | null;
+      restartUrl: string | undefined;
+    };
+
+/** Where the browser goes back to after the answer (server/destination.ts). */
+export type ReturnDestination =
+  | { kind: "site"; host: string }
+  | { kind: "this-device"; host: string }
+  | { kind: "app"; scheme: string };
 
 export type ConsentPageContext =
   | { status: "invalid" }
@@ -16,6 +29,13 @@ export type ConsentPageContext =
       status: "ready";
       clientName: string;
       scopes: ScopeItem[];
+      /** Where the answer sends the browser, shown for every app. */
+      returnTo: ReturnDestination | undefined;
+      /**
+       * For an app that registered itself (a Client ID Metadata Document): the host it says
+       * it's from. Its name is its own claim, so the screen says the administrators didn't add it.
+       */
+      discoveredFrom: string | undefined;
       /** Who is giving consent. */
       email: string;
       /** For starting again if the request expires while the page is open. */

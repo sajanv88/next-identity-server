@@ -37,6 +37,7 @@ catalog:
   pg: 8.23.1
   vitest: 5.0.5
   # Auth server
+  "@better-auth/cimd": 1.7.27
   "@better-auth/oauth-provider": 1.7.27
   "@nuvui/backgrounds": 0.1.2
   "@nuvui/barcodes": 0.1.6

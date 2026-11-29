@@ -1,19 +1,14 @@
 // Provisioning against the real auth configuration (PGlite): what it creates, that a second run
 // updates instead of duplicating, and what it refuses.
 import { beforeAll, describe, expect, it } from "vitest";
-import { BASE_URL, createHarness } from "@/shared/auth/test-harness";
+import { BASE_URL, createHarness, testOAuth } from "@/shared/auth/test-harness";
 import { type ProvisionFile, parseProvisionFile, provision } from "./provision-core";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 const api = "https://api.localtest.me";
 const adminApi = "https://admin-api.localtest.me";
-const oauth = {
-  resources: [api, adminApi],
-  resourceLifetimes: {},
-  mcpResources: [],
-  apiScopes: ["crm", "booking"],
-};
+const oauth = testOAuth({ resources: [api, adminApi], apiScopes: ["crm", "booking"] });
 const adminEmail = "ops@localtest.me";
 
 function file(clients: unknown[]): ProvisionFile {

@@ -213,6 +213,46 @@ const ResourceEntrySchema = v.pipe(
   }),
 );
 
+/**
+ * Which hosts' Client ID Metadata Documents MCP clients may sign in with: none (CIMD off),
+ * any public host, or these hosts (`claude.ai`) and subdomain patterns (`*.example.com`).
+ */
+export type McpClientHosts =
+  | { allowed: "none" }
+  | { allowed: "any" }
+  | { allowed: "hosts"; hosts: readonly string[] };
+
+const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+
+const McpClientHostsSchema = v.pipe(
+  v.string(),
+  v.transform(commaList),
+  v.transform((items) => items.map((item) => item.toLowerCase())),
+  v.check(
+    (items) => items.length <= 1 || !items.includes("*"),
+    "must be * alone, or a list of hosts",
+  ),
+  v.check(
+    (items) => items.every((item) => item === "*" || HOSTNAME.test(item.replace(/^\*\./, ""))),
+    "must be *, or hosts such as claude.ai and *.example.com, comma separated",
+  ),
+  v.transform((items): McpClientHosts => {
+    if (items.length === 0) return { allowed: "none" };
+    if (items[0] === "*") return { allowed: "any" };
+    return { allowed: "hosts", hosts: items };
+  }),
+);
+
+/** Whether a metadata document's host is one MCP_CLIENT_HOSTS lets clients sign in from. */
+export function mcpClientHostAllowed(policy: McpClientHosts, hostname: string): boolean {
+  if (policy.allowed === "none") return false;
+  if (policy.allowed === "any") return true;
+  const host = hostname.toLowerCase();
+  return policy.hosts.some((pattern) =>
+    pattern.startsWith("*.") ? host.endsWith(pattern.slice(1)) : host === pattern,
+  );
+}
+
 /** The OpenID Connect scopes the server always offers; an API scope can't reuse one. */
 const OIDC_SCOPE_NAMES = new Set(["openid", "profile", "email", "offline_access"]);
 
@@ -343,6 +383,9 @@ const RawEnvSchema = v.object({
     v.pipe(v.string(), v.transform(commaList), v.array(ResourceEntrySchema)),
     "",
   ),
+  // MCP clients that sign in with a Client ID Metadata Document (an https URL as client_id):
+  // empty for none, * for any public host, or the hosts allowed (claude.ai, *.example.com).
+  MCP_CLIENT_HOSTS: v.optional(McpClientHostsSchema, ""),
   // Scopes for those APIs (crm, booking…), offered beside the OpenID Connect ones.
   OAUTH_API_SCOPES: v.optional(
     v.pipe(v.string(), v.transform(scopeList), v.array(ApiScopeSchema)),
@@ -420,6 +463,8 @@ export type OAuthApiConfig = {
   mcpResources: string[];
   /** API scopes, offered beside openid, profile, email and offline_access. */
   apiScopes: string[];
+  /** MCP_CLIENT_HOSTS: where MCP clients' metadata documents may be. */
+  mcpClientHosts: McpClientHosts;
 };
 
 export type TokenLifetimes = { accessToken: number; idToken: number; refreshToken: number };
@@ -609,6 +654,7 @@ const EnvSchema = v.pipe(
           ({ identifier }) => identifier,
         ),
         apiScopes: env.OAUTH_API_SCOPES,
+        mcpClientHosts: env.MCP_CLIENT_HOSTS,
       },
       tokenLifetimes: {
         accessToken: env.ACCESS_TOKEN_LIFETIME,

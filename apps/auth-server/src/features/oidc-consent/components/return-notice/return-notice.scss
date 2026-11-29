@@ -1,0 +1,21 @@
+@use "abstracts" as a;
+
+// Between the scopes and the buttons: where the answer leads, and for an app that registered
+// itself, the note to judge it by its host.
+.return-notice {
+  display: grid;
+  gap: a.space(3);
+  margin-block-end: a.space(6);
+
+  &__destination {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__host {
+    color: var(--color-foreground);
+    font-weight: var(--font-weight-medium);
+  }
+}

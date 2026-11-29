@@ -26,7 +26,11 @@ import {
   toast,
 } from "@nuvui/react";
 import { type MouseEvent, useRef, useState } from "react";
-import { deleteClientAction, rotateClientSecretAction } from "../../actions/clients";
+import {
+  deleteClientAction,
+  rotateClientSecretAction,
+  setClientDisabledAction,
+} from "../../actions/clients";
 import type { ClientProblem, ClientRow, ClientCredentials as Credentials } from "../../types";
 import { ClientCredentials } from "../client-credentials/client-credentials";
 import { EditClientDialog } from "../edit-client-dialog/edit-client-dialog";
@@ -167,10 +171,63 @@ function DeleteClient({ client, open, onOpenChange, onCloseAutoFocus }: MenuDial
   );
 }
 
+/**
+ * A discovered client's only action: its document owns its name and redirect URIs, it has no
+ * secret, and deleting it is no use (the next sign-in creates it again). Reversible, so no
+ * dialog: a toast says what happened.
+ */
+function DiscoveredClientActions({ client }: { client: ClientRow }) {
+  const [working, setWorking] = useState(false);
+
+  async function toggle() {
+    setWorking(true);
+    const result = await setClientDisabledAction(client.clientId, !client.disabled);
+    setWorking(false);
+    if (result.ok) {
+      toast(
+        result.value.disabled
+          ? `${client.name} is disabled: it can't sign anyone in.`
+          : `${client.name} is enabled again.`,
+      );
+    } else {
+      toast(PROBLEMS[result.problem], { intent: "danger" });
+    }
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          intent="ghost"
+          size="sm"
+          className="client-actions__trigger"
+          aria-label={`Actions for ${client.name}`}
+          disabled={working}
+        >
+          <MoreHorizontalIcon size={16} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          intent={client.disabled ? "neutral" : "danger"}
+          onSelect={() => void toggle()}
+        >
+          {client.disabled ? "Enable" : "Disable"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 type Opened = "edit" | "rotate" | "delete" | null;
 
 /** A row's actions: one menu, each item opening its dialog beside it. */
 export function ClientActions({ client }: { client: ClientRow }) {
+  if (client.discovered) return <DiscoveredClientActions client={client} />;
+  return <ManagedClientActions client={client} />;
+}
+
+function ManagedClientActions({ client }: { client: ClientRow }) {
   const [opened, setOpened] = useState<Opened>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 

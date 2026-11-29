@@ -7,6 +7,7 @@ import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testEnv } from "@/shared/a
 import { parseForm } from "@/shared/validation/field-errors";
 import { ConsentDecisionSchema } from "./schemas/consent";
 import { decide } from "./server/consent";
+import { discoveredFrom, returnDestination } from "./server/destination";
 import { readConsentRequest } from "./server/pages";
 import { consentScopes } from "./server/scopes";
 
@@ -16,6 +17,42 @@ type Browser = ReturnType<Harness["browser"]>;
 const password = "correct horse battery staple";
 const redirectUri = `${APP_ORIGIN}/oidc/callback`;
 const secret = testEnv.betterAuthSecret;
+
+describe("where the consent screen says the answer leads", () => {
+  it("names a site by its host, an app on this device by its address, a native app by its scheme", () => {
+    expect(returnDestination("https://claude.ai/api/mcp/auth_callback")).toEqual({
+      kind: "site",
+      host: "claude.ai",
+    });
+    expect(returnDestination("https://app.example.com:8443/cb?x=1")).toEqual({
+      kind: "site",
+      host: "app.example.com:8443",
+    });
+    expect(returnDestination("http://127.0.0.1:33418/callback")).toEqual({
+      kind: "this-device",
+      host: "127.0.0.1:33418",
+    });
+    expect(returnDestination("http://localhost:3000/cb")).toEqual({
+      kind: "this-device",
+      host: "localhost:3000",
+    });
+    expect(returnDestination("http://[::1]:8080/cb")).toEqual({
+      kind: "this-device",
+      host: "[::1]:8080",
+    });
+    expect(returnDestination("cursor://anysphere.cursor-mcp/oauth/callback")).toEqual({
+      kind: "app",
+      scheme: "cursor",
+    });
+    expect(returnDestination(null)).toBeUndefined();
+    expect(returnDestination("not a url")).toBeUndefined();
+  });
+
+  it("says which host a discovered client's document is on", () => {
+    expect(discoveredFrom("https://agent.example.com/oauth/client.json")).toBe("agent.example.com");
+    expect(discoveredFrom("plain-client-id")).toBeUndefined();
+  });
+});
 
 describe("consent rules", () => {
   it("puts the asked-for scopes in words, in order, once each, leaving out unknown ones", () => {

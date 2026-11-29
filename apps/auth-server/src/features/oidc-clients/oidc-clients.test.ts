@@ -11,6 +11,7 @@ import {
   createClient,
   deleteClient,
   rotateClientSecret,
+  setDiscoveredClientDisabledByAdmin,
   toClientRow,
   updateClient,
 } from "./server/clients";
@@ -93,6 +94,7 @@ describe("create-client form rules", () => {
       redirectUris: [redirectUri],
       scopes: null,
       disabled: false,
+      clientDiscoveryId: null,
       createdAt,
     };
     expect(toClientRow(summary)).toEqual({
@@ -101,9 +103,12 @@ describe("create-client form rules", () => {
       kind: "public",
       redirectUris: [redirectUri],
       disabled: false,
+      discovered: false,
       createdAt: "2026-11-21T10:00:00.000Z",
     });
     expect(toClientRow({ ...summary, tokenEndpointAuthMethod: null }).kind).toBe("confidential");
+    // An MCP client's own metadata document made it.
+    expect(toClientRow({ ...summary, clientDiscoveryId: "cimd" }).discovered).toBe(true);
   });
 });
 
@@ -412,5 +417,37 @@ describe("http:// redirect URIs", () => {
     ]) {
       expect(allowed(new URL(uri)), uri).toBe(false);
     }
+  });
+});
+
+describe("discovered clients on the admin screen", () => {
+  it("disables and enables a discovered client, and leaves an admin-made one to the plugin", async () => {
+    const h = await createHarness();
+    const discovered = "https://agent.example.com/oauth/client.json";
+    await h.sql(
+      "insert into oauth_clients (client_id, client_discovery_id, redirect_uris) values ($1, 'cimd', '{}'), ('admin-made', null, '{}')",
+      [discovered],
+    );
+    const disabled = async (clientId: string) =>
+      (
+        (await h.sql("select disabled from oauth_clients where client_id = $1", [clientId]))
+          .rows[0] as { disabled: boolean }
+      ).disabled;
+
+    expect(await setDiscoveredClientDisabledByAdmin(h.database, discovered, true)).toEqual({
+      ok: true,
+      value: { disabled: true },
+    });
+    expect(await disabled(discovered)).toBe(true);
+    expect(await setDiscoveredClientDisabledByAdmin(h.database, discovered, false)).toEqual({
+      ok: true,
+      value: { disabled: false },
+    });
+    expect(await disabled(discovered)).toBe(false);
+    expect(await setDiscoveredClientDisabledByAdmin(h.database, "admin-made", true)).toEqual({
+      ok: false,
+      problem: "not-found",
+    });
+    expect(await disabled("admin-made")).toBe(false);
   });
 });
