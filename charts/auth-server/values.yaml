@@ -173,6 +173,9 @@ config:
   # fails to load, shows the shield. Its origin is allowed in the CSP.
   # Emails show it too, unless it's an SVG (Gmail and Outlook don't).
   LOGO_URL: ""
+  # The logo in the emails when LOGO_URL is an SVG: a full https URL to a PNG, JPEG or GIF.
+  # Empty with an SVG LOGO_URL, the emails show the name alone.
+  EMAIL_LOGO_URL: ""
   # Your privacy policy and terms of service, as full https URLs, linked under the sign-in
   # and sign-up forms (in a new tab). Each is shown only when it's set.
   PRIVACY_POLICY_URL: ""

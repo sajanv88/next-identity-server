@@ -1337,3 +1337,18 @@ describe("RP-initiated logout (the end-session endpoint)", () => {
     expect(await signedIn(browser)).toBe(true);
   });
 });
+
+describe("the emails' logo", () => {
+  it("is EMAIL_LOGO_URL when LOGO_URL is an SVG, which mail apps don't show", async () => {
+    const h = await createHarness({
+      logoUrl: "https://cdn.example.com/logo.svg",
+      emailLogoUrl: "https://cdn.example.com/logo.png",
+    });
+    await h.browser("203.0.113.90").request("POST", "/api/auth/sign-up/email", {
+      json: { email: "logo@example.com", password, name: "Logo" },
+    });
+    const html = h.emails.at(-1)?.html ?? "";
+    expect(html).toContain('src="https://cdn.example.com/logo.png"');
+    expect(html).not.toContain("logo.svg");
+  });
+});

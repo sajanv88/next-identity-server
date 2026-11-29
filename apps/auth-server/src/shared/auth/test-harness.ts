@@ -32,6 +32,7 @@ export const testEnv: ServerEnv = {
   twoFactorRequiredForAdmins: false,
   appName: "Next-Identity Server",
   logoUrl: undefined,
+  emailLogoUrl: undefined,
   legal: { privacyPolicyUrl: undefined, termsOfServiceUrl: undefined },
 };
 

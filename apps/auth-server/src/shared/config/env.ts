@@ -24,5 +24,10 @@ export function env(): ServerEnv {
     throw new Error(`Invalid environment:\n  - ${result.errors.join("\n  - ")}`);
   }
   parsed = result.env;
+  if (parsed.logoUrl && !parsed.emailLogoUrl) {
+    console.warn(
+      "LOGO_URL is an SVG, which Gmail and Outlook don't show, so the emails show the name alone. Set EMAIL_LOGO_URL to a PNG to put the logo in them.",
+    );
+  }
   return parsed;
 }

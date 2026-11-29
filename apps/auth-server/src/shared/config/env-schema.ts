@@ -265,6 +265,12 @@ const ApiScopeSchema = v.pipe(
 /** Scope names, separated by commas or spaces. */
 const scopeList = (value: string) => value.split(/[\s,]+/).filter((item) => item.length > 0);
 
+/** Whether a URL's path is an SVG file, which Gmail and Outlook don't show in an email. */
+export function isSvgUrl(url: string): boolean {
+  // The cross-field checks run on values the field checks may have refused already.
+  return URL.canParse(url) && new URL(url).pathname.toLowerCase().endsWith(".svg");
+}
+
 /** A full http(s) URL without credentials, or undefined when it's missing or empty. */
 function publicUrl(example: string) {
   return v.optional(
@@ -426,6 +432,9 @@ const RawEnvSchema = v.object({
   // The logo in place of the shield, on every page: an image anywhere (its origin is
   // added to the CSP's img-src). A square image looks best.
   LOGO_URL: publicUrl("https://cdn.example.com/logo.svg"),
+  // The logo in the emails, when LOGO_URL is an SVG: Gmail and Outlook don't show SVG images.
+  // A PNG, JPEG or GIF.
+  EMAIL_LOGO_URL: publicUrl("https://cdn.example.com/logo.png"),
   // Your privacy policy and terms of service, linked under the sign-in and sign-up forms. Each
   // is shown only when it's set.
   PRIVACY_POLICY_URL: publicUrl("https://example.com/privacy"),
@@ -493,6 +502,11 @@ export type ServerEnv = {
   appName: string;
   /** The sign-in pages' logo, or undefined for the default shield. */
   logoUrl: string | undefined;
+  /**
+   * The emails' logo: EMAIL_LOGO_URL, else LOGO_URL unless it's an SVG, else none (the emails
+   * show the name alone).
+   */
+  emailLogoUrl: string | undefined;
   /** Linked under the sign-in and sign-up forms, each only when it's set. */
   legal: LegalLinks;
 };
@@ -610,7 +624,15 @@ const EnvSchema = v.pipe(
     if (new Set(env.OAUTH_API_SCOPES).size !== env.OAUTH_API_SCOPES.length) {
       issue("OAUTH_API_SCOPES", "must not list a scope twice");
     }
-    for (const key of ["LOGO_URL", "PRIVACY_POLICY_URL", "TERMS_OF_SERVICE_URL"] as const) {
+    if (env.EMAIL_LOGO_URL && isSvgUrl(env.EMAIL_LOGO_URL)) {
+      issue("EMAIL_LOGO_URL", "must be a PNG, JPEG or GIF: mail apps don't show SVG images");
+    }
+    for (const key of [
+      "LOGO_URL",
+      "EMAIL_LOGO_URL",
+      "PRIVACY_POLICY_URL",
+      "TERMS_OF_SERVICE_URL",
+    ] as const) {
       if (production && env[key] && !env[key].startsWith("https://")) {
         issue(key, "must be https in production");
       }
@@ -664,6 +686,8 @@ const EnvSchema = v.pipe(
       twoFactorRequiredForAdmins: env.TWO_FACTOR_REQUIRED_FOR_ADMINS ?? false,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,
       logoUrl: env.LOGO_URL,
+      emailLogoUrl:
+        env.EMAIL_LOGO_URL ?? (env.LOGO_URL && !isSvgUrl(env.LOGO_URL) ? env.LOGO_URL : undefined),
       legal: {
         privacyPolicyUrl: env.PRIVACY_POLICY_URL,
         termsOfServiceUrl: env.TERMS_OF_SERVICE_URL,

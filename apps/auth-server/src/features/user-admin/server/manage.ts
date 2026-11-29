@@ -42,7 +42,7 @@ export type AdminDeps = {
   /** The admin acting, as the audit log records them. */
   actor: { userId: string };
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
-  env: Pick<ServerEnv, "appName" | "logoUrl" | "betterAuthUrl" | "twoFactorRequiredForAdmins">;
+  env: Pick<ServerEnv, "appName" | "emailLogoUrl" | "betterAuthUrl" | "twoFactorRequiredForAdmins">;
 };
 
 const NOT_FOUND = { ok: false, problem: "not-found" } as const;
@@ -57,7 +57,7 @@ const untilFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 function brand(env: AdminDeps["env"]) {
-  return { appName: env.appName, logoUrl: env.logoUrl };
+  return { appName: env.appName, logoUrl: env.emailLogoUrl };
 }
 
 /** The account, unless it's gone or it's the admin's own. */
