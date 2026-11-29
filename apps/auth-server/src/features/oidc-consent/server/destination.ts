@@ -1,4 +1,5 @@
-import type { ReturnDestination } from "../types";
+import type { ClientOrigin } from "@repo/db";
+import type { ReturnDestination, SelfRegistration } from "../types";
 
 /** Loopback hosts, as `URL.host` writes them, without the port. */
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -22,4 +23,15 @@ export function returnDestination(redirectUri: string | null): ReturnDestination
 /** The host a discovered client's metadata document is on: its client_id is that URL. */
 export function discoveredFrom(clientId: string): string | undefined {
   return URL.canParse(clientId) ? new URL(clientId).host : undefined;
+}
+
+/** How a client the admins didn't add came to be here, or undefined for one they did. */
+export function selfRegistration(client: {
+  clientId: string;
+  origin: ClientOrigin;
+}): SelfRegistration | undefined {
+  if (client.origin === "registration") return { kind: "registration" };
+  if (client.origin !== "metadata-document") return undefined;
+  const host = discoveredFrom(client.clientId);
+  return host ? { kind: "document", host } : { kind: "registration" };
 }

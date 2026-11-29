@@ -253,6 +253,14 @@ export function mcpClientHostAllowed(policy: McpClientHosts, hostname: string): 
   );
 }
 
+/**
+ * Dynamic Client Registration (RFC 7591) at /oauth2/register: off; only with an initial access
+ * token an admin created ("token"); or open to anyone, as Claude and Cursor register today.
+ */
+export const CLIENT_REGISTRATION_MODES = ["off", "token", "open"] as const;
+
+export type ClientRegistrationMode = (typeof CLIENT_REGISTRATION_MODES)[number];
+
 /** The OpenID Connect scopes the server always offers; an API scope can't reuse one. */
 const OIDC_SCOPE_NAMES = new Set(["openid", "profile", "email", "offline_access"]);
 
@@ -392,6 +400,15 @@ const RawEnvSchema = v.object({
   // MCP clients that sign in with a Client ID Metadata Document (an https URL as client_id):
   // empty for none, * for any public host, or the hosts allowed (claude.ai, *.example.com).
   MCP_CLIENT_HOSTS: v.optional(McpClientHostsSchema, ""),
+  // MCP clients that register themselves (Dynamic Client Registration), as Cursor does: off
+  // (the default), token (with an initial access token from /admin/clients) or open.
+  CLIENT_REGISTRATION: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(CLIENT_REGISTRATION_MODES, 'must be "off", "token" or "open"'), "off"),
+    ),
+  ),
   // Scopes for those APIs (crm, booking…), offered beside the OpenID Connect ones.
   OAUTH_API_SCOPES: v.optional(
     v.pipe(v.string(), v.transform(scopeList), v.array(ApiScopeSchema)),
@@ -474,6 +491,8 @@ export type OAuthApiConfig = {
   apiScopes: string[];
   /** MCP_CLIENT_HOSTS: where MCP clients' metadata documents may be. */
   mcpClientHosts: McpClientHosts;
+  /** CLIENT_REGISTRATION: who may register a client at /oauth2/register. */
+  clientRegistration: ClientRegistrationMode;
 };
 
 export type TokenLifetimes = { accessToken: number; idToken: number; refreshToken: number };
@@ -621,6 +640,17 @@ const EnvSchema = v.pipe(
         );
       }
     }
+    // A registered client gets tokens for the MCP servers only: without one, all it could do
+    // is sign people in, which isn't what registration is on for.
+    if (
+      (env.CLIENT_REGISTRATION ?? "off") !== "off" &&
+      !env.OAUTH_RESOURCES.some(({ mcp }) => mcp)
+    ) {
+      issue(
+        "CLIENT_REGISTRATION",
+        "needs an MCP server: mark one in OAUTH_RESOURCES with mcp after its URL",
+      );
+    }
     if (new Set(env.OAUTH_API_SCOPES).size !== env.OAUTH_API_SCOPES.length) {
       issue("OAUTH_API_SCOPES", "must not list a scope twice");
     }
@@ -677,6 +707,7 @@ const EnvSchema = v.pipe(
         ),
         apiScopes: env.OAUTH_API_SCOPES,
         mcpClientHosts: env.MCP_CLIENT_HOSTS,
+        clientRegistration: env.CLIENT_REGISTRATION ?? "off",
       },
       tokenLifetimes: {
         accessToken: env.ACCESS_TOKEN_LIFETIME,

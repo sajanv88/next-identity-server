@@ -9,7 +9,7 @@ import {
 import { getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import type { ConsentPageContext, ConsentRequest } from "../types";
-import { discoveredFrom, returnDestination } from "./destination";
+import { returnDestination, selfRegistration } from "./destination";
 import { consentScopes, type ScopeWording } from "./scopes";
 
 /**
@@ -62,7 +62,7 @@ export async function consentPageContext(
     clientName: client.name ?? client.clientId,
     scopes: request.scopes,
     returnTo: returnDestination(request.redirectUri),
-    discoveredFrom: client.clientDiscoveryId ? discoveredFrom(client.clientId) : undefined,
+    selfRegistered: selfRegistration(client),
     email: session.user.email,
     restartUrl: request.restartUrl,
     oidcQuery: signedOidcQuery(searchParams),

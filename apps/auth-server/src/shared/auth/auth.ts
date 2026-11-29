@@ -1,8 +1,9 @@
 import "server-only";
-import { db, syncDiscoveredClientResources } from "@repo/db";
+import { db, syncSelfRegisteredClientResources } from "@repo/db";
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
 import { type Auth, createAuth } from "./auth-config";
+import { scheduleUnusedRegistrationCleanup } from "./client-registration";
 
 export type { Auth } from "./auth-config";
 
@@ -16,11 +17,14 @@ export function getAuth(): Auth {
   if (!instance) {
     const settings = env();
     instance = createAuth({ env: settings, database: db, sendEmail: sendEmailInBackground });
-    // The MCP servers are settings: on start, every discovered client's APIs are made those
-    // (client-metadata.ts). Not awaited; a failure is logged and the next start tries again.
-    syncDiscoveredClientResources(db, settings.oauth.mcpResources).catch((error: unknown) =>
-      console.error("client-metadata: syncing the MCP servers failed", error),
+    // The MCP servers are settings: on start, the APIs of every client that registered itself
+    // (a metadata document, a registration) are made those. Not awaited; a failure is logged
+    // and the next start tries again.
+    syncSelfRegisteredClientResources(db, settings.oauth.mcpResources).catch((error: unknown) =>
+      console.error("auth: syncing the MCP servers' clients failed", error),
     );
+    // Registered clients nobody used in a week go, now and hourly (client-registration.ts).
+    scheduleUnusedRegistrationCleanup(db);
   }
   return instance;
 }

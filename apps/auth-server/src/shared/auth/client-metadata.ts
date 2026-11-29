@@ -19,7 +19,7 @@ export const CLIENT_METADATA_DOCUMENT = "cimd";
  * client never skips consent and gets no client-credentials scopes (the plugin's rules); the
  * APIs it may ask tokens for are the MCP servers only, linked here when it's created (the
  * plugin's own default resources would link admin-made clients as well), and kept in step
- * with the settings when the server starts (`syncDiscoveredClientResources`).
+ * with the settings when the server starts (`syncSelfRegisteredClientResources`).
  *
  * `fetch` is the plugin's Node transport; tests pass one that plays the client's host.
  */

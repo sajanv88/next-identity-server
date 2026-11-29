@@ -1,0 +1,13 @@
+@use "abstracts" as a;
+
+.create-registration-token-dialog {
+  &__form,
+  &__created {
+    display: grid;
+    gap: a.space(5);
+  }
+
+  &__select {
+    --nuv-select-width: 100%;
+  }
+}

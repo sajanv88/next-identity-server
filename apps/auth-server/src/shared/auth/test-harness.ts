@@ -27,6 +27,7 @@ export const testEnv: ServerEnv = {
     mcpResources: [],
     apiScopes: [],
     mcpClientHosts: { allowed: "none" },
+    clientRegistration: "off",
   },
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,

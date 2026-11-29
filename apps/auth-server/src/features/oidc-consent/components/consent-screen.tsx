@@ -45,7 +45,7 @@ export function ConsentScreen(context: ConsentPageContext) {
           description={`${context.clientName} is asking for this from your ${appName} account:`}
         >
           <ScopeList scopes={context.scopes} />
-          <ReturnNotice returnTo={context.returnTo} discoveredFrom={context.discoveredFrom} />
+          <ReturnNotice returnTo={context.returnTo} selfRegistered={context.selfRegistered} />
           <ConsentForm
             email={context.email}
             oidcQuery={context.oidcQuery}
