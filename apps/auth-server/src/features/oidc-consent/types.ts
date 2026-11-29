@@ -22,6 +22,12 @@ export type ReturnDestination =
   | { kind: "this-device"; host: string }
   | { kind: "app"; scheme: string };
 
+/**
+ * How an app the administrators didn't add came to be here: its Client ID Metadata Document
+ * (on this host), or a dynamic registration, which names no host at all.
+ */
+export type SelfRegistration = { kind: "document"; host: string } | { kind: "registration" };
+
 export type ConsentPageContext =
   | { status: "invalid" }
   | { status: "expired"; restartUrl: string | undefined }
@@ -32,10 +38,10 @@ export type ConsentPageContext =
       /** Where the answer sends the browser, shown for every app. */
       returnTo: ReturnDestination | undefined;
       /**
-       * For an app that registered itself (a Client ID Metadata Document): the host it says
-       * it's from. Its name is its own claim, so the screen says the administrators didn't add it.
+       * For an app that registered itself: how. Its name is its own claim, so the screen says
+       * the administrators didn't add it.
        */
-      discoveredFrom: string | undefined;
+      selfRegistered: SelfRegistration | undefined;
       /** Who is giving consent. */
       email: string;
       /** For starting again if the request expires while the page is open. */

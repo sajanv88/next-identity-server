@@ -4,17 +4,24 @@ import { createHash, randomBytes } from "node:crypto";
 import type { OAuthClientSummary } from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import { allowInsecureRedirectUri } from "@/shared/auth/auth-config";
+import { registrationTokenHash } from "@/shared/auth/client-registration";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
 import { parseForm } from "@/shared/validation/field-errors";
 import { CreateClientSchema, redirectUriLines, UpdateClientSchema } from "./schemas/client";
+import { CreateRegistrationTokenSchema } from "./schemas/registration-token";
 import {
   createClient,
   deleteClient,
   rotateClientSecret,
-  setDiscoveredClientDisabledByAdmin,
+  setSelfRegisteredClientDisabledByAdmin,
   toClientRow,
   updateClient,
 } from "./server/clients";
+import {
+  createRegistrationToken,
+  revokeRegistrationToken,
+  toRegistrationTokenRow,
+} from "./server/registration-tokens";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 type Browser = ReturnType<Harness["browser"]>;
@@ -94,7 +101,7 @@ describe("create-client form rules", () => {
       redirectUris: [redirectUri],
       scopes: null,
       disabled: false,
-      clientDiscoveryId: null,
+      origin: "admin",
       createdAt,
     };
     expect(toClientRow(summary)).toEqual({
@@ -103,12 +110,12 @@ describe("create-client form rules", () => {
       kind: "public",
       redirectUris: [redirectUri],
       disabled: false,
-      discovered: false,
+      origin: "admin",
       createdAt: "2026-11-21T10:00:00.000Z",
     });
     expect(toClientRow({ ...summary, tokenEndpointAuthMethod: null }).kind).toBe("confidential");
-    // An MCP client's own metadata document made it.
-    expect(toClientRow({ ...summary, clientDiscoveryId: "cimd" }).discovered).toBe(true);
+    // An MCP client made it itself.
+    expect(toClientRow({ ...summary, origin: "registration" }).origin).toBe("registration");
   });
 });
 
@@ -420,12 +427,12 @@ describe("http:// redirect URIs", () => {
   });
 });
 
-describe("discovered clients on the admin screen", () => {
-  it("disables and enables a discovered client, and leaves an admin-made one to the plugin", async () => {
+describe("self-registered clients on the admin screen", () => {
+  it("disables and enables a client that registered itself, and leaves an admin-made one to the plugin", async () => {
     const h = await createHarness();
     const discovered = "https://agent.example.com/oauth/client.json";
     await h.sql(
-      "insert into oauth_clients (client_id, client_discovery_id, redirect_uris) values ($1, 'cimd', '{}'), ('admin-made', null, '{}')",
+      "insert into oauth_clients (client_id, client_discovery_id, reference_id, redirect_uris) values ($1, 'cimd', null, '{}'), ('registered', null, null, '{}'), ('admin-made', null, 'admins', '{}')",
       [discovered],
     );
     const disabled = async (clientId: string) =>
@@ -434,20 +441,94 @@ describe("discovered clients on the admin screen", () => {
           .rows[0] as { disabled: boolean }
       ).disabled;
 
-    expect(await setDiscoveredClientDisabledByAdmin(h.database, discovered, true)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, discovered, true)).toEqual({
       ok: true,
       value: { disabled: true },
     });
     expect(await disabled(discovered)).toBe(true);
-    expect(await setDiscoveredClientDisabledByAdmin(h.database, discovered, false)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, discovered, false)).toEqual({
       ok: true,
       value: { disabled: false },
     });
     expect(await disabled(discovered)).toBe(false);
-    expect(await setDiscoveredClientDisabledByAdmin(h.database, "admin-made", true)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, "registered", true)).toEqual({
+      ok: true,
+      value: { disabled: true },
+    });
+    expect(await disabled("registered")).toBe(true);
+    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, "admin-made", true)).toEqual({
       ok: false,
       problem: "not-found",
     });
     expect(await disabled("admin-made")).toBe(false);
+  });
+});
+
+describe("registration tokens on the admin screen", () => {
+  it("takes a name, a lifetime from the list, and a number of clients from 1 to 1000", () => {
+    const parse = (values: Record<string, string>) =>
+      parseForm(CreateRegistrationTokenSchema, {
+        name: "Team agents",
+        lifetime: "7",
+        maxRegistrations: "25",
+        ...values,
+      });
+    expect(parse({})).toEqual({
+      ok: true,
+      value: { name: "Team agents", lifetime: 7, maxRegistrations: 25 },
+    });
+    expect(parse({ name: " " })).toMatchObject({ ok: false, errors: { name: expect.any(String) } });
+    expect(parse({ lifetime: "365" })).toMatchObject({
+      ok: false,
+      errors: { lifetime: "Choose how long it lasts." },
+    });
+    for (const maxRegistrations of ["0", "1001", "2.5", "-1", "ten", ""]) {
+      expect(parse({ maxRegistrations }), maxRegistrations).toMatchObject({
+        ok: false,
+        errors: { maxRegistrations: "A number from 1 to 1000." },
+      });
+    }
+  });
+
+  it("stores a token's hash only, shows the token once, and revokes it", async () => {
+    const h = await createHarness();
+    const now = new Date("2026-11-29T12:00:00Z");
+    const created = await createRegistrationToken(
+      h.database,
+      { name: "Team agents", lifetime: 7, maxRegistrations: 25 },
+      now,
+    );
+    expect(created).toMatchObject({ name: "Team agents", expiresAt: "2026-12-06T12:00:00.000Z" });
+    const { rows } = await h.sql("select id, token_hash from client_registration_tokens");
+    const row = rows[0] as { id: string; token_hash: string };
+    expect(row.token_hash).toBe(registrationTokenHash(created.token));
+    expect(row.token_hash).not.toContain(created.token);
+
+    expect(await revokeRegistrationToken(h.database, row.id)).toBe(true);
+    expect(await revokeRegistrationToken(h.database, row.id)).toBe(false);
+  });
+
+  it("says whether a token still registers clients", () => {
+    const now = new Date("2026-11-29T12:00:00Z");
+    const token = {
+      id: "t",
+      name: "Agents",
+      maxRegistrations: 2,
+      registrations: 1,
+      expiresAt: new Date("2026-12-01T00:00:00Z"),
+      lastUsedAt: null,
+      createdAt: now,
+    };
+    expect(toRegistrationTokenRow(token, now)).toEqual({
+      id: "t",
+      name: "Agents",
+      registrations: 1,
+      maxRegistrations: 2,
+      status: "active",
+      expiresAt: "2026-12-01T00:00:00.000Z",
+      lastUsedAt: null,
+    });
+    expect(toRegistrationTokenRow({ ...token, registrations: 2 }, now).status).toBe("used-up");
+    expect(toRegistrationTokenRow({ ...token, expiresAt: now }, now).status).toBe("expired");
   });
 });

@@ -1,0 +1,21 @@
+@use "abstracts" as a;
+
+// The value in a box that wraps anywhere (they're long and unbroken), its button beside it.
+.copyable-value {
+  display: flex;
+  gap: a.space(2);
+  align-items: center;
+
+  &__code {
+    flex: 1;
+    min-inline-size: 0;
+    padding: a.space(2) a.space(3);
+    border: var(--nuv-border-width) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+}

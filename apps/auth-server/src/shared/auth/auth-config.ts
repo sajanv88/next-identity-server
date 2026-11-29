@@ -18,6 +18,7 @@ import { accountPolicy } from "./account-policy";
 import { AUTH_PAGES } from "./auth-pages";
 import { CAPTCHA_ENDPOINTS } from "./captcha";
 import { clientMetadataDocuments } from "./client-metadata";
+import { clientRegistrationOptions, clientRegistrationPolicy } from "./client-registration";
 import {
   AUTH_COOKIE_PREFIX,
   LOGIN_PATH,
@@ -342,8 +343,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
         idTokenExpiresIn: env.tokenLifetimes.idToken,
         refreshTokenExpiresIn: env.tokenLifetimes.refreshToken,
         codeExpiresIn: LIFETIMES.authorizationCode,
-        allowDynamicClientRegistration: false,
-        allowUnauthenticatedClientRegistration: false,
+        // Dynamic Client Registration, from CLIENT_REGISTRATION (client-registration.ts).
+        ...clientRegistrationOptions(env.oauth, database),
         clientRegistrationRequirePKCE: true,
         advertisedMetadata: {
           token_endpoint_auth_methods_supported: [
@@ -374,6 +375,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       pushedAuthorizationRequests(database),
       // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
       ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
+      // What a dynamically registered client may ask tokens for: the MCP servers.
+      clientRegistrationPolicy(env.oauth),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before

@@ -1,7 +1,18 @@
 import { GridIcon } from "@nuvui/icons";
-import { Empty, EmptyActions, EmptyDescription, EmptyMedia, EmptyTitle } from "@nuvui/react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Empty,
+  EmptyActions,
+  EmptyDescription,
+  EmptyMedia,
+  EmptyTitle,
+} from "@nuvui/react";
 import { redirect } from "next/navigation";
 import * as v from "valibot";
+import { UNUSED_REGISTRATION_DAYS } from "@/shared/auth/client-registration";
+import { env } from "@/shared/config/env";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { TableSkeleton } from "@/shared/ui/list-skeleton/list-skeleton";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
@@ -9,6 +20,7 @@ import { PageNumberSchema } from "@/shared/validation/paging";
 import { listClientsForAdmin } from "../server/clients";
 import { CLIENT_COLUMNS, ClientsTable } from "./clients-table/clients-table";
 import { CreateClientDialog } from "./create-client-dialog/create-client-dialog";
+import { RegistrationTokens } from "./registration-tokens/registration-tokens";
 
 /** The address of a page of the client list; page 1 is the list's own. */
 function clientsPageHref(page: number) {
@@ -34,6 +46,7 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
   const { clients, ...pages } = await listClientsForAdmin(requested);
   // Past the end (the last client on the last page was deleted, or an old link): the last page.
   if (pages.page !== requested) redirect(clientsPageHref(pages.page));
+  const registration = env().oauth.clientRegistration;
   return (
     <>
       <PageHeader
@@ -41,6 +54,17 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
         description={DESCRIPTION}
         action={clients.length > 0 ? <CreateClientDialog /> : undefined}
       />
+      {registration === "open" ? (
+        // A standing setting, not news: a note.
+        <Alert intent="info" role="note">
+          <AlertTitle>Any MCP client can register itself</AlertTitle>
+          <AlertDescription>
+            CLIENT_REGISTRATION is open. Registered clients always ask people for consent, get
+            tokens only for the MCP servers, and are deleted after {UNUSED_REGISTRATION_DAYS} days
+            if nobody signs in with them.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {clients.length > 0 ? (
         <>
           <ClientsTable clients={clients} />
@@ -65,6 +89,7 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
           </EmptyActions>
         </Empty>
       )}
+      {registration === "token" ? <RegistrationTokens /> : null}
     </>
   );
 }

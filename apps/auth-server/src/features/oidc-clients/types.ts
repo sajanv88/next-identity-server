@@ -1,6 +1,8 @@
+import type { ClientOrigin } from "@repo/db";
 import type { FieldErrors } from "@/shared/validation/field-errors";
 import type { PageWindow } from "@/shared/validation/paging";
 import type { CLIENT_KINDS, CreateClientField, UpdateClientField } from "./schemas/client";
+import type { CreateRegistrationTokenField } from "./schemas/registration-token";
 
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 
@@ -15,10 +17,11 @@ export type ClientRow = {
   redirectUris: string[];
   disabled: boolean;
   /**
-   * It registered itself (an MCP client's Client ID Metadata Document): its name and redirect
-   * URIs are its document's, so it can only be disabled or enabled here.
+   * Who made it: an admin, or the client itself, through its Client ID Metadata Document or a
+   * dynamic registration. One that registered itself owns its name and redirect URIs, so it
+   * can only be disabled or enabled here.
    */
-  discovered: boolean;
+  origin: ClientOrigin;
   /** ISO 8601. */
   createdAt: string;
 };
@@ -54,6 +57,38 @@ export type CreateClientState =
       attempt: number;
     }
   | { status: "created"; credentials: ClientCredentials };
+
+/** An initial access token as the admin screen lists it: never the token, which isn't kept. */
+export type RegistrationTokenRow = {
+  id: string;
+  name: string;
+  registrations: number;
+  maxRegistrations: number;
+  /** Whether it still registers clients, and if not, why. */
+  status: "active" | "expired" | "used-up";
+  /** ISO 8601. */
+  expiresAt: string;
+  /** ISO 8601, or null when it has registered nothing. */
+  lastUsedAt: string | null;
+};
+
+/** The values typed into the new token form, sent back so a failed attempt keeps them. */
+export type CreateRegistrationTokenValues = {
+  name: string;
+  lifetime: string;
+  maxRegistrations: string;
+};
+
+export type CreateRegistrationTokenState =
+  | {
+      status: "editing";
+      values: CreateRegistrationTokenValues;
+      errors?: FieldErrors<CreateRegistrationTokenField> | undefined;
+      formError?: string | undefined;
+      attempt: number;
+    }
+  /** The token, shown this once. */
+  | { status: "created"; name: string; token: string; expiresAt: string };
 
 /** The values typed into the edit form, sent back so a failed attempt keeps them. */
 export type UpdateClientValues = { name: string; redirectUris: string };

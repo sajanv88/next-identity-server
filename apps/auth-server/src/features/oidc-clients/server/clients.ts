@@ -5,7 +5,7 @@ import {
   type Executor,
   listOAuthClients,
   type OAuthClientSummary,
-  setDiscoveredClientDisabled,
+  setSelfRegisteredClientDisabled,
 } from "@repo/db";
 import type { Auth } from "@/shared/auth/auth-config";
 import { oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
@@ -38,22 +38,22 @@ export function toClientRow(client: OAuthClientSummary): ClientRow {
     kind: client.tokenEndpointAuthMethod === "none" ? "public" : "confidential",
     redirectUris: client.redirectUris,
     disabled: client.disabled,
-    discovered: client.clientDiscoveryId !== null,
+    origin: client.origin,
     createdAt: client.createdAt.toISOString(),
   };
 }
 
 /**
- * Disables or enables a discovered client, straight in the database: the plugin's update
- * refuses a client it doesn't own (its document does), and deleting one is no use, as the next
- * sign-in through it creates it again. A disabled one signs no one in and gets no tokens.
+ * Disables or enables a client that registered itself, straight in the database: the plugin's
+ * update refuses a client it doesn't own (its document or its registration does), and deleting
+ * one is no use, as it would register again. A disabled one signs no one in and gets no tokens.
  */
-export async function setDiscoveredClientDisabledByAdmin(
+export async function setSelfRegisteredClientDisabledByAdmin(
   database: Executor,
   clientId: string,
   disabled: boolean,
 ): Promise<ClientResult<{ disabled: boolean }>> {
-  return (await setDiscoveredClientDisabled(database, clientId, disabled))
+  return (await setSelfRegisteredClientDisabled(database, clientId, disabled))
     ? { ok: true, value: { disabled } }
     : { ok: false, problem: "not-found" };
 }

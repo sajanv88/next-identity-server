@@ -3,6 +3,7 @@
 
 export * from "./accounts";
 export * from "./admin-actions";
+export * from "./client-registration-tokens";
 export * from "./jwks";
 export * from "./oauth-access-tokens";
 export * from "./oauth-client-assertions";

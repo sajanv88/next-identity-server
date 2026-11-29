@@ -7,7 +7,7 @@ import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testEnv } from "@/shared/a
 import { parseForm } from "@/shared/validation/field-errors";
 import { ConsentDecisionSchema } from "./schemas/consent";
 import { decide } from "./server/consent";
-import { discoveredFrom, returnDestination } from "./server/destination";
+import { discoveredFrom, returnDestination, selfRegistration } from "./server/destination";
 import { readConsentRequest } from "./server/pages";
 import { consentScopes } from "./server/scopes";
 
@@ -51,6 +51,19 @@ describe("where the consent screen says the answer leads", () => {
   it("says which host a discovered client's document is on", () => {
     expect(discoveredFrom("https://agent.example.com/oauth/client.json")).toBe("agent.example.com");
     expect(discoveredFrom("plain-client-id")).toBeUndefined();
+  });
+
+  it("says how an app the admins didn't add came to be here", () => {
+    expect(
+      selfRegistration({
+        clientId: "https://agent.example.com/oauth/client.json",
+        origin: "metadata-document",
+      }),
+    ).toEqual({ kind: "document", host: "agent.example.com" });
+    expect(selfRegistration({ clientId: "Xy12", origin: "registration" })).toEqual({
+      kind: "registration",
+    });
+    expect(selfRegistration({ clientId: "Xy12", origin: "admin" })).toBeUndefined();
   });
 });
 

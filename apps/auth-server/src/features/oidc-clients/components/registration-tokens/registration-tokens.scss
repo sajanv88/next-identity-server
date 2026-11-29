@@ -1,0 +1,19 @@
+@use "abstracts" as a;
+
+.registration-tokens {
+  &__name {
+    margin-inline-end: a.space(2);
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__date {
+    white-space: nowrap;
+  }
+
+  // In the revoke dialog, which renders at the end of <body>: the server's answer.
+  &__problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}

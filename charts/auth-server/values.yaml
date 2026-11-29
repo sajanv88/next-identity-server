@@ -155,6 +155,10 @@ config:
   # separated: "claude.ai" (Claude Code's document is there), "*.example.com" for subdomains.
   # They always see the consent screen, and get tokens only for the APIs marked "mcp".
   MCP_CLIENT_HOSTS: ""
+  # MCP clients that register themselves (Dynamic Client Registration), as Cursor does: "off"
+  # (the default), "token" (only with a registration token made on /admin/clients) or "open"
+  # (anyone). Needs an API marked "mcp". Registered clients nobody uses for 7 days are deleted.
+  CLIENT_REGISTRATION: ""
   # How long tokens last, as a duration (90s, 15m, 8h, 30d). Access tokens (a service's too)
   # and ID tokens: 1 minute to 24 hours. Refresh tokens: 1 hour to 365 days, and longer than
   # access tokens.

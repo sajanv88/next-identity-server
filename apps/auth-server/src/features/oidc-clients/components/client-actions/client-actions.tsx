@@ -172,11 +172,11 @@ function DeleteClient({ client, open, onOpenChange, onCloseAutoFocus }: MenuDial
 }
 
 /**
- * A discovered client's only action: its document owns its name and redirect URIs, it has no
- * secret, and deleting it is no use (the next sign-in creates it again). Reversible, so no
- * dialog: a toast says what happened.
+ * The only action on a client that registered itself: its metadata document or its
+ * registration owns its name and redirect URIs, and deleting it is no use (it would register
+ * again). Reversible, so no dialog: a toast says what happened.
  */
-function DiscoveredClientActions({ client }: { client: ClientRow }) {
+function SelfRegisteredClientActions({ client }: { client: ClientRow }) {
   const [working, setWorking] = useState(false);
 
   async function toggle() {
@@ -223,7 +223,7 @@ type Opened = "edit" | "rotate" | "delete" | null;
 
 /** A row's actions: one menu, each item opening its dialog beside it. */
 export function ClientActions({ client }: { client: ClientRow }) {
-  if (client.discovered) return <DiscoveredClientActions client={client} />;
+  if (client.origin !== "admin") return <SelfRegisteredClientActions client={client} />;
   return <ManagedClientActions client={client} />;
 }
 

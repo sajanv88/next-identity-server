@@ -1,5 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
-import type { ReturnDestination } from "../../types";
+import type { ReturnDestination, SelfRegistration } from "../../types";
 import "./return-notice.scss";
 
 function Destination({ to }: { to: ReturnDestination }) {
@@ -34,24 +34,32 @@ function Destination({ to }: { to: ReturnDestination }) {
  */
 export function ReturnNotice({
   returnTo,
-  discoveredFrom,
+  selfRegistered,
 }: {
   returnTo: ReturnDestination | undefined;
-  discoveredFrom: string | undefined;
+  selfRegistered: SelfRegistration | undefined;
 }) {
   // A discovered app that sends you to a host other than its document's.
   const otherSite =
-    discoveredFrom !== undefined && returnTo?.kind === "site" && returnTo.host !== discoveredFrom
+    selfRegistered?.kind === "document" &&
+    returnTo?.kind === "site" &&
+    returnTo.host !== selfRegistered.host
       ? returnTo.host
       : undefined;
   return (
     <div className="return-notice">
-      {discoveredFrom ? (
+      {selfRegistered ? (
         // Part of the page, not news: a note, not an alert.
         <Alert intent="warning" role="note">
           <AlertTitle>Your administrators haven't added this app</AlertTitle>
           <AlertDescription>
-            It says it's from <strong>{discoveredFrom}</strong>.
+            {selfRegistered.kind === "document" ? (
+              <>
+                It says it's from <strong>{selfRegistered.host}</strong>.
+              </>
+            ) : (
+              <>It registered itself here, so its name is only what it calls itself.</>
+            )}
             {otherSite ? (
               <>
                 {" "}

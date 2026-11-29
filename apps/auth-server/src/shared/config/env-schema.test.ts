@@ -207,6 +207,7 @@ describe("parseEnv", () => {
       mcpResources: [],
       apiScopes: [],
       mcpClientHosts: { allowed: "none" },
+      clientRegistration: "off",
     });
 
     const on = parseEnv({
@@ -220,6 +221,7 @@ describe("parseEnv", () => {
       mcpResources: [],
       apiScopes: ["crm", "booking", "invoicing:read"],
       mcpClientHosts: { allowed: "none" },
+      clientRegistration: "off",
     });
   });
 
@@ -319,6 +321,26 @@ describe("parseEnv", () => {
         "MCP_CLIENT_HOSTS must be *, or hosts such as claude.ai and *.example.com, comma separated",
       ]);
     }
+  });
+
+  it("turns client registration off, on with a token, or open, and only with an MCP server", () => {
+    const mode = (value: string | undefined, resources = "https://mcp.example.com/mcp mcp") => {
+      const result = parseEnv({
+        ...valid,
+        OAUTH_RESOURCES: resources,
+        CLIENT_REGISTRATION: value,
+      });
+      return result.ok ? result.env.oauth.clientRegistration : result.errors;
+    };
+    expect(mode(undefined)).toBe("off");
+    expect(mode("")).toBe("off");
+    expect(mode("token")).toBe("token");
+    expect(mode("open")).toBe("open");
+    expect(mode("yes")).toEqual(['CLIENT_REGISTRATION must be "off", "token" or "open"']);
+    expect(mode("open", "https://api.example.com")).toEqual([
+      "CLIENT_REGISTRATION needs an MCP server: mark one in OAUTH_RESOURCES with mcp after its URL",
+    ]);
+    expect(mode("off", "https://api.example.com")).toBe("off");
   });
 
   it("matches a metadata document's host exactly, or as a subdomain of a pattern", () => {

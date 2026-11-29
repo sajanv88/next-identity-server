@@ -17,7 +17,7 @@ import {
   createClient,
   deleteClient,
   rotateClientSecret,
-  setDiscoveredClientDisabledByAdmin,
+  setSelfRegisteredClientDisabledByAdmin,
   updateClient,
 } from "../server/clients";
 import type {
@@ -191,7 +191,7 @@ export async function setClientDisabledAction(
   const { clientId: id, disabled: off } = parsed.output;
   const result = await traceFlow(
     off ? "admin.client.disable" : "admin.client.enable",
-    () => setDiscoveredClientDisabledByAdmin(db, id, off),
+    () => setSelfRegisteredClientDisabledByAdmin(db, id, off),
     { "oauth.client.id": id },
   );
   refresh();

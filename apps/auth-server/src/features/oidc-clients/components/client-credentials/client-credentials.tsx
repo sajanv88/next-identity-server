@@ -1,33 +1,7 @@
-"use client";
-
-import { CopyIcon } from "@nuvui/icons";
-import { Alert, AlertDescription, AlertTitle, Button } from "@nuvui/react";
-import { useRef } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
 import type { ClientCredentials as Credentials } from "../../types";
-import { copyWithToast } from "../copy-text";
+import { CopyableValue } from "../copyable-value/copyable-value";
 import "./client-credentials.scss";
-
-function CopyableValue({ value, label }: { value: string; label: string }) {
-  const codeRef = useRef<HTMLElement>(null);
-  const copy = () => copyWithToast(value, label, codeRef.current);
-  return (
-    <>
-      <code ref={codeRef} className="client-credentials__code">
-        {value}
-      </code>
-      <Button
-        type="button"
-        intent="secondary"
-        size="sm"
-        onClick={copy}
-        aria-label={`Copy ${label}`}
-      >
-        <CopyIcon size={16} />
-        Copy
-      </Button>
-    </>
-  );
-}
 
 /**
  * What an app is configured with: its client ID and, for a confidential client just created

@@ -33,6 +33,8 @@ export type AuthFlow =
   | "admin.client.delete"
   | "admin.client.disable"
   | "admin.client.enable"
+  | "admin.registration_token.create"
+  | "admin.registration_token.revoke"
   | "admin.user.disable"
   | "admin.user.enable"
   | "admin.user.sign_out"
