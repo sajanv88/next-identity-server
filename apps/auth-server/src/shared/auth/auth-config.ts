@@ -43,17 +43,24 @@ export const LIFETIMES = {
 
 export const OIDC_SCOPES = ["openid", "profile", "email", "offline_access"];
 
+/** The row metadata that marks an API as an MCP server (`mcp` in OAUTH_RESOURCES). */
+export const MCP_RESOURCE_METADATA = { mcp: true } as const;
+
 /**
- * The plugin's rows for the APIs: each with its own lifetimes, or none (the server's). The
- * plugin can only shorten a token for an API, never lengthen it (env-schema checks that).
+ * The plugin's rows for the APIs: each with its own lifetimes, or none (the server's), and
+ * marked when it's an MCP server. The plugin can only shorten a token for an API, never
+ * lengthen it (env-schema checks that). Written over the stored row on every start, so an
+ * option taken out of the setting is gone from the row too.
  */
 export function resourceSeeds(oauth: OAuthApiConfig) {
+  const mcp = new Set(oauth.mcpResources);
   return oauth.resources.map((identifier) => {
     const { accessToken, refreshToken } = oauth.resourceLifetimes[identifier] ?? {};
     return {
       identifier,
       ...(accessToken === undefined ? {} : { accessTokenTtl: accessToken }),
       ...(refreshToken === undefined ? {} : { refreshTokenTtl: refreshToken }),
+      ...(mcp.has(identifier) ? { metadata: { ...MCP_RESOURCE_METADATA } } : {}),
     };
   });
 }

@@ -21,7 +21,7 @@ export const testEnv: ServerEnv = {
   email: { provider: "console", from: "Auth <no-reply@localtest.me>" },
   turnstile: undefined,
   social: {},
-  oauth: { resources: [], resourceLifetimes: {}, apiScopes: [] },
+  oauth: { resources: [], resourceLifetimes: {}, mcpResources: [], apiScopes: [] },
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,
   appName: "Next-Identity Server",

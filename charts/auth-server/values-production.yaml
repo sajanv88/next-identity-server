@@ -73,6 +73,8 @@ config:
   # https: a token asked for with resource=<one of them> is a JWT whose `aud` is that API.
   # Clients are linked to them by `pnpm clients:provision` (or not at all). An API's tokens
   # can last less than the server's, after a space: "https://api.example.com access=5m refresh=8h".
+  # "mcp" after the URI marks an MCP server: the only APIs MCP clients that register
+  # themselves will be linked to, through consent (Client ID Metadata Documents, coming next).
   OAUTH_RESOURCES: ""
   # Scopes for those APIs (crm, booking…), offered beside openid, profile, email and
   # offline_access, separated by commas or spaces.

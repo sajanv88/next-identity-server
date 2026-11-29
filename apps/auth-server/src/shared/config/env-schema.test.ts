@@ -204,6 +204,7 @@ describe("parseEnv", () => {
     expect(off.ok && off.env.oauth).toEqual({
       resources: [],
       resourceLifetimes: {},
+      mcpResources: [],
       apiScopes: [],
     });
 
@@ -215,6 +216,7 @@ describe("parseEnv", () => {
     expect(on.ok && on.env.oauth).toEqual({
       resources: ["https://api.example.com", "http://api.localtest.me:4000/v1"],
       resourceLifetimes: {},
+      mcpResources: [],
       apiScopes: ["crm", "booking", "invoicing:read"],
     });
   });
@@ -291,9 +293,34 @@ describe("parseEnv", () => {
     });
   });
 
+  it("marks the APIs that are MCP servers, with or beside their own lifetimes", () => {
+    const result = parseEnv({
+      ...valid,
+      OAUTH_RESOURCES:
+        "https://mcp.example.com/mcp mcp, https://api.example.com, https://tools.example.com access=5m mcp",
+    });
+    expect(result.ok && result.env.oauth).toMatchObject({
+      resources: [
+        "https://mcp.example.com/mcp",
+        "https://api.example.com",
+        "https://tools.example.com",
+      ],
+      mcpResources: ["https://mcp.example.com/mcp", "https://tools.example.com"],
+      resourceLifetimes: { "https://tools.example.com": { accessToken: 300 } },
+    });
+    for (const entry of ["https://mcp.example.com mcp mcp", "https://mcp.example.com MCP"]) {
+      expect(errorsFor({ ...valid, OAUTH_RESOURCES: entry })).toEqual([
+        "OAUTH_RESOURCES.0 takes its options after a space, once each: access=5m, refresh=8h or mcp",
+      ]);
+    }
+    expect(errorsFor({ ...production, OAUTH_RESOURCES: "http://mcp.internal/mcp mcp" })).toEqual([
+      "OAUTH_RESOURCES must all be https in production",
+    ]);
+  });
+
   it("refuses an API's lifetimes that are malformed, out of bounds, or longer than the server's", () => {
     const malformed =
-      "OAUTH_RESOURCES.0 takes its lifetimes after a space, once each, as access=5m or refresh=8h";
+      "OAUTH_RESOURCES.0 takes its options after a space, once each: access=5m, refresh=8h or mcp";
     for (const entry of [
       "https://api.example.com access",
       "https://api.example.com ttl=5m",
