@@ -23,7 +23,7 @@ const MCP_FEATURES = [
   {
     Icon: WorkflowIcon,
     title: "MCP clients sign in on their own",
-    text: "Claude, Cursor and VS Code follow your MCP server's 401 here, register themselves and ask the person, on a consent screen that says the app added itself.",
+    text: "MCP clients follow your MCP server's 401 here, register themselves with a metadata document or Dynamic Client Registration, and ask the person on a consent screen that says the app added itself.",
     builtOn: ["RFC 9728", "CIMD", "RFC 7591"],
   },
   {

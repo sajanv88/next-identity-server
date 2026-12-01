@@ -37,7 +37,7 @@ const QUESTIONS = [
     id: "mcp-clients",
     question: "Can AI agents sign in to my MCP servers through it?",
     answer:
-      "Yes. Mark an MCP server with mcp after its URL in OAUTH_RESOURCES. Claude signs in with a Client ID Metadata Document from a host you allow in MCP_CLIENT_HOSTS; Cursor and VS Code register themselves (Dynamic Client Registration) when CLIENT_REGISTRATION is open, or token for only those given a registration token from /admin/clients. Either way the person sees a consent screen that says the app added itself, and the app gets tokens only for your MCP servers. One that registered itself and that nobody signs in with is deleted after 7 days.",
+      "Yes. Mark an MCP server with mcp after its URL in OAUTH_RESOURCES. A client that publishes a Client ID Metadata Document signs in from a host you allow in MCP_CLIENT_HOSTS; one without registers itself (Dynamic Client Registration) when CLIENT_REGISTRATION is open, or token for only those given a registration token from /admin/clients. Both are off until you set them. Either way the person sees a consent screen that says the app added itself, and the app gets tokens only for your MCP servers. One that registered itself and that nobody signs in with is deleted after 7 days.",
   },
   {
     id: "mcp-server",

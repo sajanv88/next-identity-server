@@ -99,11 +99,12 @@ OAUTH_API_SCOPES=crm,booking`}
           </p>
           <p className="article__text">
             An MCP server is marked with <C>mcp</C> after its URL. With <C>MCP_CLIENT_HOSTS</C> set
-            (for example <C>claude.ai</C>), agents sign in with a Client ID Metadata Document: they
-            always see the consent screen, and get tokens only for the MCP servers. Cursor registers
-            itself instead, so it needs <C>CLIENT_REGISTRATION</C>: <C>open</C>, or <C>token</C> for
-            only the clients given a registration token (<a href="#resources-mcp">below</a>);
-            registered clients nobody signs in with are deleted after 7 days.
+            (the hosts your agents' metadata documents are on), agents sign in with a Client ID
+            Metadata Document: they always see the consent screen, and get tokens only for the MCP
+            servers. A client without a metadata document registers itself instead, which needs{" "}
+            <C>CLIENT_REGISTRATION</C>: <C>open</C>, or <C>token</C> for only the clients given a
+            registration token (<a href="#resources-mcp">below</a>); registered clients nobody signs
+            in with are deleted after 7 days.
           </p>
         </Step>
         <Step title="Link each app to the APIs it may call">
