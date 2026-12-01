@@ -207,8 +207,9 @@ export async function captureSocial(c: Capture): Promise<void> {
 
 /**
  * MCP, with CLIENT_REGISTRATION=token: an admin makes a registration token, an MCP client
- * (Cursor, as it registers) registers itself with it and asks the person, and the clients page
- * then shows the token, the registered client and the MCP server's token exchange.
+ * (a desktop agent: no secret, a loopback redirect) registers itself with it and asks the
+ * person, and the clients page then shows the token, the registered client and the MCP
+ * server's token exchange.
  */
 export async function captureMcp(c: Capture): Promise<void> {
   const page = await (await c.browser.newContext(CONTEXT)).newPage();
@@ -217,22 +218,22 @@ export async function captureMcp(c: Capture): Promise<void> {
   await page.goto(`${c.auth}/admin/clients`);
   const dialog = page.getByRole("dialog");
   await openDialog(page.getByRole("button", { name: "New token" }), dialog);
-  await field(dialog, "Name").fill("Cursor for the team");
+  await field(dialog, "Name").fill("Agents for the team");
   await dialog.getByRole("button", { name: "Create token" }).click();
-  await visible(dialog.getByRole("heading", { name: "Cursor for the team is ready" }));
+  await visible(dialog.getByRole("heading", { name: "Agents for the team is ready" }));
   const token = (await dialog.locator("code").first().textContent())?.trim() ?? "";
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400);
   await shoot(c, dialog, "registration-token");
   await dialog.getByRole("button", { name: "Done" }).click();
 
-  // Cursor's registration: no application_type, no secret, its own scheme as the redirect.
-  const redirectUri = "cursor://anysphere.cursor-mcp/oauth/callback";
+  // As a desktop MCP client registers: no application_type, no secret, a loopback redirect.
+  const redirectUri = "http://127.0.0.1:33418/callback";
   const api = await request.newContext({ ignoreHTTPSErrors: true, extraHTTPHeaders: FORWARDED });
   const registered = await api.post(`${c.auth}/api/auth/oauth2/register`, {
     headers: { authorization: `Bearer ${token}` },
     data: {
-      client_name: "Cursor",
+      client_name: "Desktop agent",
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],

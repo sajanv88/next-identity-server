@@ -13,7 +13,7 @@ import "./security.scss";
 const GUARANTEES = [
   {
     title: "PKCE on every sign-in",
-    text: "S256 only, no implicit flow, no dynamic registration: an admin adds each app, and links it to the APIs it may call.",
+    text: "S256 only, no implicit flow. An admin adds each app and links it to the APIs it may call; MCP clients may register themselves only if you turn that on, and only for your MCP servers.",
   },
   {
     title: "Secrets you can't leak",

@@ -66,10 +66,10 @@ export function ReturnNotice({
                 It sends you back to another site, <strong>{otherSite}</strong>.
               </>
             ) : null}
-            {returnTo?.kind === "this-device" ? (
-              <> It runs on this device: allow it only if you've just started it yourself.</>
-            ) : null}{" "}
-            Allow it only if you started this from an app you trust.
+            {/* One closing sentence: an app on this device gets its own, not a second one. */}
+            {returnTo?.kind === "this-device"
+              ? " It runs on this device: allow it only if you've just started it yourself, from an app you trust."
+              : " Allow it only if you started this from an app you trust."}
           </AlertDescription>
         </Alert>
       ) : null}
