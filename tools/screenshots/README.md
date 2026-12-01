@@ -30,7 +30,7 @@ It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Window
 |---|---|
 | `APP_NAME=Sajan's Org`, one API (`https://crm.localtest.me`, scope `crm`) | `sign-in`, `admin-clients`, `new-client`, `client-secret`, `sessions`, `admin-user`, `consent`, `email` |
 | The same, with Google, Microsoft and GitHub (placeholder keys: the buttons are only shown) | `social-sign-in` |
-| An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (Cursor registers itself with it, as Cursor does, and asks the admin), `mcp-clients` (the clients page after) |
+| An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (a desktop agent registers itself with it, with a loopback redirect, and asks the admin), `mcp-clients` (the clients page after) |
 
 `two-factor.png` isn't taken here: its QR code and setup key change with every run, and it has no name in it.
 
