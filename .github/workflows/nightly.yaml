@@ -1,0 +1,168 @@
+# Every morning, and by hand: what can go wrong on main without anyone pushing to it. New
+# advisories in every lockfile; the whole repo's lint, types, tests and builds (a PR checks
+# only what it touches); CodeQL's security and quality queries, on the code and on these
+# workflows; and the released image, scanned for fixable vulnerabilities. A failure opens one
+# issue labelled nightly, commented on while it lasts and closed by the first run that passes.
+# Publishes nothing.
+name: Nightly
+
+on:
+  schedule:
+    # 05:00 UTC: 06:00 in Central Europe in winter, 07:00 in summer.
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+  # A change to this file runs it once on its PR, without the report.
+  pull_request:
+    paths: [.github/workflows/nightly.yaml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  TURBO_TELEMETRY_DISABLED: "1"
+  # The release people deploy (release.yaml retags it on each vX.Y.Z).
+  IMAGE: ghcr.io/sajanv88/auth-server:latest
+  TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+jobs:
+  # Advisories published since the lockfiles last changed. pnpm audit reads a lockfile, so
+  # nothing is installed. Every advisory is in the log; high and critical fail, as on PRs.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Audit the workspace and each tool's own lockfile
+        run: |
+          status=0
+          for dir in . tools/loadtest tools/screenshots; do
+            echo "::group::${dir}: every advisory"
+            pnpm --dir "${dir}" audit || true
+            echo "::endgroup::"
+            if ! pnpm --dir "${dir}" audit --audit-level high > /dev/null; then
+              echo "::error::${dir}: high or critical advisories (the group above lists them)"
+              status=1
+            fi
+          done
+          exit "${status}"
+
+  # The whole repo, as a PR would check it all: a dependency, the toolchain or the date can
+  # break what no PR touched.
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec biome ci --reporter=github .
+      - run: pnpm exec stylelint "**/*.scss" --allow-empty-input
+      - run: pnpm exec turbo run typecheck test build
+      - run: pnpm --filter nextidp check:package
+      - name: Typecheck the tools (their own pnpm roots)
+        run: |
+          for dir in tools/loadtest tools/screenshots; do
+            pnpm --dir "${dir}" install --frozen-lockfile
+            pnpm --dir "${dir}" typecheck
+          done
+      - name: Lint the workflows
+        run: docker run --rm -v "${PWD}:/repo" -w /repo "${ACTIONLINT_IMAGE}" -color
+
+  # Results go to the Security tab's code scanning alerts. "actions" checks these workflows
+  # for script injection and over-broad permissions.
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-and-quality
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  # The released image's operating system and packages: high and critical vulnerabilities
+  # that have a fix. The findings go to the Security tab too.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Scan the released image
+        run: |
+          mkdir -p "${RUNNER_TEMP}/trivy"
+          scan() {
+            docker run --rm -v "${RUNNER_TEMP}/trivy:/cache" -v "${RUNNER_TEMP}:/out" \
+              "${TRIVY_IMAGE}" image --cache-dir /cache --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed "$@" "${IMAGE}"
+          }
+          scan --format sarif --output /out/trivy.sarif
+          # The same scan as a table in the log, failing on any finding.
+          scan --skip-db-update --exit-code 1
+      - if: ${{ !cancelled() }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/trivy.sarif
+          category: trivy-image
+
+  # One issue for a failing night, kept until a night passes. Not for a PR's run.
+  report:
+    needs: [audit, quality, codeql, image]
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "- **\(.key)**: \(.value.result)"' <<< "${RESULTS}")
+          gh label create nightly --color B60205 --description "Opened by the nightly checks" --force > /dev/null
+          issue=$(gh issue list --label nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "${failed}" ]; then
+            body=$(printf 'The nightly checks failed on %s:\n\n%s\n\n[The run](%s) has the details.\n' "$(date -u +%F)" "${failed}" "${RUN_URL}")
+            if [ -n "${issue}" ]; then
+              gh issue comment "${issue}" --body "${body}"
+            else
+              gh issue create --title "Nightly checks failed" --label nightly --body "${body}"
+            fi
+          elif [ -n "${issue}" ]; then
+            gh issue close "${issue}" --comment "Every nightly check passed again: ${RUN_URL}"
+          fi
