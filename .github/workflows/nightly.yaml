@@ -75,7 +75,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec biome ci --reporter=github .
       - run: pnpm exec stylelint "**/*.scss" --allow-empty-input
-      - run: pnpm exec turbo run typecheck test build
+      # Two runs, not one: an app's typecheck writes .next/types (next typegen) while its
+      # build empties .next, so the two can't run side by side.
+      - run: pnpm exec turbo run typecheck test
+      - run: pnpm exec turbo run build
       - run: pnpm --filter nextidp check:package
       - name: Typecheck the tools (their own pnpm roots)
         run: |
