@@ -1,0 +1,77 @@
+[project]
+name = "nextidp"
+version = "0.0.1"
+description = "OpenID Connect sign-in for apps and OAuth token checks for APIs and MCP servers, for Flask and FastAPI."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "sajanv88" }]
+requires-python = ">=3.11"
+keywords = ["oauth", "openid-connect", "oidc", "mcp", "flask", "fastapi", "authentication"]
+classifiers = [
+  "Development Status :: 1 - Planning",
+  "Framework :: FastAPI",
+  "Framework :: Flask",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
+  "Topic :: Internet :: WWW/HTTP",
+  "Topic :: Security",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://sajanv88.github.io/next-identity-server/"
+Repository = "https://github.com/sajanv88/next-identity-server"
+Issues = "https://github.com/sajanv88/next-identity-server/issues"
+Changelog = "https://github.com/sajanv88/next-identity-server/blob/main/packages/nextidp-py/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.5",
+    "twine>=7.0.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+required-version = ">=0.13.5"
+exclude-newer = "14 days"
+
+[tool.uv.build-backend]
+source-include = ["tests/**", "CHANGELOG.md"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "A", "ANN", "ARG", "ASYNC", "B", "BLE", "C4", "DTZ", "E", "ERA", "F", "FBT", "I", "N",
+  "PERF", "PIE", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "TC", "TRY", "UP", "W",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.mypy]
+strict = true
+warn_unreachable = true
+files = ["src", "tests"]
+
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+filterwarnings = ["error"]

@@ -1,5 +1,6 @@
 # Keeps the SHA-pinned actions in .github/workflows current: one PR a week with the new
-# commit SHA and the version comment updated together.
+# commit SHA and the version comment updated together. The Python package's lockfile the same
+# way, waiting two weeks after a release as its exclude-newer does.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -8,4 +9,13 @@ updates:
       interval: weekly
     groups:
       github-actions:
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /packages/nextidp-py
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      nextidp-py:
         patterns: ["*"]

@@ -16,10 +16,12 @@ on:
       - tools/**
       - apps/tests/**
       - packages/nextidp/**
+      - packages/nextidp-py/**
       - .github/workflows/pages.yaml
       - .github/workflows/e2e.yaml
       - .github/workflows/nightly.yaml
       - .github/workflows/nextidp-release.yaml
+      - .github/workflows/nextidp-py-release.yaml
       - "**.md"
   # Builds the image for main's head by hand, for a commit that skipped it.
   workflow_dispatch:

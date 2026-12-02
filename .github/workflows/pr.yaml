@@ -17,6 +17,7 @@ env:
   HELM_VERSION: v4.3.1
   KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0
   KUBERNETES_VERSION: 1.34.0
+  UV_VERSION: "0.13.5"
   NEXT_TELEMETRY_DISABLED: "1"
   TURBO_TELEMETRY_DISABLED: "1"
 
@@ -31,6 +32,7 @@ jobs:
       code: ${{ steps.paths.outputs.code }}
       server: ${{ steps.paths.outputs.server }}
       nextidp: ${{ steps.paths.outputs.nextidp }}
+      nextidp_py: ${{ steps.paths.outputs.nextidp_py }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,12 +48,17 @@ jobs:
           code=false
           server=false
           nextidp=false
+          nextidp_py=false
           while IFS= read -r path; do
             [[ -z "${path}" ]] && continue
-            # code: anything but Markdown (lint, typecheck, tests and builds, all --affected).
+            # code: anything but Markdown and the Python package (lint, typecheck, tests and
+            # builds, all --affected).
             case "${path}" in
-              *.md) ;;
+              *.md | packages/nextidp-py/*) ;;
               *) code=true ;;
+            esac
+            case "${path}" in
+              packages/nextidp-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
             esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
@@ -60,7 +67,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | tools/* | packages/nextidp/* |                 *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml | .github/workflows/nightly.yaml |                 .github/workflows/nextidp-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -68,8 +75,9 @@ jobs:
             echo "code=${code}"
             echo "server=${server}"
             echo "nextidp=${nextidp}"
+            echo "nextidp_py=${nextidp_py}"
           } >> "${GITHUB_OUTPUT}"
-          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}"
+          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}, nextidp-py=${nextidp_py}"
 
   quality:
     needs: changes
@@ -114,6 +122,57 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter nextidp build
       - run: pnpm --filter nextidp check:package
+
+  nextidp-py:
+    needs: changes
+    if: ${{ needs.changes.outputs.nextidp_py == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/nextidp-py
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: packages/nextidp-py/uv.lock
+      - run: uv sync --locked
+      - run: uv run ruff check --output-format=github
+      - run: uv run ruff format --check
+      - run: uv run mypy
+      - run: uv build
+      - run: uv run twine check --strict dist/*
+
+  nextidp-py-tests:
+    needs: changes
+    if: ${{ needs.changes.outputs.nextidp_py == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    defaults:
+      run:
+        working-directory: packages/nextidp-py
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: packages/nextidp-py/uv.lock
+          cache-suffix: py${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run pytest
 
   build:
     needs: changes
