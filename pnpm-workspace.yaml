@@ -86,6 +86,7 @@ catalogs:
 overrides:
   "miniflare>undici": 7.30.2
   "miniflare>sharp": 0.35.5
+  "miniflare>ws": 8.23.1
 
 # Install scripts are denied unless listed here (strictDepBuilds is on by default).
 # Review a package's script before setting it to true.
