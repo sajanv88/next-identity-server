@@ -12,7 +12,7 @@ from nextidp.errors import IdpError
 
 _MAX_AGE_SECONDS = 600
 _COOLDOWN_SECONDS = 60
-_KEY_TYPES = {"RS256": "RSA", "PS256": "RSA", "ES256": "EC", "EdDSA": "OKP"}
+_KEY_TYPES = {"RS256": "RSA", "PS256": "RSA", "ES256": "EC", "Ed25519": "OKP"}
 
 
 @dataclass(frozen=True, slots=True)

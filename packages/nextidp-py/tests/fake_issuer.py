@@ -19,7 +19,7 @@ from urllib.parse import parse_qs
 import anyio
 import httpx
 from joserfc import jwt
-from joserfc.jwk import RSAKey
+from joserfc.jwk import OKPKey, RSAKey
 
 from nextidp import _clock
 
@@ -42,6 +42,11 @@ def _key(name: str) -> RSAKey:  # noqa: ARG001
     return RSAKey.generate_key(2048, parameters={"kid": "k1", "alg": "RS256", "use": "sig"})
 
 
+@cache
+def _ed25519_key() -> OKPKey:
+    return OKPKey.generate_key("Ed25519", parameters={"kid": "e1", "alg": "Ed25519", "use": "sig"})
+
+
 def _random() -> str:
     return secrets.token_urlsafe(16)
 
@@ -55,6 +60,7 @@ class FakeIssuer:
         self.router = router
         self.signing_key = _key("real")
         self.other_key = _key("other")
+        self.ed25519_key = _ed25519_key()
         self.opaque: dict[str, dict[str, object]] = {}
         self.token_lifetime = 600
         self.service_token_lifetime: int | None = 600
@@ -80,9 +86,10 @@ class FakeIssuer:
         forge: bool = False,
         expires_in: int = 600,
         aud: str | list[str] | None = None,
+        alg: str = "RS256",
     ) -> str:
         now = int(_clock.now())
-        header: dict[str, object] = {"alg": "RS256", "kid": "k1"}
+        header: dict[str, object] = {"alg": alg, "kid": "e1" if alg == "Ed25519" else "k1"}
         if typ is not None:
             header["typ"] = typ
         payload: dict[str, object] = {
@@ -97,8 +104,10 @@ class FakeIssuer:
             "exp": now + expires_in,
             **(claims or {}),
         }
+        if alg == "Ed25519":
+            return jwt.encode(header, payload, self.ed25519_key, algorithms=[alg])
         key = self.other_key if forge else self.signing_key
-        return jwt.encode(header, payload, key, algorithms=["RS256"])
+        return jwt.encode(header, payload, key, algorithms=[alg])
 
     def opaque_token(self, **claims: object) -> str:
         token = _random()
@@ -127,7 +136,8 @@ class FakeIssuer:
         return httpx.Response(200, json=self.discovery_document())
 
     def _jwks(self, request: httpx.Request) -> httpx.Response:  # noqa: ARG002
-        return httpx.Response(200, json={"keys": [self.signing_key.as_dict(private=False)]})
+        keys = [self.signing_key.as_dict(private=False), self.ed25519_key.as_dict(private=False)]
+        return httpx.Response(200, json={"keys": keys})
 
     def slow_token_endpoint(self, seconds: float, *, threads: bool = False) -> None:
         """Make the token endpoint take a while, so calls at the same time overlap."""

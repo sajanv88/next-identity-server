@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 _BEARER = re.compile(r"Bearer +([A-Za-z0-9\-._~+/]+=*)\s*", re.IGNORECASE)
 ACCESS_TOKEN_TYPES = frozenset({"at+jwt", "application/at+jwt"})
-ALGORITHMS = ("RS256", "PS256", "ES256", "EdDSA")
+ALGORITHMS = ("RS256", "PS256", "ES256", "Ed25519")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

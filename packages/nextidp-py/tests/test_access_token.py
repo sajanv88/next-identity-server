@@ -74,6 +74,14 @@ class TestJwtAccessTokens:
             error = await refusal(idp, token)
             assert (error.code, error.status) == ("invalid_token", 401)
 
+    async def test_accepts_ed25519_but_not_the_deprecated_eddsa_name(
+        self, issuer: FakeIssuer
+    ) -> None:
+        token = issuer.access_token(alg="Ed25519")
+        assert (await api().verify_access_token(token)).subject == "user-1"
+        renamed = _with_header(token, alg="EdDSA")
+        assert (await refusal(api(), renamed)).code == "invalid_token"
+
     async def test_allows_a_minute_of_clock_skew(self, issuer: FakeIssuer) -> None:
         token = issuer.access_token(expires_in=-30)
         assert (await api().verify_access_token(token)).subject == "user-1"
@@ -119,11 +127,15 @@ class TestJwtAccessTokens:
         assert not error.is_token_error
 
 
-def _with_kid(token: str, kid: str) -> str:
+def _with_header(token: str, **changes: str) -> str:
     header, rest = token.split(".", 1)
     decoded = json.loads(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)))
-    encoded = base64.urlsafe_b64encode(json.dumps({**decoded, "kid": kid}).encode())
+    encoded = base64.urlsafe_b64encode(json.dumps({**decoded, **changes}).encode())
     return f"{encoded.decode().rstrip('=')}.{rest}"
+
+
+def _with_kid(token: str, kid: str) -> str:
+    return _with_header(token, kid=kid)
 
 
 class TestBearerHeaders:
