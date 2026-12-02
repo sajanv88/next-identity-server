@@ -1,5 +1,5 @@
 # Every morning, and by hand: what can go wrong on main without anyone pushing to it. New
-# advisories in every lockfile; the whole repo's lint, types, tests and builds (a PR checks
+# advisories in every lockfile, Python's included; the whole repo's lint, types, tests and builds (a PR checks
 # only what it touches); CodeQL's security and quality queries, on the code and on these
 # workflows; and the released image, scanned for fixable vulnerabilities. A failure opens one
 # issue labelled nightly, commented on while it lasts and closed by the first run that passes.
@@ -28,6 +28,7 @@ env:
   # The release people deploy (release.yaml retags it on each vX.Y.Z).
   IMAGE: ghcr.io/sajanv88/auth-server:latest
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+  UV_VERSION: "0.13.5"
   ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
 jobs:
@@ -57,6 +58,13 @@ jobs:
             fi
           done
           exit "${status}"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Audit the Python package's lockfile
+        working-directory: packages/nextidp-py
+        run: uv audit --frozen --preview-features audit-command
 
   # The whole repo, as a PR would check it all: a dependency, the toolchain or the date can
   # break what no PR touched.
@@ -86,6 +94,18 @@ jobs:
             pnpm --dir "${dir}" install --frozen-lockfile
             pnpm --dir "${dir}" typecheck
           done
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Check the Python package
+        working-directory: packages/nextidp-py
+        run: |
+          uv sync --locked
+          uv run ruff check --output-format=github
+          uv run ruff format --check
+          uv run mypy
+          uv run pytest
       - name: Lint the workflows
         run: docker run --rm -v "${PWD}:/repo" -w /repo "${ACTIONLINT_IMAGE}" -color
 
@@ -100,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, actions]
+        language: [javascript-typescript, python, actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
