@@ -28,7 +28,7 @@ env:
   # The release people deploy (release.yaml retags it on each vX.Y.Z).
   IMAGE: ghcr.io/sajanv88/auth-server:latest
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
-  UV_VERSION: "0.13.5"
+  UV_VERSION: "0.13.9"
   ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
 jobs:
