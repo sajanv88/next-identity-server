@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import re
+from http import HTTPStatus
+from typing import TYPE_CHECKING, NoReturn
+
+import httpx
+
+from nextidp._config import misconfigured
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Sequence
+
+    from nextidp._sync.idp import Idp
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+_HTTP_URL = re.compile(r"https?://", re.IGNORECASE)
+
+
+def _origin(url: httpx.URL) -> str | None:
+    port = url.port or _DEFAULT_PORTS.get(url.scheme)
+    if url.scheme not in _DEFAULT_PORTS or not url.host or port is None:
+        return None
+    return f"{url.scheme}://{url.host}:{port}"
+
+
+def _origins(listed: Sequence[str]) -> frozenset[str]:
+    origins: set[str] = set()
+    for value in listed:
+        try:
+            origin = _origin(httpx.URL(value))
+        except httpx.InvalidURL:
+            origin = None
+        if origin is None:
+            raise misconfigured("service_token_auth's origins must be http(s) URLs")
+        origins.add(origin)
+    return frozenset(origins)
+
+
+class ServiceTokenAuth(httpx.Auth):
+    """Puts this service's token on every request of an httpx client to the allowed origins,
+    and on no other request. When the API answers 401, the token is dropped and the request
+    sent once more with a new one; a second 401 is the caller's.
+    """
+
+    def __init__(
+        self,
+        idp: Idp,
+        *,
+        scopes: Sequence[str] = (),
+        resource: str | None = None,
+        origins: Sequence[str] | None = None,
+    ) -> None:
+        self._idp = idp
+        self._scopes = tuple(scopes)
+        self._resource = resource
+        target = resource if resource is not None else idp.service_config.resource
+        if origins is None:
+            origins = [target] if target and _HTTP_URL.match(target) else []
+        self._allowed = _origins(origins)
+        if not self._allowed:
+            raise misconfigured(
+                "service_token_auth needs origins, or an http(s) resource, "
+                "to know where the token may go"
+            )
+
+    def _token(self) -> str:
+        return self._idp.service_token(scopes=self._scopes, resource=self._resource)
+
+    def sync_auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
+        if _origin(request.url) not in self._allowed:
+            yield request
+            return
+        token = self._token()
+        request.headers["Authorization"] = f"Bearer {token}"
+        response = yield request
+        if response.status_code == HTTPStatus.UNAUTHORIZED:
+            self._idp.drop_service_token(token)
+            renewed = self._token()
+            request.headers["Authorization"] = f"Bearer {renewed}"
+            yield request
+
+    def auth_flow(self, request: httpx.Request) -> NoReturn:  # noqa: ARG002
+        message = (
+            "Use nextidp.aio's ServiceTokenAuth with httpx.AsyncClient, "
+            "and nextidp's with httpx.Client."
+        )
+        raise TypeError(message)
