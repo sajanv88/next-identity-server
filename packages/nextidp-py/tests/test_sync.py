@@ -6,12 +6,29 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
-from nextidp import Idp, IdpError
-from tests.fake_issuer import API_CLIENT_ID, API_CLIENT_SECRET, API_URL, ISSUER, FakeIssuer
+from nextidp import Idp, IdpError, MemoryStore
+from tests.fake_issuer import (
+    API_CLIENT_ID,
+    API_CLIENT_SECRET,
+    API_URL,
+    APP_URL,
+    CLIENT_ID,
+    ISSUER,
+    SECRET,
+    Browser,
+    FakeIssuer,
+    form_of,
+    location,
+)
+
+if TYPE_CHECKING:
+    from tests.conftest import Clock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -76,3 +93,38 @@ async def test_refuses_the_wrong_kind_of_client() -> None:
     async with httpx.AsyncClient(auth=idp().service_token_auth()) as http:
         with pytest.raises(TypeError, match=r"nextidp\.aio"):
             await http.get(f"{API_URL}/orders")
+
+
+def test_signs_in_and_shares_one_refresh_between_threads(issuer: FakeIssuer, clock: Clock) -> None:
+    client = Idp(issuer=ISSUER, client_id=CLIENT_ID, app_url=APP_URL, secret=SECRET, env={})
+    browser = Browser()
+    login = browser.take(client.handle(browser.get(f"{APP_URL}/auth/login")))
+    authorize = location(login)
+    state = parse_qs(urlsplit(authorize).query)["state"][0]
+    code = issuer.issue_code(authorize)
+    callback = f"{APP_URL}/auth/callback?code={code}&state={state}"
+    browser.take(client.handle(browser.get(callback)))
+    session = client.get_session(browser.header)
+    assert session is not None
+    assert session.user.id == "user-1"
+    clock.advance(560)
+    issuer.slow_token_endpoint(0.05, threads=True)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: client.refresh_if_needed(browser.header), range(4)))
+    assert all(result.session is not None for result in results)
+    grants = [form_of(call).get("grant_type") for call in issuer.calls("token")]
+    assert grants.count("refresh_token") == 1
+
+
+def test_keeps_sessions_in_a_sync_store(issuer: FakeIssuer) -> None:
+    store = MemoryStore()
+    client = Idp(
+        issuer=ISSUER, client_id=CLIENT_ID, app_url=APP_URL, secret=SECRET, env={}, store=store
+    )
+    browser = Browser()
+    authorize = location(browser.take(client.handle(browser.get(f"{APP_URL}/auth/login"))))
+    state = parse_qs(urlsplit(authorize).query)["state"][0]
+    code = issuer.issue_code(authorize)
+    browser.take(client.handle(browser.get(f"{APP_URL}/auth/callback?code={code}&state={state}")))
+    assert client.get_session(browser.header) is not None
+    assert store.get(next(iter(store._values))) is not None
