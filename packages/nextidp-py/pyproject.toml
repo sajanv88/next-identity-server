@@ -1,13 +1,13 @@
 [project]
 name = "nextidp"
 version = "0.0.1"
-description = "OAuth for Python APIs, MCP servers and services: access token checks, protected resource metadata, token exchange and service tokens, for FastAPI, Flask and the MCP SDK."
+description = "Sign-in for Python web apps, and OAuth for APIs, MCP servers and services: sessions, access token checks, protected resource metadata, token exchange and service tokens, for FastAPI, Flask and the MCP SDK."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "sajanv88" }]
 requires-python = ">=3.11"
-keywords = ["oauth", "openid-connect", "oidc", "mcp", "flask", "fastapi", "authentication"]
+keywords = ["oauth", "openid-connect", "oidc", "sign-in", "mcp", "flask", "fastapi", "authentication"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",
@@ -27,6 +27,7 @@ classifiers = [
 ]
 dependencies = [
     "anyio>=4.16",
+    "cryptography>=50.0.2",
     "httpx>=0.28.1",
     "joserfc>=1.8",
 ]

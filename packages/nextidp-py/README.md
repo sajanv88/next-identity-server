@@ -1,13 +1,14 @@
 # nextidp for Python
 
-OAuth for Python APIs, MCP servers and services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider:
+Sign-in for Python web apps, and OAuth for APIs, MCP servers and services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider:
 
+- **Sign-in** with the authorization code flow and PKCE. The session lives in an encrypted cookie, or in a store such as Redis. Tokens are refreshed before they expire, and sign-out can end the session at the auth server too.
 - **Access token checks.** A JWT is checked against the issuer's keys and an opaque token by introspection, then its scopes, with RFC 6750's 401 and 403 challenges.
 - **Protected resource metadata** (RFC 9728), so MCP clients find the auth server on their own.
 - **Token exchange** (RFC 8693), so an MCP server calls the next API as the person instead of passing their token on.
 - **Service tokens** (client credentials), with an httpx auth that sends them to your API only.
 
-It comes with adapters for FastAPI, Flask and the MCP Python SDK. Sign-in for web apps comes next; until then, [`nextidp` on npm](https://www.npmjs.com/package/nextidp) has it.
+It comes with adapters for FastAPI, Flask and the MCP Python SDK. The same features are in [`nextidp` on npm](https://www.npmjs.com/package/nextidp), and the two share their cookie and store format, so a Python app and a Node app can share sessions.
 
 ```sh
 pip install "nextidp[fastapi]"   # or [flask], [mcp]
@@ -15,7 +16,72 @@ pip install "nextidp[fastapi]"   # or [flask], [mcp]
 
 Python 3.11 or newer. `nextidp.Idp` is synchronous, for Flask and other WSGI apps. `nextidp.aio.Idp` is the same API for asyncio.
 
-## FastAPI
+## Signing people in
+
+Register the app on the auth server with the redirect URI `<app_url>/auth/callback`, then:
+
+### FastAPI
+
+```python
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+from nextidp import Session
+from nextidp.fastapi import Idp
+
+idp = Idp(app_url="https://app.example.com")  # IDP_ISSUER, IDP_CLIENT_ID, IDP_SECRET
+app = FastAPI(lifespan=idp.lifespan)
+idp.install(app, sign_in=True)
+
+
+@app.get("/me")
+async def me(session: Annotated[Session, Depends(idp.require_session)]):
+    return {"name": session.user.name}
+```
+
+### Flask
+
+```python
+from flask import Flask
+from nextidp.flask import Idp, current_session, require_session
+
+app = Flask(__name__)
+Idp(app, sign_in=True, app_url="https://app.example.com")
+
+
+@app.get("/me")
+@require_session
+def me():
+    return {"name": current_session().user.name}
+```
+
+With `sign_in=True`, nextidp answers its routes under `/auth`:
+- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link.
+- `GET /auth/callback` finishes it.
+- `POST /auth/logout` signs out. A form field `signOutOfIdp=true` also signs out of the auth server.
+- `POST /auth/refresh` refreshes the session.
+
+Every other request gets its session read, and refreshed when its access token is about to expire. A signed-out GET to a route that requires a session is sent to sign in; any other request gets a 401. A failed sign-in lands on `error_path` with `?error=access_denied`, `expired`, `state_mismatch`, `token_failed`, `invalid_id_token` or `refresh_failed`.
+
+`session.access_token` calls APIs as the person; the refresh token never leaves nextidp. Other frameworks can use `idp.handle(WebRequest(...))` for the routes, and `idp.refresh_if_needed(cookie_header)` for each request's session.
+
+### Sessions in a store
+
+```python
+import redis.asyncio
+from nextidp.aio import RedisStore
+from nextidp.fastapi import Idp
+
+idp = Idp(app_url="https://app.example.com", store=RedisStore(redis.asyncio.Redis()))
+```
+
+With a store, the cookie holds only a sealed reference, and the store holds the session, encrypted too. Sign-out ends the session even for a copy of the old cookie. Every instance of the app shares the sessions, and so does an app on the npm package with the same client ID. With `nextidp.Idp`, pass `RedisStore(redis.Redis())`; `MemoryStore()` is for one process.
+
+A store also turns on back-channel logout. Register `<app_url>/auth/backchannel-logout` as the client's back-channel logout URI, and when the auth server ends a session, the app's sessions from it end too.
+
+## APIs
+
+### FastAPI
 
 ```python
 from typing import Annotated
@@ -38,7 +104,7 @@ async def orders(
 
 Every `Security(idp.require_token, scopes=[...])` checks its own scopes, so a router's dependencies and a route's parameter are both enforced. A refused token gets a 401 or 403 with its `WWW-Authenticate` challenge. `install` gives the response RFC 6750's JSON body and serves the metadata. A token that can't be checked right now, for example while the auth server is down, gets a 503, never a pass.
 
-## Flask
+### Flask
 
 ```python
 from flask import Flask
@@ -106,15 +172,22 @@ Every setting is a keyword argument, or else an environment variable. They're ch
 | Option | Variable | |
 |---|---|---|
 | `issuer` | `IDP_ISSUER` | The auth server, `https://auth.example.com`. Plain `http` is allowed only on this machine, unless `allow_http` (`IDP_ALLOW_HTTP=true`). |
-| `audience` | `IDP_AUDIENCE` | This API's URI, exactly as the auth server lists it. Every token must name it. |
-| `client_id`, `client_secret` | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | For introspection, service tokens and token exchange. |
-| `resource` | `IDP_RESOURCE` | The API a service token is for when a call names none. Never used as `audience`. |
-| `resource_metadata` | `IDP_RESOURCE_METADATA` | `True` or `ResourceMetadata(scopes, name)` publishes the metadata at `/.well-known/oauth-protected-resource` plus the audience's path. |
-| `accept_own_tokens` | | Also accept an opaque token issued to this client that doesn't name `audience`. |
+| `client_id`, `client_secret` | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | The client registered on the auth server. A public client has no secret. |
+| `app_url` | `IDP_APP_URL` | Sign-in: this app's origin, `https://app.example.com`. |
+| `secret` | `IDP_SECRET` | Sign-in: 32 characters or more, encrypting the cookies. A list (comma-separated) rotates it: the first encrypts, any of them decrypts. |
+| `scopes` | `IDP_SCOPES` | Sign-in: default `openid profile email offline_access`. |
+| `base_path`, `after_sign_in`, `after_sign_out`, `error_path` | | Sign-in: where the routes live (`/auth`), and where people land (`/`). |
+| `sign_out_of_idp`, `reauthenticate_after_sign_out`, `userinfo` | | Sign-in: sign out of the auth server too by default; ask for the password again after a sign-out; read the email, name and picture from userinfo. |
+| `pushed_authorization` | | Sign-in: push each sign-in's parameters first (RFC 9126): `True`, `False` (default) or `"auto"`. |
+| `session_max_age`, `cookie_prefix`, `on_error` | | Sign-in: the session's lifetime (7 days), the cookie names (`nextidp`), and a function told about each failure (default: a log line). |
+| `audience` | `IDP_AUDIENCE` | APIs: this API's URI, exactly as the auth server lists it. Every token must name it. |
+| `resource` | `IDP_RESOURCE` | The API that tokens are asked for. Never used as `audience`. |
+| `resource_metadata` | `IDP_RESOURCE_METADATA` | APIs: `True` or `ResourceMetadata(scopes, name)` publishes the metadata at `/.well-known/oauth-protected-resource` plus the audience's path. |
+| `accept_own_tokens` | | APIs: also accept an opaque token issued to this client that doesn't name `audience`. |
 
 ## Errors
 
-Everything raises `nextidp.IdpError`, whose `code` says why: `missing_token`, `invalid_token`, `insufficient_scope`, `misconfigured`, `discovery_failed`, `service_token_failed` or `token_exchange_failed`. `error.is_token_error` marks the three you answer a caller with, and `token_refusal(error)` gives the status, headers and body. Messages never hold a token, a secret or a claim.
+Everything raises `nextidp.IdpError`, whose `code` says why. `error.is_token_error` marks `missing_token`, `invalid_token` and `insufficient_scope`, the three you answer a caller with, and `token_refusal(error)` gives the status, headers and body. Messages never hold a token, a secret or a claim.
 
 ## Development
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Self, Unpack
@@ -20,6 +21,7 @@ from nextidp._async.discovery import DiscoveryCache
 from nextidp._async.http import Http
 from nextidp._async.keys import KeyCache
 from nextidp._async.service_auth import ServiceTokenAuth
+from nextidp._async.sign_in import Refreshed, SignIn
 from nextidp._async.token_cache import TokenCache
 from nextidp._async.token_endpoint import client_credentials, exchange_access_token
 from nextidp._async.verify import introspect, verify_jwt_access_token
@@ -30,10 +32,12 @@ from nextidp._config import (
     is_absolute_uri,
     misconfigured,
     resolve_api_config,
+    resolve_config,
     resolve_issuer,
     resolve_service_config,
 )
-from nextidp._protocol import Discovery, Issued, cache_key, issued, sha256
+from nextidp._protocol import Client, Discovery, Issued, cache_key, issued, sha256
+from nextidp._web import WebRequest, WebResponse, plain
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
@@ -42,10 +46,16 @@ if TYPE_CHECKING:
 
     import httpx
 
+    from nextidp._async.store import SessionStore
+    from nextidp._config import IdpConfig
+    from nextidp._session import Session
+
 _INTROSPECTION_KEEP_SECONDS = 60
 _INTROSPECTION_MAX_KEPT = 1000
 _SERVICE_TOKENS_MAX_KEPT = 100
 _EXCHANGED_MAX_KEPT = 500
+
+logger = logging.getLogger("nextidp")
 
 
 def _scope_of(scopes: Sequence[str]) -> str | None:
@@ -68,14 +78,23 @@ class Idp:
     """
 
     def __init__(
-        self, *, http_client: httpx.AsyncClient | None = None, **options: Unpack[IdpOptions]
+        self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+        store: SessionStore | None = None,
+        **options: Unpack[IdpOptions],
     ) -> None:
+        """``store`` keeps sessions there instead of in their cookie, which then holds only a
+        sealed reference; it's what back-channel logout needs.
+        """
         self._options = options
+        self._store = store
         self._http = Http(http_client)
         self._keys = KeyCache(self._http)
         self._discovery: DiscoveryCache | None = None
         self._api: ApiConfig | None = None
         self._service: ServiceConfig | None = None
+        self._sign_in: SignIn | None = None
         self._introspected: dict[str, tuple[AccessToken, float]] = {}
         self._service_tokens = TokenCache(_SERVICE_TOKENS_MAX_KEPT)
         self._exchanged = TokenCache(_EXCHANGED_MAX_KEPT)
@@ -154,7 +173,11 @@ class Idp:
         async def issue() -> Issued:
             discovery = await self._discovery_cache().get()
             response = await client_credentials(
-                self._http, discovery, config, scope=scope, resource=target
+                self._http,
+                discovery,
+                Client(config.client_id, config.client_secret),
+                scope=scope,
+                resource=target,
             )
             return issued(response)
 
@@ -202,7 +225,7 @@ class Idp:
             response = await exchange_access_token(
                 self._http,
                 discovery,
-                config,
+                Client(config.client_id, config.client_secret),
                 subject_token=subject_token,
                 resource=target,
                 scope=scope,
@@ -226,6 +249,72 @@ class Idp:
         traceback: TracebackType | None,
     ) -> None:
         await self.aclose()
+
+    @property
+    def config(self) -> IdpConfig:
+        """The checked settings for signing people in; ``misconfigured`` names each problem."""
+        return self._signing_in().config
+
+    async def handle(self, request: WebRequest) -> WebResponse:
+        """Answer nextidp's routes under ``base_path``: ``GET /login``, ``GET /callback``,
+        ``POST /logout`` and ``POST /refresh``. The adapters call it.
+        """
+        try:
+            sign_in = self._signing_in()
+        except IdpError as error:
+            self._report(error)
+            return plain(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                "Sign-in isn't set up correctly. The server log says why.",
+            )
+        return await sign_in.handle(request)
+
+    async def get_session(self, cookie_header: str | None) -> Session | None:
+        """The signed-in session for a Cookie header, or None. Doesn't refresh."""
+        return await self._signing_in().get_session(cookie_header)
+
+    async def refresh_if_needed(self, cookie_header: str | None, *, leeway: int = 60) -> Refreshed:
+        """The session, refreshed first when its access token expires within ``leeway``
+        seconds, with the Set-Cookie headers the response must carry.
+        """
+        return await self._signing_in().refresh_if_needed(cookie_header, leeway=leeway)
+
+    async def user_info(self, access_token: str) -> dict[str, object]:
+        """The userinfo endpoint's claims for an access token."""
+        return await self._signing_in().user_info(access_token)
+
+    def sign_in_path(
+        self,
+        return_to: str | None = None,
+        *,
+        prompt: str | None = None,
+        reauthenticate: bool = True,
+    ) -> str:
+        """The path that starts a sign-in, returning to ``return_to`` (a path of this app).
+        ``prompt`` may be ``login``, ``consent`` or ``select_account``.
+        """
+        return self._signing_in().sign_in_path(
+            return_to, prompt=prompt, reauthenticate=reauthenticate
+        )
+
+    def _signing_in(self) -> SignIn:
+        if self._sign_in is None:
+            self._sign_in = SignIn(
+                resolve_config(self._options),
+                http=self._http,
+                discovery=self._discovery_cache(),
+                keys=self._keys,
+                report=self._report,
+                store=self._store,
+            )
+        return self._sign_in
+
+    def _report(self, error: IdpError) -> None:
+        on_error = self._options.get("on_error")
+        if on_error is not None:
+            on_error(error)
+            return
+        logger.error("nextidp: %s: %s", error.code, error.message)
 
     def _discovery_cache(self) -> DiscoveryCache:
         if self._discovery is None:

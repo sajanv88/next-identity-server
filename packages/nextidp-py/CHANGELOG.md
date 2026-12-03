@@ -2,7 +2,19 @@
 
 ## Unreleased
 
-The API and MCP server side of nextidp, ported from the npm package's 0.3.0.
+nextidp for Python: an app's sign-in, and the API and MCP server side, ported from the npm package's 0.3.0.
+
+Sign-in:
+
+- The authorization code flow with PKCE S256, a state and a nonce, at `GET <base_path>/login` and `/callback`. The ID token is checked: signature, issuer, audience and `azp`, expiry and nonce.
+- `POST <base_path>/logout` revokes the refresh token, and with `sign_out_of_idp` ends the session at the auth server too (`id_token_hint`). `POST <base_path>/refresh` refreshes the session.
+- Sessions in an encrypted cookie (JWE `dir` + A256GCM, a key per purpose by HKDF), split past 3800 characters, with secret rotation. The format is the npm package's: either package opens the other's cookies.
+- `refresh_if_needed`: refreshed shortly before the access token expires, one refresh per refresh token shared between concurrent requests for 30 seconds; only a 400 or 401 ends the session.
+- `pushed_authorization` (RFC 9126), `prompt` passed on for `login`, `consent` and `select_account`, `reauthenticate_after_sign_out`, and `userinfo` for the email, name and picture.
+- Sessions in a store (`MemoryStore`, `RedisStore` over a redis-py client, or any `SessionStore`), with only a sealed reference in the cookie, keyed as the npm package keys them. With a store, `POST <base_path>/backchannel-logout` (OIDC Back-Channel Logout 1.0) ends the app's sessions from an auth-server session, or every session of a person.
+- `nextidp.fastapi`: `install(app, sign_in=True)` (`SignInMiddleware`), `session` and `require_session`. `nextidp.flask`: `Idp(app, sign_in=True)`, `current_session` and `require_session`.
+
+APIs and MCP servers:
 
 - `Idp` (synchronous) and `nextidp.aio.Idp` (asyncio), one API generated from one source.
 - `verify_access_token` and `verify_bearer`: a JWT access token (RFC 9068, signed with RS256, PS256, ES256 or Ed25519) against the issuer's keys, an opaque one by introspection (RFC 7662, kept a minute at most), then scopes. Refusals carry RFC 6750's challenge with the scopes and the protected resource metadata URL. A token that can't be checked is never a pass.

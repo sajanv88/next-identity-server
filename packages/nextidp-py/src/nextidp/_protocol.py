@@ -4,7 +4,7 @@ import base64
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import quote, urlsplit
 
@@ -29,6 +29,7 @@ class Discovery:
     userinfo_endpoint: str | None = None
     end_session_endpoint: str | None = None
     pushed_authorization_request_endpoint: str | None = None
+    id_token_signing_alg_values_supported: tuple[str, ...] = ()
 
 
 def _is_url(value: object) -> bool:
@@ -58,11 +59,17 @@ def parse_discovery(document: object, expected_issuer: str) -> Discovery:
         raise IdpError("discovery_failed", "The discovery document has an invalid endpoint.")
     if issuer.rstrip("/") != expected_issuer:
         raise IdpError("discovery_failed", "The discovery document names a different issuer.")
+    algorithms = document.get("id_token_signing_alg_values_supported")
     return Discovery(
         issuer=issuer,
         authorization_endpoint=str(endpoints["authorization_endpoint"]),
         token_endpoint=str(endpoints["token_endpoint"]),
         jwks_uri=str(endpoints["jwks_uri"]),
+        id_token_signing_alg_values_supported=tuple(
+            alg for alg in algorithms if isinstance(alg, str)
+        )
+        if isinstance(algorithms, list)
+        else (),
         **{name: _optional_str(endpoints[name]) for name in optional},
     )
 
@@ -71,12 +78,14 @@ def _optional_str(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class TokenResponse:
     access_token: str
     token_type: str
-    expires_in: float | None
-    scope: str | None
+    expires_in: float | None = None
+    scope: str | None = None
+    id_token: str | None = None
+    refresh_token: str | None = None
 
 
 def oauth_error(data: object) -> str | None:
@@ -90,15 +99,23 @@ def parse_token_response(data: object, code: IdpErrorCode) -> TokenResponse:
         access_token = data.get("access_token")
         token_type = data.get("token_type")
         expires_in = data.get("expires_in")
-        scope = data.get("scope")
+        texts = [data.get(name) for name in ("scope", "id_token", "refresh_token")]
         if (
             isinstance(access_token, str)
             and access_token
             and isinstance(token_type, str)
             and (expires_in is None or _is_number(expires_in))
-            and (scope is None or isinstance(scope, str))
+            and all(text is None or isinstance(text, str) for text in texts)
         ):
-            return TokenResponse(access_token, token_type, expires_in, scope)
+            scope, id_token, refresh_token = (_optional_str(text) for text in texts)
+            return TokenResponse(
+                access_token=access_token,
+                token_type=token_type,
+                expires_in=expires_in,
+                scope=scope,
+                id_token=id_token,
+                refresh_token=refresh_token,
+            )
     raise IdpError(code, "The token endpoint's answer isn't valid.")
 
 
@@ -110,6 +127,19 @@ def basic_authorization(client_id: str, client_secret: str) -> str:
     """HTTP Basic credentials, each part form-encoded first (RFC 6749 2.3.1)."""
     pair = f"{quote(client_id, safe='')}:{quote(client_secret, safe='')}"
     return "Basic " + base64.b64encode(pair.encode()).decode()
+
+
+@dataclass(frozen=True, slots=True)
+class Client:
+    client_id: str
+    client_secret: str | None = field(default=None, repr=False)
+
+    def authenticate(self, form: dict[str, str]) -> dict[str, str]:
+        """A confidential client's Basic credentials; a public one names itself in the form."""
+        if not self.client_secret:
+            form["client_id"] = self.client_id
+            return {}
+        return {"Authorization": basic_authorization(self.client_id, self.client_secret)}
 
 
 @dataclass(frozen=True, slots=True)
