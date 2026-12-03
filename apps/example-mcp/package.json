@@ -10,6 +10,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
     "express": "catalog:",
+    "express-rate-limit": "catalog:",
     "nextidp": "workspace:*",
     "zod": "catalog:"
   },

@@ -11,6 +11,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { idp } from "nextidp/express";
 import { z } from "zod";
 
@@ -51,6 +52,15 @@ const STATUSES = ["delivered", "shipped", "processing"] as const;
 const app = express();
 app.disable("x-powered-by");
 
+// The routes that check tokens, by address: a check can ask the auth server (introspection,
+// the JWKS) and the tool exchanges tokens, so nobody gets to make it do that without end.
+const limited = rateLimit({
+  windowMs: 60_000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+});
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
@@ -58,7 +68,7 @@ app.get("/api/health", (_req, res) => {
 // /.well-known/oauth-protected-resource/mcp
 app.use(mcpAuth.resourceMetadata());
 
-app.get("/orders", ordersAuth.requireToken({ scopes: [SCOPE] }), (req, res) => {
+app.get("/orders", limited, ordersAuth.requireToken({ scopes: [SCOPE] }), (req, res) => {
   const token = ordersAuth.tokenOf(req);
   const status = typeof req.query.status === "string" ? req.query.status : undefined;
   res.json({
@@ -103,24 +113,30 @@ function mcpServerFor(subjectToken: string): McpServer {
 
 // Stateless Streamable HTTP: each POST is answered on its own, as JSON. A token without
 // orders:read, or none, gets 401 or 403 naming the metadata.
-app.post("/mcp", mcpAuth.requireToken({ scopes: [SCOPE] }), express.json(), async (req, res) => {
-  const token = mcpAuth.tokenOf(req);
-  if (!token) return;
-  const server = mcpServerFor(token.raw);
-  // No sessionIdGenerator: stateless, no session to keep between requests.
-  const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
-  res.on("close", () => {
-    void transport.close();
-    void server.close();
-  });
-  try {
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  } catch (error) {
-    console.error("example-mcp: the request failed", error instanceof Error ? error.name : error);
-    if (!res.headersSent) res.status(500).json({ error: "server_error" });
-  }
-});
+app.post(
+  "/mcp",
+  limited,
+  mcpAuth.requireToken({ scopes: [SCOPE] }),
+  express.json(),
+  async (req, res) => {
+    const token = mcpAuth.tokenOf(req);
+    if (!token) return;
+    const server = mcpServerFor(token.raw);
+    // No sessionIdGenerator: stateless, no session to keep between requests.
+    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+    res.on("close", () => {
+      void transport.close();
+      void server.close();
+    });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (error) {
+      console.error("example-mcp: the request failed", error instanceof Error ? error.name : error);
+      if (!res.headersSent) res.status(500).json({ error: "server_error" });
+    }
+  },
+);
 
 // No streams and no sessions in a stateless server.
 app.all("/mcp", (_req, res) => {

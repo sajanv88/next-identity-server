@@ -122,9 +122,7 @@ describe("MCP clients with a Client ID Metadata Document", () => {
       azp?: string;
       client_id?: string;
     };
-    expect(claims.aud === mcp || (Array.isArray(claims.aud) && claims.aud.includes(mcp))).toBe(
-      true,
-    );
+    expect([claims.aud].flat()).toContain(mcp);
   });
 
   it("stores it as discovered, linked to the MCP servers only, never skipping consent", async () => {

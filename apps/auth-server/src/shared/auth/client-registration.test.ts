@@ -175,7 +175,7 @@ describe("open client registration", () => {
     expect(token.status).toBe(200);
     const [, payload = ""] = String(tokens.access_token).split(".");
     const { aud } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { aud: unknown };
-    expect(aud === mcp || (Array.isArray(aud) && aud.includes(mcp))).toBe(true);
+    expect([aud].flat()).toContain(mcp);
 
     const other = new URL((await authorize(crm)).location);
     expect(`${other.protocol}//${other.host}${other.pathname}`).toBe(cursorRedirect);
