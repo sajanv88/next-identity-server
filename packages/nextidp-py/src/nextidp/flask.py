@@ -1,4 +1,5 @@
-"""Flask: views that need an access token, and the protected resource metadata.
+"""Flask: sign-in for an app, views that need an access token, and the protected resource
+metadata.
 
 ```python
 app = Flask(__name__)
@@ -9,6 +10,19 @@ Idp(app, audience="https://api.example.com")
 @require_token(scopes=["orders:read"])
 def orders():
     return list_orders(current_token().subject)
+```
+
+An app that signs people in passes ``sign_in=True``: nextidp's routes are answered under
+``base_path``, and each request's session is read, and refreshed when it's about to expire.
+
+```python
+Idp(app, app_url="https://app.example.com", sign_in=True)
+
+
+@app.get("/me")
+@require_session
+def me():
+    return {"name": current_session().user.name}
 ```
 """
 
@@ -24,6 +38,7 @@ from flask import Flask, Response, abort, current_app, g, jsonify, request
 import nextidp
 from nextidp._access_token import AccessToken, token_refusal
 from nextidp._config import RESOURCE_METADATA_PATH, IdpOptions
+from nextidp._web import MAX_FORM_BYTES, WebRequest
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
@@ -31,7 +46,10 @@ if TYPE_CHECKING:
 
     import httpx
 
-__all__ = ["Idp", "current_token", "require_token"]
+    from nextidp._session import Session
+    from nextidp._sync.store import SessionStore
+
+__all__ = ["Idp", "current_session", "current_token", "require_session", "require_token"]
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -39,6 +57,8 @@ R = TypeVar("R")
 logger = logging.getLogger("nextidp")
 _EXTENSION = "nextidp"
 _G_NAME = "nextidp_token"
+_G_SESSION = "nextidp_session"
+_G_COOKIES = "nextidp_set_cookies"
 
 
 class Idp(nextidp.Idp):
@@ -48,16 +68,23 @@ class Idp(nextidp.Idp):
         self,
         app: Flask | None = None,
         *,
+        sign_in: bool = False,
         http_client: httpx.Client | None = None,
+        store: SessionStore | None = None,
         **options: Unpack[IdpOptions],
     ) -> None:
-        super().__init__(http_client=http_client, **options)
+        super().__init__(http_client=http_client, store=store, **options)
         if app is not None:
-            self.init_app(app)
+            self.init_app(app, sign_in=sign_in)
 
-    def init_app(self, app: Flask) -> None:
-        """Register the extension, and the protected resource metadata's route."""
+    def init_app(self, app: Flask, *, sign_in: bool = False) -> None:
+        """Register the extension and the protected resource metadata's route; with
+        ``sign_in``, also nextidp's routes and each request's session.
+        """
         app.extensions[_EXTENSION] = self
+        if sign_in:
+            app.before_request(self._before_request)
+            app.after_request(self._after_request)
         rules: list[tuple[str, dict[str, str] | None]] = [
             (RESOURCE_METADATA_PATH, {"path": ""}),
             (f"{RESOURCE_METADATA_PATH}/<path:path>", None),
@@ -73,10 +100,40 @@ class Idp(nextidp.Idp):
             )
 
     def _metadata(self, path: str) -> Response:  # noqa: ARG002
-        answer = self.resource_metadata_answer(request.method, request.path)
+        try:
+            answer = self.resource_metadata_answer(request.method, request.path)
+        except IdpError as error:
+            logger.warning("nextidp: %s: no protected resource metadata", error.code)
+            answer = None
         if answer is None:
             abort(HTTPStatus.NOT_FOUND)
         return Response(answer.body, status=answer.status, headers=dict(answer.headers))
+
+    def _before_request(self) -> Response | None:
+        config = self.config
+        if request.path.startswith(f"{config.base_path}/"):
+            return self._answer(config.app_url)
+        refreshed = self.refresh_if_needed(request.headers.get("Cookie"))
+        setattr(g, _G_SESSION, refreshed.session)
+        setattr(g, _G_COOKIES, refreshed.set_cookies)
+        return None
+
+    def _after_request(self, response: Response) -> Response:
+        for cookie in g.get(_G_COOKIES, []):
+            response.headers.add("Set-Cookie", cookie)
+        return response
+
+    def _answer(self, app_url: str) -> Response:
+        if (request.content_length or 0) > MAX_FORM_BYTES:
+            return Response("Too large", status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+        body = request.get_data(cache=False) if request.method == "POST" else b""
+        query = request.query_string.decode("latin-1")
+        url = f"{app_url}{request.path}" + (f"?{query}" if query else "")
+        answer = self.handle(WebRequest(request.method, url, dict(request.headers), body))
+        response = Response(answer.body, status=answer.status)
+        for name, value in answer.headers:
+            response.headers.add(name, value)
+        return response
 
 
 def _extension() -> Idp:
@@ -144,3 +201,34 @@ def current_token() -> AccessToken:
         message = "current_token() works only in a view under @require_token."
         raise RuntimeError(message)  # noqa: TRY004
     return token
+
+
+def current_session() -> Session | None:
+    """The signed-in session of this request, or None. Needs ``Idp(app, sign_in=True)``."""
+    if _G_SESSION not in g:
+        message = "current_session() needs sign-in: Idp(app, sign_in=True)."
+        raise RuntimeError(message)
+    session: Session | None = g.get(_G_SESSION)
+    return session
+
+
+def require_session(view: Callable[P, R]) -> Callable[P, R | Response]:
+    """Let a signed-in request through. A signed-out GET is sent to sign in, anything else is
+    a 401.
+    """
+
+    @functools.wraps(view)
+    def guarded(*args: P.args, **kwargs: P.kwargs) -> R | Response:
+        if current_session() is not None:
+            return view(*args, **kwargs)
+        if request.method in {"GET", "HEAD"}:
+            query = request.query_string.decode("latin-1")
+            back = request.path + (f"?{query}" if query else "")
+            response = Response(status=HTTPStatus.FOUND)
+            response.headers["Location"] = _extension().sign_in_path(back)
+            return response
+        response = jsonify({"error": "sign_in_required"})
+        response.status_code = HTTPStatus.UNAUTHORIZED
+        return response
+
+    return guarded
