@@ -20,3 +20,6 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["B", "E", "F", "I", "S", "UP", "W"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["nextidp"]
