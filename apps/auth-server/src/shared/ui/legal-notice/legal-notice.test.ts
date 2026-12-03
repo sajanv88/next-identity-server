@@ -16,12 +16,12 @@ function notice(urls: { privacyPolicyUrl?: string; termsOfServiceUrl?: string })
   );
 }
 
-/** What a sighted reader sees: the text without the screen reader's "(opens in a new tab)". */
+/** What a sighted reader sees: the text between the tags, but the screen reader's "(opens in a new tab)". */
 const seen = (html: string) =>
-  html
-    .replace(/<span class="nuv-visually-hidden">.*?<\/span>/g, "")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&#x27;/g, "'");
+  [...html.matchAll(/<span class="nuv-visually-hidden">[^<]*<\/span>|>([^<]*)/g)]
+    .map(([, text = ""]) => text)
+    .join("")
+    .replaceAll("&#x27;", "'");
 
 describe("LegalNotice", () => {
   it("is nothing when neither address is set", () => {

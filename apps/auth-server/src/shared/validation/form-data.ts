@@ -18,11 +18,13 @@ export function texts<const Name extends string>(
   >;
 }
 
-/** A form's fields as an object for `parseForm`: strings only, last value wins. */
+/**
+ * A form's fields as an object for `parseForm`: strings only, last value wins. Built with
+ * `Object.fromEntries`, which defines each name as the object's own property, so a field named
+ * `__proto__` is just a field.
+ */
 export function fieldsOf(formData: FormData): Record<string, string> {
-  const fields: Record<string, string> = {};
-  for (const [name, value] of formData) {
-    if (typeof value === "string") fields[name] = value;
-  }
-  return fields;
+  return Object.fromEntries(
+    [...formData].filter((entry): entry is [string, string] => typeof entry[1] === "string"),
+  );
 }

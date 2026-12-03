@@ -53,8 +53,8 @@ describe("signing in with another account", () => {
   beforeEach(() => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (!url.startsWith(ISSUER)) return realFetch(input, init);
-      const path = new URL(url).pathname;
+      const { origin, pathname: path } = new URL(url);
+      if (origin !== ISSUER) return realFetch(input, init);
       if (path === "/.well-known/openid-configuration") {
         return Response.json({
           issuer: ISSUER,

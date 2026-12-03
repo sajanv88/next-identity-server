@@ -75,7 +75,7 @@ describe("email templates", () => {
       expect(email.text).toContain("15 minutes");
       // Whitespace on both sides, so a link finder takes the address and nothing else.
       expect(email.text.split(/\s+/)).toContain(url);
-      expect(email.html).toContain(`href="${url.replace("&", "&amp;")}"`);
+      expect(email.html).toContain(`href="${url.replaceAll("&", "&amp;")}"`);
       expect(email.html).not.toContain("&callbackURL"); // the raw ampersand is escaped
     },
   );
