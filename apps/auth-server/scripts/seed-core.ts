@@ -116,6 +116,21 @@ export async function seed(auth: Auth, database: Executor, input: SeedInput): Pr
   }
 }
 
+/**
+ * apps/example-py's client: a confidential web app on its origin (EXAMPLE_PY_URL), which comes
+ * back to its home page after signing out here too. No back-channel logout URI: the plugin
+ * takes only https ones on a public address, which a local run doesn't have.
+ */
+export function examplePyClient(origin: string) {
+  const { origin: base } = new URL(origin);
+  return {
+    type: "web" as const,
+    name: "Example Python app",
+    redirectUris: [`${base}/auth/callback`],
+    postLogoutRedirectUris: [`${base}/`],
+  };
+}
+
 /** The scope the example MCP server's tool needs, and passes on to its orders API. */
 export const EXAMPLE_MCP_SCOPE = "orders:read";
 

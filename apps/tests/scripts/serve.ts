@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const APPS = ["auth-server", "example-client", "example-mcp"] as const;
+const APPS = ["auth-server", "example-client", "example-mcp", "example-py"] as const;
 type App = (typeof APPS)[number];
 
 const app = process.argv[2];
@@ -28,8 +28,20 @@ const log = createWriteStream(join(outputDir, `${app}.log`), { flags: "w" });
 // nextidp's dist under the running example-client ("Can't resolve 'nextidp/next'").
 const script = app === "example-mcp" ? "start" : "dev";
 
-// One command string: `app` and `script` are fixed names above, never input from elsewhere.
-const child = spawn(`pnpm --filter ${app} ${script}`, {
+// The Python app runs under uv, on 127.0.0.1 (its back-channel logout URI) at EXAMPLE_PY_URL's
+// port, checked to be a number.
+const pyPort = new URL(process.env.EXAMPLE_PY_URL?.trim() || "http://py.localtest.me:3005").port;
+if (app === "example-py" && !/^\d+$/.test(pyPort)) {
+  process.stderr.write("EXAMPLE_PY_URL needs a port, like http://py.localtest.me:3005.\n");
+  process.exit(2);
+}
+const command =
+  app === "example-py"
+    ? `uv run --project apps/example-py --locked uvicorn app:app --app-dir apps/example-py --host 127.0.0.1 --port ${pyPort}`
+    : `pnpm --filter ${app} ${script}`;
+
+// One command string: `app`, `script` and the port are fixed or checked above.
+const child = spawn(command, {
   cwd: join(import.meta.dirname, "..", "..", ".."),
   shell: true,
   stdio: ["ignore", "pipe", "pipe"],

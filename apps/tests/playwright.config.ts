@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
-import { APP_URL, AUTH_URL, MCP_URL, OUTPUT_DIR } from "./support/env";
+import { APP_URL, AUTH_URL, MCP_URL, OUTPUT_DIR, PY_READY, PY_URL } from "./support/env";
 
 const ci = Boolean(process.env.CI);
 
@@ -14,7 +14,10 @@ const testDir = defineBddConfig({
 // the auth server refuses the console email provider and http:// URLs in production, and the
 // suite reads the emails it prints. They start in this order, one after another (serve.ts
 // relies on it: example-client's `dev` builds nextidp for example-mcp too).
-const server = (app: "auth-server" | "example-client" | "example-mcp", url: string) => ({
+const server = (
+  app: "auth-server" | "example-client" | "example-mcp" | "example-py",
+  url: string,
+) => ({
   command: `node scripts/serve.ts ${app}`,
   url: `${url}/api/health`,
   // Always our own servers: the steps read the emails from the output they write.
@@ -49,5 +52,7 @@ export default defineConfig({
     server("auth-server", AUTH_URL),
     server("example-client", APP_URL),
     server("example-mcp", MCP_URL),
+    // The Python app (uv) only once `pnpm db:seed` made its client: 09-python.feature skips without.
+    ...(PY_READY ? [server("example-py", PY_URL)] : []),
   ],
 });

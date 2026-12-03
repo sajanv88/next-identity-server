@@ -13,6 +13,7 @@ on:
       - apps/landing/**
       - apps/example-client/**
       - apps/example-mcp/**
+      - apps/example-py/**
       - tools/**
       - apps/tests/**
       - packages/nextidp/**
