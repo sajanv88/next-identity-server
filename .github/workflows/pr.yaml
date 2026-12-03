@@ -54,11 +54,11 @@ jobs:
             # code: anything but Markdown and the Python package (lint, typecheck, tests and
             # builds, all --affected).
             case "${path}" in
-              *.md | packages/nextidp-py/*) ;;
+              *.md | packages/nextidp-py/* | apps/example-py/*) ;;
               *) code=true ;;
             esac
             case "${path}" in
-              packages/nextidp-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
+              packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
             esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
@@ -67,7 +67,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -146,6 +146,11 @@ jobs:
       - run: uv run mypy
       - run: uv build
       - run: uv run twine check --strict dist/*
+      - name: Lint the example Python app (apps/example-py)
+        run: |
+          uv run ruff check --config ../../apps/example-py/pyproject.toml --output-format=github ../../apps/example-py
+          uv run ruff format --config ../../apps/example-py/pyproject.toml --check ../../apps/example-py
+          uv lock --project ../../apps/example-py --check
 
   nextidp-py-tests:
     needs: changes

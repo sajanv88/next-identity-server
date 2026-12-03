@@ -55,6 +55,9 @@ jobs:
       OAUTH_RESOURCES: http://mcp.localtest.me:3004/mcp mcp, http://mcp.localtest.me:3004/orders
       OAUTH_API_SCOPES: orders:read
       CLIENT_REGISTRATION: open
+      # The example Python app (apps/example-py, nextidp for Python on FastAPI).
+      EXAMPLE_PY_URL: http://py.localtest.me:3005
+      UV_VERSION: "0.13.9"
       # The servers' output, outside the checkout (see apps/tests/support/env.ts).
       E2E_OUTPUT_DIR: /tmp/auth-server-e2e
     steps:
@@ -67,10 +70,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: apps/example-py/uv.lock
+      - run: uv sync --project apps/example-py --locked
 
       # *.localtest.me resolves to 127.0.0.1 in public DNS; pin it so no resolver is involved.
       - name: Point the local hosts at this machine
-        run: echo "127.0.0.1 auth.localtest.me app.localtest.me mcp.localtest.me" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 auth.localtest.me app.localtest.me mcp.localtest.me py.localtest.me" | sudo tee -a /etc/hosts
 
       - name: Make throwaway secrets for this run
         run: |
@@ -81,20 +90,26 @@ jobs:
           done
 
       - run: pnpm db:migrate
-      - name: Seed the admin, and the example app's and the example MCP server's clients
+      - name: Seed the admin, and the example apps' and the example MCP server's clients
         run: |
           pnpm db:seed > seed.log
           client_id="$(sed -n 's/^ *EXAMPLE_CLIENT_ID=//p' seed.log)"
           mcp_client_id="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_ID=//p' seed.log)"
           mcp_client_secret="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_SECRET=//p' seed.log)"
+          py_client_id="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_ID=//p' seed.log)"
+          py_client_secret="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_SECRET=//p' seed.log)"
           test -n "${client_id}" && test -n "${mcp_client_id}" && test -n "${mcp_client_secret}"
+          test -n "${py_client_id}" && test -n "${py_client_secret}"
           echo "::add-mask::${mcp_client_secret}"
-          # The log without the secret.
-          grep -v 'EXAMPLE_MCP_CLIENT_SECRET=' seed.log
+          echo "::add-mask::${py_client_secret}"
+          # The log without the secrets.
+          grep -v 'CLIENT_SECRET=' seed.log
           {
             echo "EXAMPLE_CLIENT_ID=${client_id}"
             echo "EXAMPLE_MCP_CLIENT_ID=${mcp_client_id}"
             echo "EXAMPLE_MCP_CLIENT_SECRET=${mcp_client_secret}"
+            echo "EXAMPLE_PY_CLIENT_ID=${py_client_id}"
+            echo "EXAMPLE_PY_CLIENT_SECRET=${py_client_secret}"
           } >> "$GITHUB_ENV"
           rm seed.log
 
