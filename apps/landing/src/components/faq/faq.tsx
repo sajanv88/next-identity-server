@@ -34,6 +34,12 @@ const QUESTIONS = [
       "Yes. List them in OAUTH_RESOURCES and an app that names one as resource gets a JWT whose audience is that API. Your API checks it against /jwks, with no call to this server. Only apps linked to an API get tokens for it.",
   },
   {
+    id: "sdks",
+    question: "Is there an SDK for my language?",
+    answer:
+      "nextidp, for Node.js on npm (Next.js, Express, Fastify, Hono, NestJS, Node's own server and edge runtimes) and for Python on PyPI (FastAPI, Flask and the MCP Python SDK). Both sign people in, keep sessions, check API tokens and serve MCP servers the same way, with the same cookies and store records, so a Node app and a Python app can share sessions. Any other language connects with its own OIDC library: the server is standard OpenID Connect.",
+  },
+  {
     id: "mcp-clients",
     question: "Can AI agents sign in to my MCP servers through it?",
     answer:
@@ -43,13 +49,13 @@ const QUESTIONS = [
     id: "mcp-server",
     question: "How do I put sign-in in front of my own MCP server?",
     answer:
-      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server; apps/example-mcp in the repository is a whole one.",
+      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server, and in Python with FastAPI, Flask and the MCP Python SDK; apps/example-mcp in the repository is a whole one.",
   },
   {
     id: "mcp-exchange",
     question: "Can my MCP server call my other APIs for the person?",
     answer:
-      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call, exchangeToken().",
+      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), or exchange_token() in Python.",
   },
   {
     id: "cookie",
@@ -91,7 +97,7 @@ const QUESTIONS = [
 
 export function Faq() {
   return (
-    <section className="section" id="faq" aria-labelledby="faq-title">
+    <section className="section section--muted" id="faq" aria-labelledby="faq-title">
       <div className="section__inner faq">
         <div className="section__intro">
           <p className="section__eyebrow">FAQ</p>

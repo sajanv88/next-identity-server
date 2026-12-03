@@ -48,7 +48,12 @@ export const NAV_GROUPS = [
     name: "Get started",
     sections: [
       { id: "quick-start", name: "Quick start", about: "The server on your machine in minutes." },
-      { id: "connect", name: "Connect an app", about: "Sign people in to your app with nextidp." },
+      { id: "sdks", name: "SDKs", about: "nextidp for Node.js and Python: sign-in in one call." },
+      {
+        id: "connect",
+        name: "Connect by hand",
+        about: "Any OIDC library, the endpoints, API tokens.",
+      },
       { id: "deploy", name: "Deploy", about: "The Docker image and the Helm chart." },
     ],
   },

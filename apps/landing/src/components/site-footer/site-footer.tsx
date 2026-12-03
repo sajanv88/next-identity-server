@@ -21,7 +21,8 @@ const GROUPS = [
     links: [
       { name: "Docs", href: "/docs" },
       { name: "Quick start", href: "#quick-start" },
-      { name: "Connect an app", href: "#connect" },
+      { name: "SDKs", href: "#sdks" },
+      { name: "Connect by hand", href: "#connect" },
       { name: "Deploy", href: "#deploy" },
       { name: "Example client", href: repo("tree/main/apps/example-client") },
     ],

@@ -56,7 +56,7 @@ const LIMITS = [
 
 export function Security() {
   return (
-    <section className="section section--muted" id="security" aria-labelledby="security-title">
+    <section className="section" id="security" aria-labelledby="security-title">
       <div className="section__inner">
         <div className="section__intro">
           <p className="section__eyebrow">Security</p>

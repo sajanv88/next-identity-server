@@ -19,7 +19,7 @@ const PILLARS = [
     Icon: UsersIcon,
     title: "Every app, one identity",
     text: "Web apps and single-page apps sign people in with OIDC, services get client credentials, and your APIs get JWTs meant for them alone.",
-    more: { href: "#connect", label: "Connect an app" },
+    more: { href: "#sdks", label: "Connect an app" },
   },
 ];
 

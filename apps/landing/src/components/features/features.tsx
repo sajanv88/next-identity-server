@@ -36,7 +36,7 @@ const MCP_FEATURES = [
     Icon: TerminalIcon,
     title: "An MCP server in a few lines",
     text: "nextidp publishes your MCP server's metadata, answers with the challenges MCP clients follow, and swaps tokens with exchangeToken().",
-    builtOn: ["nextidp", "Express", "Hono", "Next.js"],
+    builtOn: ["nextidp", "Express", "Hono", "Next.js", "FastAPI", "MCP Python SDK"],
   },
 ];
 

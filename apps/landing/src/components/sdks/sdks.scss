@@ -1,0 +1,131 @@
+@use "abstracts" as a;
+
+// The two packages side by side, what both do under them, then the examples.
+.sdks {
+  display: grid;
+  gap: a.space(12);
+
+  // One card a row on a phone, side by side from md.
+  &__packages {
+    display: grid;
+    gap: a.space(4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include a.breakpoint("md") {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: a.space(6);
+    }
+  }
+
+  // An edge and a wash of the brand color, so a theme changes both, and the cards in a row
+  // as tall as each other.
+  &__card {
+    --nuv-card-border: color-mix(in oklab, var(--color-primary) 30%, var(--color-border));
+    --nuv-card-bg: color-mix(in oklab, var(--color-primary) 4%, var(--color-surface));
+    --nuv-card-title-size: var(--text-xl);
+
+    block-size: 100%;
+
+    @include a.hover {
+      border-color: var(--color-primary);
+    }
+  }
+
+  &__content {
+    display: grid;
+    gap: a.space(4);
+    align-content: start;
+    min-inline-size: 0;
+  }
+
+  &__frameworks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // The footer's links at the foot of the card, however long the description above them.
+  &__footer {
+    margin-block-start: auto;
+  }
+
+  &__shared {
+    display: grid;
+    gap: a.space(6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include a.breakpoint("md") {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @include a.breakpoint("lg") {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  &__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: a.space(3);
+    align-content: start;
+  }
+
+  &__icon {
+    margin-block-start: a.space(0.5);
+    color: var(--color-success);
+  }
+
+  &__text {
+    display: grid;
+    gap: a.space(1);
+  }
+
+  &__title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__description {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+  }
+
+  &__examples {
+    display: grid;
+    gap: a.space(3);
+    min-inline-size: 0;
+  }
+
+  &__heading {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__tabs {
+    min-inline-size: 0;
+  }
+
+  // Inside the tab panel, not on it: Radix hides the other panels with [hidden], which a
+  // display on the panel itself would override.
+  &__panel {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__about {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    line-height: var(--leading-relaxed);
+  }
+}

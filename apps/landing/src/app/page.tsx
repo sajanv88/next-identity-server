@@ -9,6 +9,7 @@ import { HowItWorks } from "@/components/how-it-works/how-it-works";
 import { Pillars } from "@/components/pillars/pillars";
 import { Preview } from "@/components/preview/preview";
 import { QuickStart } from "@/components/quick-start/quick-start";
+import { Sdks } from "@/components/sdks/sdks";
 import { Security } from "@/components/security/security";
 import { SiteFooter } from "@/components/site-footer/site-footer";
 import { SiteHeader } from "@/components/site-header/site-header";
@@ -33,6 +34,7 @@ export default function Home() {
         <Preview />
         <HowItWorks />
         <QuickStart />
+        <Sdks />
         <Connect />
         <Security />
         <Deploy />
