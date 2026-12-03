@@ -41,6 +41,8 @@ export async function fakeIssuer(
   const real = await generateKeyPair("RS256");
   const other = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(real.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
+  const edwards = await generateKeyPair("Ed25519");
+  const edwardsJwk = { ...(await exportJWK(edwards.publicKey)), kid: "e1", use: "sig" };
 
   const codes = new Map<string, Code>();
   const opaque = new Map<string, Record<string, unknown>>();
@@ -135,10 +137,24 @@ export async function fakeIssuer(
   /** A JWT access token, as the auth server's plugin makes one for a `resource`. */
   const accessToken = (
     claims: Record<string, unknown> = {},
-    options: { typ?: string | null; forge?: boolean; exp?: string; aud?: string | string[] } = {},
+    options: {
+      typ?: string | null;
+      forge?: boolean;
+      exp?: string;
+      aud?: string | string[];
+      /** Sign with the Ed25519 key, naming it Ed25519 (RFC 9864) or the older EdDSA. */
+      edwards?: "Ed25519" | "EdDSA";
+    } = {},
   ) => {
-    const header: { alg: string; kid: string; typ?: string } = { alg: "RS256", kid: "k1" };
+    const header: { alg: string; kid: string; typ?: string } = options.edwards
+      ? { alg: options.edwards, kid: "e1" }
+      : { alg: "RS256", kid: "k1" };
     if (options.typ !== null) header.typ = options.typ ?? "at+jwt";
+    const key = options.edwards
+      ? edwards.privateKey
+      : options.forge
+        ? other.privateKey
+        : real.privateKey;
     return new SignJWT({
       sub: "user-1",
       client_id: CLIENT_ID,
@@ -152,7 +168,7 @@ export async function fakeIssuer(
       .setAudience(options.aud ?? [API_URL, `${ISSUER}/api/auth/oauth2/userinfo`])
       .setIssuedAt()
       .setExpirationTime(options.exp ?? "10m")
-      .sign(options.forge ? other.privateKey : real.privateKey);
+      .sign(key);
   };
 
   const tokens = async (sub: string, nonce?: string) => {
@@ -271,7 +287,7 @@ export async function fakeIssuer(
       case `POST ${ISSUER}/par`:
         return par(new URLSearchParams(body), request.headers);
       case `GET ${ISSUER}/jwks`:
-        return json({ keys: [jwk] });
+        return json({ keys: [jwk, edwardsJwk] });
       case `POST ${ISSUER}/token`:
         return token(new URLSearchParams(body), request.headers);
       case `POST ${ISSUER}/revoke`:
