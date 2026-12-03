@@ -11,7 +11,7 @@ const GROUPS = [
 
 export function Stack() {
   return (
-    <section className="section section--muted" id="stack" aria-labelledby="stack-title">
+    <section className="section" id="stack" aria-labelledby="stack-title">
       <div className="section__inner">
         <div className="section__intro">
           <p className="section__eyebrow">Built with</p>

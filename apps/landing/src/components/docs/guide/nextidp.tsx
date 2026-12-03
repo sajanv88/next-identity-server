@@ -5,6 +5,7 @@ import { C, DataTable } from "../content/content";
 import { Step, Steps } from "../steps/steps";
 
 const NPM = "https://www.npmjs.com/package/nextidp";
+const PYPI = "https://pypi.org/project/nextidp/";
 
 /** nextidp: the package that does an app's side of sign-in, and checks tokens for APIs. */
 export function Nextidp() {
@@ -14,7 +15,9 @@ export function Nextidp() {
         <a href={NPM}>nextidp</a> does an app's whole side of OpenID Connect in one call: the code
         flow with PKCE, the ID token's checks, an encrypted session cookie (no database), refreshing
         tokens before they expire, and signing out of the app or of this server too. It's what the{" "}
-        <a href={repo("tree/main/apps/example-client")}>example client</a> runs on.
+        <a href={repo("tree/main/apps/example-client")}>example client</a> runs on. It's on npm for
+        Node.js, below, and on <a href={PYPI}>PyPI</a> for Python, with the same settings and routes
+        (<a href="#nextidp-python">Python: FastAPI and Flask</a>).
       </p>
       <Steps>
         <Step title="Install it and register the app">
@@ -281,6 +284,136 @@ app.post("/mcp", auth.requireToken({ scopes: ["orders:read"] }), async (req, res
   // … the MCP request, its tools calling the orders API with \`Bearer \${orders}\`
 });`}
       />
+
+      <Subheading id="nextidp-python">Python: FastAPI and Flask</Subheading>
+      <p className="article__text">
+        <a href={PYPI}>nextidp on PyPI</a> is the same package for Python 3.11 or later: the same{" "}
+        <C>IDP_*</C> settings, the same routes under <C>/auth</C>, and the same cookies and store
+        records, so a Python app and a Node app with the same client ID share sessions.{" "}
+        <C>nextidp.Idp</C> is synchronous, for Flask and other WSGI apps; <C>nextidp.aio.Idp</C> is
+        the same API for asyncio.
+      </p>
+      <Code
+        language="sh"
+        title="Terminal"
+        label="Installing nextidp for Python"
+        code={`pip install "nextidp[fastapi]"   # or [flask], [mcp]
+uv add "nextidp[fastapi]"        # in a uv project`}
+      />
+      <Code
+        language="python"
+        title="FastAPI: app.py"
+        label="Signing people in to a FastAPI app"
+        code={`from typing import Annotated
+
+from fastapi import Depends, FastAPI
+from nextidp import Session
+from nextidp.fastapi import Idp
+
+idp = Idp()  # IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL and IDP_SECRET
+app = FastAPI(lifespan=idp.lifespan)
+idp.install(app, sign_in=True)  # the routes, and the session on every other request
+
+
+@app.get("/dashboard")
+async def dashboard(session: Annotated[Session, Depends(idp.require_session)]):
+    return {"hello": session.user.name}`}
+      />
+      <Code
+        language="python"
+        title="Flask: app.py"
+        label="Signing people in to a Flask app"
+        code={`from flask import Flask
+from nextidp.flask import Idp, current_session, require_session
+
+app = Flask(__name__)
+Idp(app, sign_in=True)
+
+
+@app.get("/dashboard")
+@require_session
+def dashboard():
+    return {"hello": current_session().user.name}`}
+      />
+      <p className="article__text">
+        Sessions go in a store the same way: <C>Idp(store=RedisStore(redis.asyncio.Redis()))</C>{" "}
+        from <C>nextidp.aio</C> (or <C>RedisStore(redis.Redis())</C> from <C>nextidp</C>), which
+        also turns on <C>/auth/backchannel-logout</C>. The{" "}
+        <a href={repo("tree/main/apps/example-py")}>example Python app</a> is a whole FastAPI one.
+      </p>
+
+      <Subheading id="nextidp-python-api">Python APIs, MCP servers and services</Subheading>
+      <p className="article__text">
+        An API passes its <C>audience</C>; each route names the scopes it needs. A token that can't
+        be checked right now, while the auth server is down, gets a 503, never a pass.
+      </p>
+      <Code
+        language="python"
+        title="FastAPI, or Flask"
+        label="Protecting a Python API"
+        code={`from typing import Annotated
+
+from fastapi import FastAPI, Security
+from nextidp import AccessToken
+from nextidp.fastapi import Idp
+
+idp = Idp(audience="https://api.example.com")
+app = FastAPI(lifespan=idp.lifespan)
+idp.install(app)
+
+
+@app.get("/orders")
+async def orders(
+    token: Annotated[AccessToken, Security(idp.require_token, scopes=["orders:read"])],
+):
+    return list_orders(token.subject)
+
+
+# Flask: Idp(app, audience=...), then @require_token(scopes=["orders:read"]) and current_token()`}
+      />
+      <Code
+        language="python"
+        title="mcp_server.py"
+        label="An MCP server with the MCP Python SDK"
+        code={`from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.mcpserver import MCPServer
+from nextidp import ResourceMetadata
+from nextidp.aio import Idp
+from nextidp.mcp import TokenVerifier, auth_settings
+
+idp = Idp(
+    audience="https://mcp.example.com/mcp",
+    resource_metadata=ResourceMetadata(scopes=["orders:read"]),
+)
+server = MCPServer(
+    "Orders",
+    token_verifier=TokenVerifier(idp),
+    auth=auth_settings(idp, required_scopes=["orders:read"]),
+)
+
+
+@server.tool()
+async def list_orders() -> list[dict]:
+    caller = get_access_token()
+    token = await idp.exchange_token(caller.token, resource="https://orders.example.com")
+    ...  # call the orders API with \`token\`, never \`caller.token\``}
+      />
+      <Code
+        language="python"
+        title="orders_client.py"
+        label="Calling an API as a service from Python"
+        code={`import httpx
+from nextidp.aio import Idp
+
+idp = Idp()  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SECRET and IDP_RESOURCE
+
+auth = idp.service_token_auth(scopes=["orders:read"])  # sent to IDP_RESOURCE's origin only
+async with httpx.AsyncClient(auth=auth) as client:
+    await client.get("https://orders.example.com/orders")`}
+      />
+      <p className="article__text">
+        The <a href={repo("tree/main/packages/nextidp-py#readme")}>README</a> lists every setting.
+      </p>
     </Section>
   );
 }

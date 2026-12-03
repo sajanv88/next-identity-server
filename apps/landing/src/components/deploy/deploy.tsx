@@ -95,7 +95,7 @@ spec:
 
 export function Deploy() {
   return (
-    <section className="section" id="deploy" aria-labelledby="deploy-title">
+    <section className="section section--muted" id="deploy" aria-labelledby="deploy-title">
       <div className="section__inner">
         <div className="section__intro">
           <p className="section__eyebrow">Deploy</p>
