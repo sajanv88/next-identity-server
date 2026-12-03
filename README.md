@@ -25,6 +25,7 @@
 - **User management:** admins find people, disable or enable their accounts, sign them out everywhere (apps' tokens included), require or reset two-factor, change roles and delete accounts, with an email to the person and a history of every change
 - **OpenID Connect:** the authorization code flow with PKCE, rotating refresh tokens, a consent screen, pushed authorization requests (PAR, RFC 9126), and an admin page to register apps
 - **Your own APIs (optional):** JWT access tokens for each API (RFC 8707 resource indicators), API scopes, client credentials for services, back-channel logout, and a script that registers your apps from a file
+- **SDKs:** [nextidp](packages/nextidp) for Node.js (Next.js, Express, Fastify, Hono, NestJS, edge runtimes) and [nextidp for Python](packages/nextidp-py) (FastAPI, Flask, the MCP Python SDK): sign-in, sessions, API tokens and MCP servers in one call each
 - **Shared session:** one sign-in across your subdomains, for apps you trust
 - **Bot protection (optional):** Cloudflare Turnstile on every form, checked on the server
 - **Rate limits** on sign-in, sign-up, codes, tokens and every email, per client IP
@@ -85,11 +86,36 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 
 ## Connect an app
 
+With an SDK, an app's whole side of sign-in is one call: the code flow with PKCE, an encrypted session cookie (or a store, with back-channel logout), refreshing tokens and signing out. Both packages have the same settings, routes and cookies.
+
+| Language | Package | Install | Frameworks |
+| --- | --- | --- | --- |
+| Node.js 24+ | [`nextidp` on npm](https://www.npmjs.com/package/nextidp) ([README](packages/nextidp)) | `npm i nextidp` | Next.js, Express, Fastify, Hono, NestJS, Node's own server, edge runtimes |
+| Python 3.11+ | [`nextidp` on PyPI](https://pypi.org/project/nextidp/) ([README](packages/nextidp-py)) | `pip install "nextidp[fastapi]"` | FastAPI, Flask, the MCP Python SDK |
+
+```ts
+// Next.js: src/auth.ts, then `export const { GET, POST } = auth.routes()` in src/app/auth/[...nextidp]/route.ts
+import { idp } from "nextidp/next";
+export const auth = idp(); // IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL, IDP_SECRET
+```
+
+```python
+# FastAPI: app.py
+from fastapi import FastAPI
+from nextidp.fastapi import Idp
+
+idp = Idp()  # the same IDP_* settings
+app = FastAPI(lifespan=idp.lifespan)
+idp.install(app, sign_in=True)  # /auth/login, /auth/callback, /auth/logout
+```
+
+[apps/example-client](apps/example-client) (Next.js) and [apps/example-py](apps/example-py) (FastAPI) are working examples. Every app is registered first (step 1); without an SDK, any language connects with its own OIDC library:
+
 1. Sign in as an admin, open **/admin/clients** and add the app with its redirect URI. A confidential client (an app with a server) gets a secret, shown once; a public one (a single-page or mobile app) uses PKCE alone.
 2. Point the app's OIDC library at the issuer. Everything else comes from `/.well-known/openid-configuration`.
 3. Use the authorization code flow with PKCE (S256), which every sign-in requires. Scopes: `openid`, `profile`, `email`, and `offline_access` for a refresh token.
 
-[apps/example-client](apps/example-client) is a small working example, and the [guide](https://sajanv88.github.io/next-identity-server/docs/#pkce) walks through it by hand.
+The [guide](https://sajanv88.github.io/next-identity-server/docs/#pkce) walks through it by hand.
 
 | Endpoint | What it's for |
 | --- | --- |
@@ -159,7 +185,7 @@ curl -X POST https://auth.example.com/api/auth/oauth2/token \
 
 The new token is the person's, for that API only. Its scopes are those of the original that the policy allows (or fewer, with `scope`), and its `act` claim names the MCP server, nested when a token passes through several clients, three at most. It comes without a refresh token or an ID token, and it lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`, else `ACCESS_TOKEN_LIFETIME`), not what's left of the original: give the APIs you exchange tokens for a short `access=`. It belongs to the person's session, so introspection says it's inactive once they sign out; an API that checks JWTs itself accepts it until it expires, as with any access token. On **/admin/clients** a client with a policy is marked Token exchange.
 
-An MCP server built with [nextidp](packages/nextidp) publishes its protected resource metadata, answers with the challenges MCP clients follow, and exchanges tokens with `exchangeToken()`; [apps/example-mcp](apps/example-mcp) is one, with an orders API beside it.
+An MCP server built with [nextidp](packages/nextidp) publishes its protected resource metadata, answers with the challenges MCP clients follow, and exchanges tokens with `exchangeToken()`; [apps/example-mcp](apps/example-mcp) is one, with an orders API beside it. In Python, [nextidp for Python](packages/nextidp-py) does the same for the MCP Python SDK, FastAPI and Flask, with `exchange_token()`.
 
 Apps on the same parent domain can read the shared session cookie instead of using OIDC. Only do that for apps you fully trust: every subdomain receives the cookie.
 
@@ -187,8 +213,10 @@ Keep `BETTER_AUTH_SECRET` the same for everything that uses the database: it enc
 | The image of every commit on `main` | `ghcr.io/sajanv88/auth-server:sha-<short-sha>` and `:main` |
 | A release `vX.Y.Z` | `ghcr.io/sajanv88/auth-server:vX.Y.Z` and `:latest`, the same image retagged, with provenance and an SBOM |
 | Its Helm chart | `oci://ghcr.io/sajanv88/charts/auth-server`, version `X.Y.Z` |
+| nextidp for Node.js, `nextidp-vX.Y.Z` | [`nextidp` on npm](https://www.npmjs.com/package/nextidp), with provenance |
+| nextidp for Python, `nextidp-py-vX.Y.Z` | [`nextidp` on PyPI](https://pypi.org/project/nextidp/), with attestations |
 
-Both are public, for linux/amd64 and linux/arm64. Each [GitHub Release](https://github.com/sajanv88/next-identity-server/releases) carries the chart, the image digest and the SBOM.
+The image and the chart are public, for linux/amd64 and linux/arm64. Each [GitHub Release](https://github.com/sajanv88/next-identity-server/releases) carries the chart, the image digest and the SBOM.
 
 ## Tests
 
@@ -207,10 +235,14 @@ pnpm test:e2e             # needs a database, a seeded admin and EXAMPLE_CLIENT_
 
 ```
 apps/auth-server       the server (Next.js 16): routes in src/app, one folder per feature in src/features
-apps/example-client    a demo app that signs in with it (shared cookie, and OIDC with PKCE)
+apps/example-client    a demo app that signs in with it (shared cookie, and OIDC through nextidp)
+apps/example-py        a demo FastAPI app on nextidp for Python
+apps/example-mcp       a demo MCP server on nextidp, with an orders API
 apps/landing           the website and the guide, a static export on GitHub Pages
 apps/tests             the end-to-end scenarios
 packages/db            the schema, migrations and queries (Drizzle ORM)
+packages/nextidp       nextidp for Node.js, on npm
+packages/nextidp-py    nextidp for Python, on PyPI
 charts/auth-server     the Helm chart
 ```
 

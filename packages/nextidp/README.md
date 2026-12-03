@@ -27,6 +27,10 @@ ES module and CommonJS builds, with types. Node 24 or later, or an edge runtime
 Router), Express (tested with 5) or anything else that takes Node middleware, Fastify 5,
 Node's own HTTP server, Hono 4, and NestJS 11 or 12 for APIs.
 
+For Python, [`nextidp` on PyPI](https://pypi.org/project/nextidp/) is the same package for
+FastAPI, Flask and the MCP Python SDK, with the same settings, routes and cookie and store
+format, so a Python app and a Node app with the same client ID share sessions.
+
 ## 1. Register your app on the auth server
 
 In the auth server's **Admin → OIDC clients**, create a client (or declare it in
