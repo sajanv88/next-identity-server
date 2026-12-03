@@ -1,7 +1,7 @@
 [project]
 name = "nextidp"
 version = "0.0.1"
-description = "OpenID Connect sign-in for apps and OAuth token checks for APIs and MCP servers, for Flask and FastAPI."
+description = "OAuth for Python APIs, MCP servers and services: access token checks, protected resource metadata, token exchange and service tokens, for FastAPI, Flask and the MCP SDK."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,7 +9,7 @@ authors = [{ name = "sajanv88" }]
 requires-python = ">=3.11"
 keywords = ["oauth", "openid-connect", "oidc", "mcp", "flask", "fastapi", "authentication"]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",
   "Framework :: Flask",
   "Intended Audience :: Developers",
@@ -25,7 +25,11 @@ classifiers = [
   "Topic :: Security",
   "Typing :: Typed",
 ]
-dependencies = []
+dependencies = [
+    "anyio>=4.16",
+    "httpx>=0.28.1",
+    "joserfc>=1.8",
+]
 
 [project.urls]
 Homepage = "https://sajanv88.github.io/next-identity-server/"
@@ -33,12 +37,26 @@ Repository = "https://github.com/sajanv88/next-identity-server"
 Issues = "https://github.com/sajanv88/next-identity-server/issues"
 Changelog = "https://github.com/sajanv88/next-identity-server/blob/main/packages/nextidp-py/CHANGELOG.md"
 
+[project.optional-dependencies]
+fastapi = [
+    "fastapi>=0.164",
+]
+flask = [
+    "flask>=3.1.3",
+]
+mcp = [
+    "mcp>=2.3,<3",
+]
+
 [dependency-groups]
 dev = [
+    "nextidp[fastapi,flask,mcp]",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
+    "respx>=0.23.1",
     "ruff>=0.17.5",
     "twine>=7.0.0",
+    "unasync>=0.6.0",
 ]
 
 [build-system]
@@ -50,7 +68,7 @@ required-version = ">=0.13.5"
 exclude-newer = "14 days"
 
 [tool.uv.build-backend]
-source-include = ["tests/**", "CHANGELOG.md"]
+source-include = ["tests/**", "scripts/**", "CHANGELOG.md"]
 
 [tool.ruff]
 line-length = 100
@@ -61,17 +79,25 @@ select = [
   "PERF", "PIE", "PL", "PT", "PTH", "RET", "RUF", "S", "SIM", "T20", "TC", "TRY", "UP", "W",
 ]
 
+ignore = ["PLR0913", "TRY003"]
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101", "PLR2004"]
+"tests/**" = ["S101", "S105", "S106", "PLR2004"]
+"src/nextidp/{fastapi,mcp}.py" = ["TC001", "TC002", "TC003"]
 
 [tool.mypy]
 strict = true
 warn_unreachable = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
+
+[[tool.mypy.overrides]]
+module = ["unasync"]
+ignore_missing_imports = true
 
 [tool.pytest]
 minversion = "9.0"
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = ["-ra", "--strict-markers", "--strict-config", "--import-mode=importlib"]
 xfail_strict = true
 filterwarnings = ["error"]

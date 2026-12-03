@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from nextidp._protocol import (
+    Discovery,
+    TokenResponse,
+    basic_authorization,
+    form_of,
+    oauth_error,
+    parse_token_response,
+)
+from nextidp._sync.http import Http, RequestFailedError
+from nextidp.errors import IdpError, IdpErrorCode
+
+if TYPE_CHECKING:
+    from nextidp._config import ServiceConfig
+
+TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"  # noqa: S105
+ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"  # noqa: S105
+
+
+def _token_request(
+    http: Http,
+    discovery: Discovery,
+    config: ServiceConfig,
+    form: dict[str, str],
+    code: IdpErrorCode,
+) -> TokenResponse:
+    headers = {"Authorization": basic_authorization(config.client_id, config.client_secret)}
+    try:
+        answer = http.post_form(discovery.token_endpoint, form, headers)
+    except RequestFailedError as error:
+        raise IdpError(code, "The token endpoint didn't answer.") from error
+    if not answer.ok:
+        reason = oauth_error(answer.data) or answer.status
+        raise IdpError(code, f"The token endpoint refused: {reason}.", status=answer.status)
+    return parse_token_response(answer.data, code)
+
+
+def client_credentials(
+    http: Http,
+    discovery: Discovery,
+    config: ServiceConfig,
+    *,
+    scope: str | None,
+    resource: str | None,
+) -> TokenResponse:
+    """A service's own access token (RFC 6749 4.4)."""
+    form = form_of({"grant_type": "client_credentials", "scope": scope, "resource": resource})
+    return _token_request(http, discovery, config, form, "service_token_failed")
+
+
+def exchange_access_token(
+    http: Http,
+    discovery: Discovery,
+    config: ServiceConfig,
+    *,
+    subject_token: str,
+    resource: str,
+    scope: str | None,
+) -> TokenResponse:
+    """The access token this API was called with, traded for one meant for another API
+    (RFC 8693), with this client's own credentials.
+    """
+    form = form_of(
+        {
+            "grant_type": TOKEN_EXCHANGE_GRANT,
+            "subject_token": subject_token,
+            "subject_token_type": ACCESS_TOKEN_TYPE,
+            "requested_token_type": ACCESS_TOKEN_TYPE,
+            "resource": resource,
+            "scope": scope,
+        }
+    )
+    return _token_request(http, discovery, config, form, "token_exchange_failed")
