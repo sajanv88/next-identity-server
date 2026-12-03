@@ -13,6 +13,12 @@ describe("safeReturnPath", () => {
   it.each([
     "//evil.example",
     "/\\evil.example",
+    "/a\\b",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "/\r/evil.example",
+    new URLSearchParams("returnTo=/%09/evil.example").get("returnTo"),
+    "/\u0000",
     "https://evil.example/",
     "javascript:alert(1)",
     "evil",
