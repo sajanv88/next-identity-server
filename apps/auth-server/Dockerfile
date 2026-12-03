@@ -74,7 +74,10 @@ WORKDIR /app
 # Alpine's fixes published since the base image was built (nightly.yaml's scan finds them
 # before the base is rebuilt), and no npm or Corepack: the server, the migrate Job and the
 # health check run on node and wget alone, and npm's bundled packages only bring advisories.
-RUN apk upgrade --no-cache && \
+# main.yaml passes the day as ALPINE_FIXES_AS_OF: a new value is a cache miss for this step,
+# so the build cache never keeps an older upgrade for more than a day.
+ARG ALPINE_FIXES_AS_OF=unset
+RUN echo "Alpine fixes as of ${ALPINE_FIXES_AS_OF}" && apk upgrade --no-cache && \
     rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack && \
     addgroup -S -g 1001 nodejs && adduser -S -u 1001 -G nodejs -H -s /sbin/nologin nextjs
