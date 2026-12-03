@@ -36,7 +36,8 @@ export type TokenRequirements = {
 };
 
 const ACCESS_TOKEN_TYPES = new Set(["at+jwt", "application/at+jwt"]);
-const ALGORITHMS = ["RS256", "PS256", "ES256", "EdDSA"];
+// Ed25519 is RFC 9864's fully specified name; EdDSA, which it deprecates, still works.
+const ALGORITHMS = ["RS256", "PS256", "ES256", "Ed25519", "EdDSA"];
 /** RFC 6750 2.1: b64token. */
 const BEARER = /^Bearer +([A-Za-z0-9\-._~+/]+=*)\s*$/i;
 

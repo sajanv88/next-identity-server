@@ -3,7 +3,7 @@ import { IdpError } from "./errors.js";
 import { sameString } from "./pkce.js";
 
 /** Asymmetric algorithms only: never `none`, never an HMAC keyed with something public. */
-const ALLOWED_ALGORITHMS = ["RS256", "PS256", "ES256", "EdDSA"];
+const ALLOWED_ALGORITHMS = ["RS256", "PS256", "ES256", "Ed25519", "EdDSA"];
 
 export type IdTokenCheck = {
   issuer: string;

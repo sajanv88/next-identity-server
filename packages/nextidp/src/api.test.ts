@@ -76,6 +76,13 @@ describe("checking an access token", () => {
     });
   });
 
+  it("accepts an Ed25519 signature by its RFC 9864 name, and by the older EdDSA", async () => {
+    for (const edwards of ["Ed25519", "EdDSA"] as const) {
+      const token = await api().verifyAccessToken(await issuer.accessToken({}, { edwards }));
+      expect(token.subject).toBe("user-1");
+    }
+  });
+
   it("knows a service calling as itself: its subject is its client", async () => {
     const jwt = await issuer.accessToken({ sub: "jobs", client_id: "jobs", azp: "jobs" });
     expect((await api().verifyAccessToken(jwt)).isService).toBe(true);
