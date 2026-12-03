@@ -57,6 +57,9 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The day, for the Dockerfile's `apk upgrade`: a cached one would keep Alpine's fixes out.
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
@@ -78,6 +81,7 @@ jobs:
           annotations: ${{ steps.meta.outputs.annotations }}
           build-args: |
             NEXT_DEPLOYMENT_ID=${{ github.sha }}
+            ALPINE_FIXES_AS_OF=${{ steps.today.outputs.date }}
           provenance: mode=max
           sbom: true
           cache-from: type=gha,scope=${{ env.APP }}
