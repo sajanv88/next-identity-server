@@ -7,9 +7,51 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["TOKEN_ERROR_CODES", "IdpError", "IdpErrorCode"]
+__all__ = [
+    "SIGN_IN_ERROR_CODES",
+    "TOKEN_ERROR_CODES",
+    "IdpError",
+    "IdpErrorCode",
+    "SignInErrorCode",
+]
+
+SignInErrorCode = Literal[
+    "access_denied",
+    "expired",
+    "state_mismatch",
+    "token_failed",
+    "invalid_id_token",
+    "refresh_failed",
+]
+"""Why a sign-in didn't finish: the app's ``error_path`` gets ``?error=<code>``, one of these.
+
+- ``access_denied``: the person chose Deny on the auth server.
+- ``expired``: the sign-in took over 10 minutes, or its cookie was lost.
+- ``state_mismatch``: the answer wasn't for a sign-in this browser started.
+- ``token_failed``: the auth server refused the code, or answered with an error.
+- ``invalid_id_token``: the ID token's signature, issuer, audience, expiry or nonce was wrong.
+- ``refresh_failed``: the refresh token was refused: used, revoked or expired.
+"""
+
+SIGN_IN_ERROR_CODES: tuple[SignInErrorCode, ...] = (
+    "access_denied",
+    "expired",
+    "state_mismatch",
+    "token_failed",
+    "invalid_id_token",
+    "refresh_failed",
+)
 
 IdpErrorCode = Literal[
+    "access_denied",
+    "expired",
+    "state_mismatch",
+    "token_failed",
+    "invalid_id_token",
+    "refresh_failed",
+    "userinfo_failed",
+    "pushed_authorization_failed",
+    "invalid_logout_token",
     "misconfigured",
     "discovery_failed",
     "missing_token",
@@ -18,8 +60,12 @@ IdpErrorCode = Literal[
     "service_token_failed",
     "token_exchange_failed",
 ]
-"""Why something failed.
+"""Why something failed: a ``SignInErrorCode``, or one of these.
 
+- ``userinfo_failed``: the userinfo endpoint refused the access token or didn't answer.
+- ``pushed_authorization_failed``: a sign-in's pushed authorization request (RFC 9126) was
+  refused or got no answer, or it's required and the auth server doesn't offer it.
+- ``invalid_logout_token``: a back-channel logout token didn't verify.
 - ``misconfigured``: a setting is missing or wrong; the message names it.
 - ``discovery_failed``: the auth server's discovery document, keys or introspection endpoint
   couldn't be reached, or answered something invalid.
