@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Access, ID and logout tokens signed with `Ed25519` are accepted: RFC 9864's fully specified
   name for an Edwards-curve signature. The name it deprecates, `EdDSA`, still works for now and
