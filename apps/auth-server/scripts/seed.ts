@@ -10,6 +10,7 @@ import {
   EXAMPLE_MCP_SCOPE,
   exampleMcpClient,
   exampleMcpResources,
+  examplePyClient,
   SeedError,
   seed,
 } from "./seed-core";
@@ -49,6 +50,24 @@ async function main(): Promise<void> {
     `Example app client: ${result.client.status}. Redirect URI ${redirectUri}, after sign-out ${postLogoutRedirectUri}`,
   );
   say(`For apps/example-client, put this in .env:\n  EXAMPLE_CLIENT_ID=${result.client.clientId}`);
+
+  // apps/example-py: a confidential client, provisioned like a deployment's.
+  const pyOrigin = process.env.EXAMPLE_PY_URL?.trim() || "http://py.localtest.me:3005";
+  const [pyClient] = await provision(auth, db, {
+    adminEmail: email,
+    file: parseProvisionFile({ clients: [examplePyClient(pyOrigin)] }),
+    oauth: parsed.env.oauth,
+  });
+  if (pyClient) {
+    say(`Example Python app client: ${pyClient.status}.`);
+    say(
+      pyClient.clientSecret
+        ? `For apps/example-py, put this in .env (the secret is shown only now):
+  EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}
+  EXAMPLE_PY_CLIENT_SECRET=${pyClient.clientSecret}`
+        : `For apps/example-py: EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
+    );
+  }
 
   // apps/example-mcp, when this server has its APIs: its own client, to exchange tokens with.
   const mcpOrigin = process.env.EXAMPLE_MCP_URL?.trim() || "http://mcp.localtest.me:3004";

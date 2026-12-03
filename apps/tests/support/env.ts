@@ -20,6 +20,14 @@ export const APP_URL = origin(process.env.EXAMPLE_APP_URL, "http://app.localtest
 /** The example MCP server (apps/example-mcp), with the orders API its tool calls. */
 export const MCP_URL = origin(process.env.EXAMPLE_MCP_URL, "http://mcp.localtest.me:3004");
 
+/** The example Python app (apps/example-py): FastAPI, signing people in through nextidp-py. */
+export const PY_URL = origin(process.env.EXAMPLE_PY_URL, "http://py.localtest.me:3005");
+
+/** Whether the example Python app has its client (`pnpm db:seed` prints it). */
+export const PY_READY = Boolean(
+  process.env.EXAMPLE_PY_CLIENT_ID?.trim() && process.env.EXAMPLE_PY_CLIENT_SECRET?.trim(),
+);
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on

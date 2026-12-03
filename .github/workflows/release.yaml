@@ -61,7 +61,7 @@ jobs:
           # What main.yaml's paths-ignore leaves out of the image; keep the two alike.
           in_image() {
             case "$1" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/tests/* | tools/* | packages/nextidp/* | packages/nextidp-py/* | *.md |                 .github/workflows/pages.yaml | .github/workflows/e2e.yaml | .github/workflows/nightly.yaml |                 .github/workflows/nextidp-release.yaml | .github/workflows/nextidp-py-release.yaml) return 1 ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* | packages/nextidp-py/* | *.md |                 .github/workflows/pages.yaml | .github/workflows/e2e.yaml | .github/workflows/nightly.yaml |                 .github/workflows/nextidp-release.yaml | .github/workflows/nextidp-py-release.yaml) return 1 ;;
               *) return 0 ;;
             esac
           }
