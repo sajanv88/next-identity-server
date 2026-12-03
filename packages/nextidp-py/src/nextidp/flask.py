@@ -110,13 +110,15 @@ def _checked(scopes: Sequence[str]) -> Response | None:
 
 
 @overload
-def require_token(view: Callable[P, R], /) -> Callable[P, R | Response]: ...
+def require_token(view: Callable[P, R], /) -> Callable[P, R | Response]:
+    """``@require_token``: any valid access token."""
 
 
 @overload
 def require_token(
     *, scopes: Sequence[str] = ()
-) -> Callable[[Callable[P, R]], Callable[P, R | Response]]: ...
+) -> Callable[[Callable[P, R]], Callable[P, R | Response]]:
+    """``@require_token(scopes=[...])``: a valid access token with every one of ``scopes``."""
 
 
 def require_token(view: Callable[P, R] | None = None, /, *, scopes: Sequence[str] = ()) -> Any:

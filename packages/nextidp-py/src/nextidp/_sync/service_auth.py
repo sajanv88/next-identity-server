@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from http import HTTPStatus
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, Protocol
 
 import httpx
 
@@ -11,7 +11,24 @@ from nextidp._config import misconfigured
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
 
-    from nextidp._sync.idp import Idp
+    from nextidp._config import ServiceConfig
+
+
+class ServiceTokens(Protocol):
+    """What ``ServiceTokenAuth`` needs of an ``Idp``."""
+
+    @property
+    def service_config(self) -> ServiceConfig:
+        """The checked settings, for the default resource."""
+
+    def service_token(
+        self, *, scopes: Sequence[str] = (), resource: str | None = None, fresh: bool = False
+    ) -> str:
+        """A kept or new service token."""
+
+    def drop_service_token(self, token: str) -> None:
+        """Forget a token an API refused."""
+
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _HTTP_URL = re.compile(r"https?://", re.IGNORECASE)
@@ -45,7 +62,7 @@ class ServiceTokenAuth(httpx.Auth):
 
     def __init__(
         self,
-        idp: Idp,
+        idp: ServiceTokens,
         *,
         scopes: Sequence[str] = (),
         resource: str | None = None,
