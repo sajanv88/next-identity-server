@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 nextidp for Python: an app's sign-in, and the API and MCP server side, ported from the npm package's 0.3.0.
 
