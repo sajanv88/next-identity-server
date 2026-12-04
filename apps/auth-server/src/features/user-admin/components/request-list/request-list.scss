@@ -1,0 +1,58 @@
+@use "abstracts" as a;
+
+.request-list {
+  display: grid;
+  gap: a.space(2);
+
+  // The person is the row's link: underlined, as color alone wouldn't tell it apart.
+  &__person {
+    border-radius: var(--radius-sm);
+    color: var(--color-foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+
+    @include a.focus-ring;
+  }
+
+  // Who asked, why, and what came of it: a line each.
+  &__lines {
+    display: grid;
+    gap: a.space(1);
+    overflow-wrap: anywhere;
+  }
+
+  // On a phone the buttons go under the text, as an Item's actions do.
+  &__actions {
+    flex-wrap: wrap;
+    gap: a.space(2);
+  }
+
+  &__decided {
+    display: grid;
+    gap: a.space(1);
+    justify-items: end;
+    text-align: end;
+  }
+
+  &__meta {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  &__skeleton-row {
+    display: grid;
+    gap: a.space(2);
+    padding: a.space(4);
+    border: var(--nuv-border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  &__skeleton--title {
+    inline-size: 45%;
+  }
+
+  &__skeleton--text {
+    inline-size: 75%;
+  }
+}

@@ -47,16 +47,16 @@ export type AdminDeps = {
 
 const NOT_FOUND = { ok: false, problem: "not-found" } as const;
 const SELF = { ok: false, problem: "self" } as const;
-const OK = { ok: true } as const;
+export const OK = { ok: true } as const;
 
 /** When a disabled account opens again, as the email writes it. */
-const untilFormat = new Intl.DateTimeFormat("en-GB", {
+export const untilFormat = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "long",
   timeStyle: "short",
   timeZone: "UTC",
 });
 
-function brand(env: AdminDeps["env"]) {
+export function brand(env: AdminDeps["env"]) {
   return { appName: env.appName, logoUrl: env.emailLogoUrl };
 }
 
@@ -79,7 +79,7 @@ function problemFrom(error: EndpointError): AdminProblem {
 }
 
 /** Runs an admin endpoint; a refusal is logged with its status and code only. */
-async function run(
+export async function run(
   deps: AdminDeps,
   path: `/${string}`,
   body: Record<string, unknown>,

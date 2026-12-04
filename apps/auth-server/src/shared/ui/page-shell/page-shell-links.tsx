@@ -1,11 +1,12 @@
 "use client";
 
-import { NavbarLink } from "@nuvui/react";
+import { Badge, NavbarLink, VisuallyHidden } from "@nuvui/react";
 import type { Route } from "next";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type ShellLink = { href: Route; label: string };
+/** A link of the bar; `waiting` is how many things there wait for the person, as a badge. */
+export type ShellLink = { href: Route; label: string; waiting?: number };
 
 /**
  * The shell's links, marked `current` from the router. Rendered twice by PageShell, in the bar
@@ -19,7 +20,15 @@ export function PageShellLinks({ links }: { links: ShellLink[] }) {
       asChild
       current={pathname === link.href || pathname.startsWith(`${link.href}/`)}
     >
-      <Link href={link.href}>{link.label}</Link>
+      <Link href={link.href}>
+        {link.label}
+        {link.waiting ? (
+          <Badge intent="primary" className="page-shell__waiting">
+            {link.waiting}
+            <VisuallyHidden> waiting</VisuallyHidden>
+          </Badge>
+        ) : null}
+      </Link>
     </NavbarLink>
   ));
 }

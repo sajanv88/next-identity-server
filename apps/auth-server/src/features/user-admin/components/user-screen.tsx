@@ -1,7 +1,8 @@
 import { Alert, AlertActions, AlertDescription, AlertTitle, Button } from "@nuvui/react";
 import Link from "next/link";
 import { SECURITY_PAGES } from "@/shared/auth/account-pages";
-import { userProfileForAdmin } from "../server/pages";
+import { REQUESTS_PATH } from "../paths";
+import { pendingRequestsForUser, userProfileForAdmin } from "../server/pages";
 import type { UserProfile } from "../types";
 import { momentFormat } from "./user-badges";
 import { UserBreadcrumb, UserHeader } from "./user-header/user-header";
@@ -23,6 +24,28 @@ function DisabledNotice({ user }: { user: UserProfile }) {
         {user.disabledReason ? `Reason: ${user.disabledReason}` : "No reason was given."} They can't
         sign in, by any method, until then.
       </AlertDescription>
+    </Alert>
+  );
+}
+
+/** Services' requests about this account that wait for an admin. */
+function PendingRequestsNotice({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <Alert intent="warning">
+      <AlertTitle>
+        {count === 1
+          ? "A service asked to change this account"
+          : `Services asked to change this account ${count} times`}
+      </AlertTitle>
+      <AlertDescription>
+        Nothing happens until an admin approves it on the requests screen.
+      </AlertDescription>
+      <AlertActions>
+        <Button asChild size="sm" intent="secondary">
+          <Link href={REQUESTS_PATH}>Review requests</Link>
+        </Button>
+      </AlertActions>
     </Alert>
   );
 }
@@ -50,7 +73,10 @@ function SelfNotice() {
  * or failing section never holds up the rest. `sessionsPage` is the sessions' page number.
  */
 export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPage: number }) {
-  const user = await userProfileForAdmin(id);
+  const [user, pendingRequests] = await Promise.all([
+    userProfileForAdmin(id),
+    pendingRequestsForUser(id),
+  ]);
   const name = user.name.trim() || user.email;
 
   return (
@@ -58,6 +84,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
       <UserBreadcrumb current={name} />
       <UserHeader user={user} name={name} />
       {user.isSelf ? <SelfNotice /> : <DisabledNotice user={user} />}
+      <PendingRequestsNotice count={pendingRequests} />
 
       <div className="user-screen__columns">
         <div className="user-screen__main">

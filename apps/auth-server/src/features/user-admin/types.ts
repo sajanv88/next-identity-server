@@ -1,7 +1,14 @@
-import type { AdminActionKind, UserRole, UserStatus } from "@repo/db";
+import type {
+  AdminActionKind,
+  ManagementRequestAction,
+  ManagementRequestStatus,
+  UserRole,
+  UserStatus,
+} from "@repo/db";
 import type { SessionRow } from "@/shared/auth/devices";
 import type { FieldErrors } from "@/shared/validation/field-errors";
 import type { PageWindow } from "@/shared/validation/paging";
+import type { DecideRequestField } from "./schemas/requests";
 import type { DeleteUserField, DisableUserField } from "./schemas/users";
 
 /** Two-factor as an admin sees it: on, off, or required and not set up yet. */
@@ -79,6 +86,66 @@ export type DisableUserState = {
 export type DeleteUserState = {
   attempt: number;
   errors?: FieldErrors<DeleteUserField> | undefined;
+  formError?: string | undefined;
+  done?: boolean | undefined;
+};
+
+/** What stopped an admin's decision on a service's request, for the screen to say. */
+export type RequestProblem =
+  | AdminProblem
+  /** Another admin decided it, or it expired. */
+  | "decided"
+  /** The account is an admin's now: a service can't act on it. */
+  | "admin-account"
+  /** The service that asked is deleted or disabled. */
+  | "service-gone"
+  /** The disable was to end by now. */
+  | "until-passed"
+  /** An enable for an account that isn't disabled any more. */
+  | "not-disabled"
+  /** An enable for an account an admin disabled on the admin pages. */
+  | "disabled-by-admin";
+
+export type RequestResult = { ok: true } | { ok: false; problem: RequestProblem };
+
+/** A row of the requests screen. Dates are ISO 8601. */
+export type RequestRow = {
+  id: string;
+  action: ManagementRequestAction;
+  status: ManagementRequestStatus;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  /** The service's name, or what to call it when it has none or is gone. */
+  service: string;
+  serviceGone: boolean;
+  /** For a disable: when the account opens again; null is until enabled. */
+  until: string | null;
+  /** Why, as the service wrote it. */
+  reason: string | null;
+  note: string | null;
+  /** Why an approved request couldn't be done. */
+  problem: RequestProblem | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type RequestView = "pending" | "decided";
+
+/** One page of the requests screen. */
+export type RequestsPage = PageWindow & {
+  view: RequestView;
+  requests: RequestRow[];
+  /** How many are waiting, for the tab. */
+  pendingCount: number;
+};
+
+export type DecideRequestState = {
+  attempt: number;
+  values: { note: string };
+  errors?: FieldErrors<DecideRequestField> | undefined;
   formError?: string | undefined;
   done?: boolean | undefined;
 };

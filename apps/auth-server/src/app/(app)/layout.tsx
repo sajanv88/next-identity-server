@@ -1,5 +1,7 @@
+import { countPendingManagementRequests, db } from "@repo/db";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { managementApiEnabled, REQUESTS_PATH } from "@/features/user-admin";
 import { AppearanceMenu } from "@/shared/appearance/appearance-menu";
 import { requireSession } from "@/shared/auth/session";
 import { SignOutButton } from "@/shared/auth/sign-out-button";
@@ -15,11 +17,24 @@ export const instant = false;
 export default async function SignedInLayout({ children }: { children: ReactNode }) {
   const returnTo = (await headers()).get("x-pathname") ?? "/";
   const session = await requireSession(returnTo);
+  const isAdmin = session.user.role === "admin";
+  // The count is as of this layout's render: the requests screen itself is always current.
+  const requests =
+    isAdmin && managementApiEnabled()
+      ? [
+          {
+            href: REQUESTS_PATH,
+            label: "Requests",
+            waiting: await countPendingManagementRequests(db),
+          } satisfies ShellLink,
+        ]
+      : [];
   const links: ShellLink[] = [
     { href: "/account/security", label: "My profile" },
-    ...(session.user.role === "admin"
+    ...(isAdmin
       ? ([
           { href: "/admin/users", label: "Users" },
+          ...requests,
           { href: "/admin/clients", label: "OIDC clients" },
         ] satisfies ShellLink[])
       : []),

@@ -25,6 +25,12 @@
     @include a.focus-ring;
   }
 
+  // How many things wait behind a link (an admin's Requests): apart from its word, as the
+  // navbar link lays out its contents without spaces.
+  &__waiting {
+    margin-inline-start: a.space(1.5);
+  }
+
   &__brand {
     display: inline-flex;
     gap: a.space(2);
