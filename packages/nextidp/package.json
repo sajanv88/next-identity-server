@@ -47,6 +47,9 @@
       ],
       "nestjs": [
         "./dist/cjs/nestjs.d.ts"
+      ],
+      "management": [
+        "./dist/cjs/management.d.ts"
       ]
     }
   },
@@ -124,6 +127,16 @@
       "require": {
         "types": "./dist/cjs/nestjs.d.ts",
         "default": "./dist/cjs/nestjs.js"
+      }
+    },
+    "./management": {
+      "import": {
+        "types": "./dist/esm/management.d.ts",
+        "default": "./dist/esm/management.js"
+      },
+      "require": {
+        "types": "./dist/cjs/management.d.ts",
+        "default": "./dist/cjs/management.js"
       }
     },
     "./package.json": "./package.json"

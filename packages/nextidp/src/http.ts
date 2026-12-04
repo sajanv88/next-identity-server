@@ -10,6 +10,8 @@ export type Answer = { ok: boolean; status: number; data: unknown };
 export type Http = {
   get(url: string, headers?: Record<string, string>): Promise<Answer>;
   postForm(url: string, form: URLSearchParams, headers?: Record<string, string>): Promise<Answer>;
+  /** A JSON body, never retried, like the form posts. */
+  postJson(url: string, body: unknown, headers?: Record<string, string>): Promise<Answer>;
 };
 
 /**
@@ -38,6 +40,19 @@ export function createIdpHttp(): Http {
     async get(url, headers) {
       try {
         const response = await client.get<unknown>(url, headers ? { headers } : {});
+        return { ok: true, status: response.status, data: response.data };
+      } catch (error) {
+        const answer = refusal(error);
+        if (answer) return answer;
+        throw bare(error);
+      }
+    },
+    async postJson(url, body, headers) {
+      try {
+        const response = await client.post<unknown>(url, JSON.stringify(body), {
+          retry: false,
+          headers: { "content-type": "application/json", ...headers },
+        });
         return { ok: true, status: response.status, data: response.data };
       } catch (error) {
         const answer = refusal(error);
