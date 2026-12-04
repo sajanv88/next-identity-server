@@ -1,0 +1,10 @@
+{
+  "clients": [
+    {
+      "type": "machine",
+      "name": "Sajan's Org billing console",
+      "scopes": ["management:users.read", "management:users.manage"],
+      "resources": ["https://auth.localtest.me:8443/api/auth/management"]
+    }
+  ]
+}

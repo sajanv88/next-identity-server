@@ -78,7 +78,8 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Optional: your privacy policy and terms of service (https), linked under the sign-in and sign-up forms. Each shows only when it's set. |
 | `OAUTH_RESOURCES`, `OAUTH_API_SCOPES` | config | Optional: your APIs (e.g. `https://api.example.com`) and their scopes (e.g. `crm,booking`). An API's tokens can last less than the server's: `https://api.example.com access=5m refresh=8h`. |
 | `MCP_CLIENT_HOSTS` | config | Optional: the hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. Empty, the default, turns it off. See [MCP clients](#mcp-clients). |
-| `MANAGEMENT_API` | config | Optional: `true` serves the [management API](#management-api), for services that look people up, sign them out, disable and enable them with their own token. Off by default. |
+| `MANAGEMENT_API` | config | Optional: `true` serves the [management API](#management-api), for services that look people up, and ask to sign them out, disable or enable them, with their own token. Each change waits for an admin's approval. Off by default. |
+| `MANAGEMENT_TOKEN_LIFETIME` | config | Optional: how long the management API's tokens last, `5m` by default (never longer than `ACCESS_TOKEN_LIFETIME`). |
 | `CLIENT_REGISTRATION` | config | Optional: whether MCP clients may register themselves (Dynamic Client Registration), as Cursor does. `off`, the default; `token`, only with a registration token from **/admin/clients**; or `open`, anyone. Needs an API marked `mcp`. See [MCP clients](#mcp-clients). |
 | `ACCESS_TOKEN_LIFETIME`, `ID_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | config | Optional: how long tokens last, as `15m`, `8h` or `30d`. Access and ID tokens 10 minutes by default (1 minute to 24 hours), refresh tokens 30 days (1 hour to 365 days). |
 | `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Optional: each sign-in provider is on when its client ID (config) and its `*_CLIENT_SECRET` (secret) are both set. |
@@ -159,12 +160,14 @@ A registered client has no secret unless it asks for one, never skips the consen
 
 ### Management API
 
-A product built on this server can manage accounts from its own screens: its operators look someone up, sign them out everywhere, disable them (until a date, or until enabled) and enable them again. A service does it with its own token. Turn it on with `MANAGEMENT_API=true`. It's then an API like those in `OAUTH_RESOURCES`, at `<BETTER_AUTH_URL>/api/auth/management`, with two scopes:
+A product built on this server can manage accounts from its own screens: its operators look someone up, and ask to sign them out everywhere, disable them (until a date, or until enabled) or enable them again. A service does it with its own token, and **nothing it asks for happens until an admin approves it** on **/admin/requests**. A leaked service secret can then file requests, but it can't change anyone's account.
+
+Turn it on with `MANAGEMENT_API=true`. It's then an API like those in `OAUTH_RESOURCES`, at `<BETTER_AUTH_URL>/api/auth/management`, with two scopes:
 
 | Scope | Lets the service |
 | --- | --- |
 | `management:users.read` | Look an account up |
-| `management:users.manage` | Sign it out, disable it, enable it |
+| `management:users.manage` | Ask to sign it out, disable it or enable it, and see how its requests went |
 
 Give a machine client the API and the scopes it needs, on **/admin/clients** or in the provisioning file:
 
@@ -177,21 +180,27 @@ Give a machine client the API and the scopes it needs, on **/admin/clients** or 
 }
 ```
 
-The service asks for a token with client credentials, `resource=https://auth.example.com/api/auth/management` and the scopes, then calls:
+The service asks for a token with client credentials, `resource=https://auth.example.com/api/auth/management` and the scopes. Its tokens last 5 minutes (`MANAGEMENT_TOKEN_LIFETIME`). Then it calls:
 
-| Call | Body or query | Scope |
-| --- | --- | --- |
-| `GET /api/auth/management/users` | `?email=` or `?id=` | read |
-| `POST /api/auth/management/users/sign-out` | `{ "userId" }` | manage |
-| `POST /api/auth/management/users/disable` | `{ "userId", "until"?, "reason"? }` | manage |
-| `POST /api/auth/management/users/enable` | `{ "userId" }` | manage |
+| Call | Body or query | Scope | Answer |
+| --- | --- | --- | --- |
+| `GET /api/auth/management/users` | `?email=` or `?id=` | read | 200 `{ "user" }`, at once |
+| `POST /api/auth/management/users/sign-out` | `{ "userId" }` | manage | 202 `{ "request" }` |
+| `POST /api/auth/management/users/disable` | `{ "userId", "until"?, "reason"? }` | manage | 202 `{ "request" }` |
+| `POST /api/auth/management/users/enable` | `{ "userId" }` | manage | 202 `{ "request" }` |
+| `GET /api/auth/management/requests/<id>` | | manage | 200 `{ "request" }` |
 
-A lookup answers `{ "user": { id, email, name, emailVerified, status, disabledUntil, twoFactorEnabled, createdAt, lastActiveAt } }`; `status` is `active`, `disabled` or `unconfirmed`. Disabling ends the account's sessions and revokes the tokens its apps hold, like signing it out; `until` is an ISO 8601 time within the next year, and without it the account stays disabled until it's enabled. `reason` is for your admins: it's on the account's history, never shown to the person.
+A lookup answers `{ "user": { id, email, name, emailVerified, status, disabledUntil, twoFactorEnabled, createdAt, lastActiveAt } }`; `status` is `active`, `disabled` or `unconfirmed`.
 
-- Only a service's own token is accepted. A person's token is refused, even with the scope: these calls act on other people.
+A change answers 202 with `{ "request": { id, action, userId, status, until, note, problem, createdAt, expiresAt, decidedAt } }`. `status` starts `pending`, and becomes `approved` (done), `denied`, `expired` (nobody decided within 7 days) or `failed` (approved, but something had changed, which `problem` names). The service checks back at `/requests/<id>`; `note` is what the deciding admin wrote. Asking again for the same change on the same account, while one is waiting, returns the same request.
+
+- Every admin who can sign in is emailed when a request arrives: what the service asked, its reason, how many wait, and a link to **/admin/requests**. A service's next requests within 5 minutes send no second email, since they're on the same screen, so one filing many at once sends one.
+- On **/admin/requests**, an admin sees what's waiting, oldest first, with the service's name and reason, and approves or denies each one. The navigation shows how many are waiting, and a person's page says when a request about them is.
+- Approving does what the Users screen does, with that admin's session. Disabling ends the account's sessions and revokes the tokens its apps hold, like signing it out. The person is emailed when they're disabled and enabled, and their history on **/admin/users** shows the admin who approved, "approving a service's request". `until` is an ISO 8601 time within the next year; without it the account stays disabled until it's enabled. `reason` is for your admins, never shown to the person.
+- A service may only ask to enable an account that a service's request disabled (409 `disabled_by_admin` otherwise): a disable an admin made on the admin pages stays until an admin lifts it there. An account that isn't disabled answers 409 `not_disabled`.
+- Only a service's own token is accepted. No sign-in can ask for the management scopes or the API: authorize, PAR, consent, registration and every grant but client credentials refuse them, so a person never holds such a token. Provisioning refuses them for web clients and in token-exchange rules.
 - Admin accounts are refused (403 `admin_account`): admins are managed on this server's admin pages, by another admin.
-- The person is emailed when they're disabled and enabled, as when an admin does it, and every change is on their history on **/admin/users**, by "A service".
-- Errors are OAuth's: 401 `invalid_token` or 403 `insufficient_scope` with a `WWW-Authenticate` challenge naming the scope, 400 `invalid_request`, 404 `not_found`. At most 60 calls a minute from one address.
+- A service has at most 100 requests waiting (429 `too_many_pending`). Errors are OAuth's: 401 `invalid_token` or 403 `insufficient_scope` with a `WWW-Authenticate` challenge naming the scope, 400 `invalid_request`, 404 `not_found`. At most 60 calls a minute from one address.
 
 ### Token exchange: an MCP server calling your APIs
 

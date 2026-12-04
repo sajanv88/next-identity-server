@@ -258,6 +258,58 @@ export async function captureMcp(c: Capture): Promise<void> {
   await shoot(c, page, "mcp-clients", { fullPage: true });
 }
 
+/**
+ * The management API, with MANAGEMENT_API=true: the requests screen with what the billing
+ * console asked for (data/management-requests.sql), an approval and a denial, each with a note
+ * for the service, and the decided view after them.
+ */
+export async function captureManagement(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await signIn(c, page);
+  await page.goto(`${c.auth}/admin/requests`);
+  await visible(page.getByRole("heading", { level: 1, name: "Requests" }));
+  await visible(page.getByRole("button", { name: /^Approve: Disable Alan Turing/ }));
+  await settle(page);
+  await shoot(c, page, "admin-requests", { fullPage: true });
+
+  const dialog = page.getByRole("dialog");
+  const decide = async (
+    trigger: RegExp,
+    note: string,
+    submit: string,
+    name: string,
+    toast: string,
+  ) => {
+    await openDialog(page.getByRole("button", { name: trigger }), dialog);
+    await field(dialog, "Note").fill(note);
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(400);
+    await shoot(c, dialog, name);
+    await dialog.getByRole("button", { name: submit, exact: true }).click();
+    await visible(page.getByText(toast, { exact: true }));
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await decide(
+    /^Approve: Disable Alan Turing/,
+    "Confirmed with finance: invoice 2041 was charged back",
+    "Approve and disable",
+    "admin-request-approve",
+    "Approved and done",
+  );
+  await decide(
+    /^Deny: Sign out Ada Lovelace everywhere/,
+    "Ada found the laptop, so there's no need to sign her out",
+    "Deny request",
+    "admin-request-deny",
+    "Request denied",
+  );
+
+  await page.goto(`${c.auth}/admin/requests?view=decided`);
+  await visible(page.getByText("Note: Ada found the laptop", { exact: false }));
+  await settle(page);
+  await shoot(c, page, "admin-requests-decided", { fullPage: true });
+}
+
 /** The HTML part of a message, quoted-printable or base64 decoded. */
 function htmlOf(message: string): string {
   const boundary = /boundary="?([^";\r\n]+)"?/i.exec(message)?.[1];

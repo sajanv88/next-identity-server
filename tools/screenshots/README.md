@@ -23,7 +23,7 @@ It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Window
 1. **A CA of its own** (`openssl`), and one certificate from it for `auth.localtest.me` and the SMTP sink. The browser is told to accept it; the auth server trusts it through `NODE_EXTRA_CA_CERTS`, and checks it as it would any SMTP server's.
 2. **A private Docker network** with Postgres (compose.yaml's image, by digest), an SMTP sink (`server/smtp-sink.mjs`: TLS on 465, keeps each email in `.work/mail`) and a TLS proxy (`server/https-proxy.mjs`: `https://auth.localtest.me:8443` to the server, with `X-Forwarded-For`), both on the image's own Node.
 3. **The data**, through the repo's own scripts against that database: `pnpm db:migrate`, `pnpm db:seed` (the admin and the example app), `pnpm clients:provision data/clients.json`, and `data/people.sql` for the admin's user page (Ada Lovelace, her two devices, and Grace Hopper's changes in her history). The secret and the admin's password are made for the run and never shown.
-4. **The server, three times**, each with the settings its shots need, and Chromium driving it (`capture.ts`): a 1280×800 window at 1.5× (1920×1200 pixels), light, UTC, reduced motion, from the documentation address `203.0.113.50`.
+4. **The server, four times**, each with the settings its shots need, and Chromium driving it (`capture.ts`): a 1280×800 window at 1.5× (1920×1200 pixels), light, UTC, reduced motion, from the documentation address `203.0.113.50`.
 5. **Into the guide's folder**: WebP for the sign-in and consent pages, PNG for the rest.
 
 | Server | Shots |
@@ -31,6 +31,7 @@ It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Window
 | `APP_NAME=Sajan's Org`, one API (`https://crm.localtest.me`, scope `crm`) | `sign-in`, `admin-clients`, `new-client`, `client-secret`, `sessions`, `admin-user`, `consent`, `email` |
 | The same, with Google, Microsoft and GitHub (placeholder keys: the buttons are only shown) | `social-sign-in` |
 | An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (a desktop agent registers itself with it, with a loopback redirect, and asks the admin), `mcp-clients` (the clients page after) |
+| `MANAGEMENT_API=true`, the billing console's client from `data/management-clients.json`, and its requests from `data/management-requests.sql` (Alan Turing and Katherine Johnson join Ada; the times are relative to now, so they're still waiting) | `admin-requests` (the requests screen), `admin-request-approve` (approving Alan's disable, with a note), `admin-request-deny` (denying Ada's sign-out, with a note), `admin-requests-decided` (the decided view after them) |
 
 `two-factor.png` isn't taken here: its QR code and setup key change with every run, and it has no name in it.
 
