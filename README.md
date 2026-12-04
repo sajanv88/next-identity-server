@@ -78,6 +78,7 @@ Every setting is an environment variable, checked at startup: a missing or wrong
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Optional: your privacy policy and terms of service (https), linked under the sign-in and sign-up forms. Each shows only when it's set. |
 | `OAUTH_RESOURCES`, `OAUTH_API_SCOPES` | config | Optional: your APIs (e.g. `https://api.example.com`) and their scopes (e.g. `crm,booking`). An API's tokens can last less than the server's: `https://api.example.com access=5m refresh=8h`. |
 | `MCP_CLIENT_HOSTS` | config | Optional: the hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. Empty, the default, turns it off. See [MCP clients](#mcp-clients). |
+| `MANAGEMENT_API` | config | Optional: `true` serves the [management API](#management-api), for services that look people up, sign them out, disable and enable them with their own token. Off by default. |
 | `CLIENT_REGISTRATION` | config | Optional: whether MCP clients may register themselves (Dynamic Client Registration), as Cursor does. `off`, the default; `token`, only with a registration token from **/admin/clients**; or `open`, anyone. Needs an API marked `mcp`. See [MCP clients](#mcp-clients). |
 | `ACCESS_TOKEN_LIFETIME`, `ID_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | config | Optional: how long tokens last, as `15m`, `8h` or `30d`. Access and ID tokens 10 minutes by default (1 minute to 24 hours), refresh tokens 30 days (1 hour to 365 days). |
 | `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Optional: each sign-in provider is on when its client ID (config) and its `*_CLIENT_SECRET` (secret) are both set. |
@@ -155,6 +156,42 @@ Those clients always see the consent screen, which says your administrators didn
 - `token`: a client registers only with a registration token, sent as a Bearer token. Make one on **/admin/clients** with a name, how long it lasts and how many clients it may register; it's shown once, and only its hash is stored. Use it for clients that can send a token when they register; check that yours can before choosing it over `open`.
 
 A registered client has no secret unless it asks for one, never skips the consent screen (which says it registered itself), gets tokens only for the APIs marked `mcp`, and can't use client credentials. A registration that names any other API is refused. Cursor registers again each time it reconnects, so a registered client that nobody has signed in with (no consent, no token) is deleted after 7 days. On **/admin/clients** they're marked Registered, and you can disable one there.
+
+### Management API
+
+A product built on this server can manage accounts from its own screens: its operators look someone up, sign them out everywhere, disable them (until a date, or until enabled) and enable them again. A service does it with its own token. Turn it on with `MANAGEMENT_API=true`. It's then an API like those in `OAUTH_RESOURCES`, at `<BETTER_AUTH_URL>/api/auth/management`, with two scopes:
+
+| Scope | Lets the service |
+| --- | --- |
+| `management:users.read` | Look an account up |
+| `management:users.manage` | Sign it out, disable it, enable it |
+
+Give a machine client the API and the scopes it needs, on **/admin/clients** or in the provisioning file:
+
+```json
+{
+  "type": "machine",
+  "name": "Operator console",
+  "scopes": ["management:users.read", "management:users.manage"],
+  "resources": ["https://auth.example.com/api/auth/management"]
+}
+```
+
+The service asks for a token with client credentials, `resource=https://auth.example.com/api/auth/management` and the scopes, then calls:
+
+| Call | Body or query | Scope |
+| --- | --- | --- |
+| `GET /api/auth/management/users` | `?email=` or `?id=` | read |
+| `POST /api/auth/management/users/sign-out` | `{ "userId" }` | manage |
+| `POST /api/auth/management/users/disable` | `{ "userId", "until"?, "reason"? }` | manage |
+| `POST /api/auth/management/users/enable` | `{ "userId" }` | manage |
+
+A lookup answers `{ "user": { id, email, name, emailVerified, status, disabledUntil, twoFactorEnabled, createdAt, lastActiveAt } }`; `status` is `active`, `disabled` or `unconfirmed`. Disabling ends the account's sessions and revokes the tokens its apps hold, like signing it out; `until` is an ISO 8601 time within the next year, and without it the account stays disabled until it's enabled. `reason` is for your admins: it's on the account's history, never shown to the person.
+
+- Only a service's own token is accepted. A person's token is refused, even with the scope: these calls act on other people.
+- Admin accounts are refused (403 `admin_account`): admins are managed on this server's admin pages, by another admin.
+- The person is emailed when they're disabled and enabled, as when an admin does it, and every change is on their history on **/admin/users**, by "A service".
+- Errors are OAuth's: 401 `invalid_token` or 403 `insufficient_scope` with a `WWW-Authenticate` challenge naming the scope, 400 `invalid_request`, 404 `not_found`. At most 60 calls a minute from one address.
 
 ### Token exchange: an MCP server calling your APIs
 
