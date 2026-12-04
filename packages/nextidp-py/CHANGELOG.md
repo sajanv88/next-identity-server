@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `nextidp.management.Management` (and `nextidp.aio.Management` for asyncio): a service's side of Next-Identity Server's management API (on with `MANAGEMENT_API=true` there). `find_user` answers at once; `sign_out`, `disable` and `enable` file a request that waits for an admin; `request` and `requests(status=, user_id=, since=, page=)` check on them. Results are frozen dataclasses with aware `datetime`s.
 - Its token is the service's own, per scope (`management:users.read`, `management:users.manage`), kept, and renewed once when the API refuses it. It can share an `Idp` (`Management(idp)`).

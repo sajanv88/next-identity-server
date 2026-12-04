@@ -1,6 +1,6 @@
 [project]
 name = "nextidp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Sign-in for Python web apps, and OAuth for APIs, MCP servers and services: sessions, access token checks, protected resource metadata, token exchange and service tokens, for FastAPI, Flask and the MCP SDK."
 readme = "README.md"
 license = "MIT"
