@@ -189,10 +189,11 @@ The service asks for a token with client credentials, `resource=https://auth.exa
 | `POST /api/auth/management/users/disable` | `{ "userId", "until"?, "reason"? }` | manage | 202 `{ "request" }` |
 | `POST /api/auth/management/users/enable` | `{ "userId" }` | manage | 202 `{ "request" }` |
 | `GET /api/auth/management/requests/<id>` | | manage | 200 `{ "request" }` |
+| `GET /api/auth/management/requests` | `?status=`, `?userId=`, `?since=`, `?page=` | manage | 200 `{ "requests", page, pageCount, total }` |
 
 A lookup answers `{ "user": { id, email, name, emailVerified, status, disabledUntil, twoFactorEnabled, createdAt, lastActiveAt } }`; `status` is `active`, `disabled` or `unconfirmed`.
 
-A change answers 202 with `{ "request": { id, action, userId, status, until, note, problem, createdAt, expiresAt, decidedAt } }`. `status` starts `pending`, and becomes `approved` (done), `denied`, `expired` (nobody decided within 7 days) or `failed` (approved, but something had changed, which `problem` names). The service checks back at `/requests/<id>`; `note` is what the deciding admin wrote. Asking again for the same change on the same account, while one is waiting, returns the same request.
+A change answers 202 with `{ "request": { id, action, userId, status, until, note, problem, createdAt, expiresAt, decidedAt } }`. `status` starts `pending`, and becomes `approved` (done), `denied`, `expired` (nobody decided within 7 days) or `failed` (approved, but something had changed, which `problem` names). The service checks back at `/requests/<id>`, or lists its own at `/requests`, newest first, 50 a page: `since` (ISO 8601) keeps those decided or expired since then, for a job that syncs them. `note` is what the deciding admin wrote. `nextidp` does all of this for you, in Node (`nextidp/management`, with a NestJS provider) and Python (`nextidp.management`). Asking again for the same change on the same account, while one is waiting, returns the same request.
 
 - Every admin who can sign in is emailed when a request arrives: what the service asked, its reason, how many wait, and a link to **/admin/requests**. A service's next requests within 5 minutes send no second email, since they're on the same screen, so one filing many at once sends one.
 - On **/admin/requests**, an admin sees what's waiting, oldest first, with the service's name and reason, and approves or denies each one. The navigation shows how many are waiting, and a person's page says when a request about them is.
