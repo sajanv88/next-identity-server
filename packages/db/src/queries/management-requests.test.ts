@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { adminActions } from "../schema/admin-actions";
 import { managementRequests } from "../schema/management-requests";
 import { oauthClients } from "../schema/oauth-clients";
 import { users } from "../schema/users";
 import { createTestDb } from "../testing/pglite";
 import { latestAdminAction, recordAdminAction } from "./admin-actions";
 import {
+  countClientManagementRequests,
   countManagementRequests,
   countPendingManagementRequests,
   createManagementRequest,
@@ -14,6 +16,7 @@ import {
   failManagementRequest,
   filedRecently,
   getManagementRequest,
+  listClientManagementRequests,
   listManagementRequests,
 } from "./management-requests";
 import { activeAdminEmails } from "./users";
@@ -150,6 +153,11 @@ describe("management requests", () => {
       targetUserId: ada,
       actor: { userId: admin },
     });
+    // A minute apart: two rows in the same millisecond would have no "latest".
+    await db
+      .update(adminActions)
+      .set({ createdAt: new Date(Date.now() - 60_000) })
+      .where(eq(adminActions.targetUserId, ada));
     await recordAdminAction(db, {
       action: "user.disable",
       targetUserId: ada,
@@ -208,5 +216,49 @@ describe("management requests", () => {
       "admin@example.com",
       "back@example.com",
     ]);
+  });
+
+  it("lists a service's own requests, by status, account and when they settled", async () => {
+    const first = await ask(ada);
+    const second = await ask(bob);
+    await db.insert(oauthClients).values({
+      clientId: "other",
+      name: "Other",
+      clientSecret: "hashed",
+      tokenEndpointAuthMethod: "client_secret_basic",
+      redirectUris: [],
+    });
+    await createManagementRequest(
+      db,
+      { action: "user.sign_out", targetUserId: ada, clientId: "other", expiresAt: inAWeek },
+      now,
+    );
+    const decidedAt = new Date(now.getTime() + hour);
+    await decideManagementRequest(
+      db,
+      { id: first.request.id, decision: "denied", adminId: admin },
+      decidedAt,
+    );
+
+    const mine = { clientId: "platform" };
+    const list = (filter = {}) =>
+      listClientManagementRequests(db, { ...mine, ...filter, limit: 10 }, decidedAt);
+    expect((await list()).map((r) => r.id).sort()).toEqual(
+      [first.request.id, second.request.id].sort(),
+    );
+    expect((await list({ status: "pending" })).map((r) => r.id)).toEqual([second.request.id]);
+    expect((await list({ targetUserId: ada })).map((r) => r.id)).toEqual([first.request.id]);
+    expect((await list({ settledSince: now })).map((r) => r.id)).toEqual([first.request.id]);
+    expect(await list({ settledSince: new Date(decidedAt.getTime() + 1) })).toEqual([]);
+    expect(await countClientManagementRequests(db, mine, decidedAt)).toBe(2);
+
+    // An expired one reads as expired, and counts as settled when it ran out.
+    const later = new Date(inAWeek.getTime() + hour);
+    expect((await list({ status: "expired" })).length).toBe(0);
+    expect(
+      (
+        await listClientManagementRequests(db, { ...mine, status: "expired", limit: 10 }, later)
+      ).map((r) => r.id),
+    ).toEqual([second.request.id]);
   });
 });

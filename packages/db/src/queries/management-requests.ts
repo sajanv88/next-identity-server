@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, lte, ne, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Executor } from "../executor";
 import {
@@ -266,4 +266,62 @@ export async function failManagementRequest(
     .update(managementRequests)
     .set({ status: "failed", problem })
     .where(and(eq(managementRequests.id, id), eq(managementRequests.status, "approved")));
+}
+
+/** What a service asks about its own requests: by status, about one account, settled since. */
+export type ClientRequestFilter = {
+  clientId: string;
+  status?: ManagementRequestStatus | undefined;
+  targetUserId?: string | undefined;
+  /** Only requests decided or expired at or after this time. */
+  settledSince?: Date | undefined;
+};
+
+function clientFilter(filter: ClientRequestFilter): SQL | undefined {
+  return and(
+    eq(managementRequests.clientId, filter.clientId),
+    filter.status ? eq(managementRequests.status, filter.status) : undefined,
+    filter.targetUserId ? eq(managementRequests.targetUserId, filter.targetUserId) : undefined,
+    filter.settledSince
+      ? and(
+          ne(managementRequests.status, "pending"),
+          gte(
+            sql`coalesce(${managementRequests.decidedAt}, ${managementRequests.expiresAt})`,
+            filter.settledSince,
+          ),
+        )
+      : undefined,
+  );
+}
+
+/**
+ * One service's requests, newest first, for the service itself (the management API's list).
+ * Marks what has expired first, so `status` is always current.
+ */
+export async function listClientManagementRequests(
+  db: Executor,
+  filter: ClientRequestFilter & { limit: number; offset?: number },
+  now = new Date(),
+): Promise<ManagementRequest[]> {
+  await expireManagementRequests(db, now);
+  return db
+    .select()
+    .from(managementRequests)
+    .where(clientFilter(filter))
+    .orderBy(desc(managementRequests.createdAt), managementRequests.id)
+    .limit(Math.min(filter.limit, 100))
+    .offset(filter.offset ?? 0);
+}
+
+export async function countClientManagementRequests(
+  db: Executor,
+  filter: ClientRequestFilter,
+  now = new Date(),
+): Promise<number> {
+  await expireManagementRequests(db, now);
+  const [row] = await db
+    .select({ value: count() })
+    .from(managementRequests)
+    .where(clientFilter(filter));
+  return row?.value ?? 0;
 }
