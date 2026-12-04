@@ -350,7 +350,7 @@ describe("management API", () => {
 
     // Disabled by an approved request: a service may ask to lift it.
     await h.sql(
-      "insert into admin_actions (action, target_user_id, actor_user_id, actor_client_id) values ('user.disable', $1, $2, $3)",
+      "insert into admin_actions (action, target_user_id, actor_user_id, actor_client_id, created_at) values ('user.disable', $1, $2, $3, now() + interval '1 second')",
       [personId, adminId, as("Operator console").clientId],
     );
     expect((await call("POST", "/users/enable", operator, { userId: personId })).status).toBe(202);
@@ -380,6 +380,41 @@ describe("management API", () => {
     );
     expect(told?.text).toContain("Their reason: Left the company");
     expect(told?.text).toMatch(/\d+ requests are waiting for an administrator now/);
+  });
+
+  it("lists a service's own requests, by status, account and when they settled", async () => {
+    const all = await call("GET", "/requests", operator);
+    expect(all.status).toBe(200);
+    expect(all.body).toMatchObject({ page: 1, pageCount: 1 });
+    const requests = all.body.requests as { id: string; userId: string; status: string }[];
+    expect(requests.length).toBe(all.body.total);
+    expect(requests.length).toBeGreaterThan(1);
+
+    const pending = await call("GET", "/requests?status=pending", operator);
+    expect(
+      (pending.body.requests as { status: string }[]).every((r) => r.status === "pending"),
+    ).toBe(true);
+    const theirs = await call("GET", `/requests?userId=${personId}`, operator);
+    expect((theirs.body.requests as { userId: string }[]).every((r) => r.userId === personId)).toBe(
+      true,
+    );
+    // Nothing of theirs is decided yet.
+    const settled = await call(
+      "GET",
+      `/requests?since=${encodeURIComponent(new Date(0).toISOString())}`,
+      operator,
+    );
+    expect(settled.body.requests).toEqual([]);
+
+    // Another service sees only its own, and a read-only token none.
+    const other = await call("GET", "/requests", second);
+    expect(
+      (other.body.requests as { id: string }[]).some((r) => requests.some((m) => m.id === r.id)),
+    ).toBe(false);
+    expect((await call("GET", "/requests", reader)).status).toBe(403);
+    for (const bad of ["status=done", "page=0", "page=x", "userId=nope", "since=yesterday"]) {
+      expect((await call("GET", `/requests?${bad}`, operator)).status).toBe(400);
+    }
   });
 
   it(`keeps at most ${MAX_PENDING_PER_CLIENT} requests waiting per service`, async () => {

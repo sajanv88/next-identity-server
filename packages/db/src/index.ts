@@ -36,6 +36,8 @@ export {
 } from "./queries/client-registration-tokens";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
+  type ClientRequestFilter,
+  countClientManagementRequests,
   countManagementRequests,
   countPendingManagementRequests,
   createManagementRequest,
@@ -44,6 +46,7 @@ export {
   failManagementRequest,
   filedRecently,
   getManagementRequest,
+  listClientManagementRequests,
   listManagementRequests,
   type ManagementRequestEntry,
   type ManagementRequestView,

@@ -53,7 +53,11 @@ export type IdpErrorCode =
    */
   | "pushed_authorization_failed"
   /** A back-channel logout request's token didn't verify, or isn't a logout token. */
-  | "invalid_logout_token";
+  | "invalid_logout_token"
+  /** The management API refused a call (`nextidp/management`): see ManagementError's refusal. */
+  | "management_refused"
+  /** The management API didn't answer (a network error or a timeout). */
+  | "management_unavailable";
 
 /** The three codes an API answers a caller with; see `tokenErrorResponse`. */
 export type TokenErrorCode = "missing_token" | "invalid_token" | "insufficient_scope";

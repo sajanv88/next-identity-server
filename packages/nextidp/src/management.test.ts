@@ -1,0 +1,280 @@
+// nextidp/management against a fake management API, in front of the fake auth server: the
+// tokens it asks for, what it sends, what it makes of each answer, and the NestJS provider.
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  API_CLIENT_ID,
+  API_CLIENT_SECRET,
+  type FakeIssuer,
+  fakeIssuer,
+  ISSUER,
+} from "../test/fake-issuer.js";
+import { isIdpError } from "./errors.js";
+import {
+  isManagementError,
+  MANAGEMENT_SCOPES,
+  type ManagedRequest,
+  type ManagementOptions,
+  management,
+} from "./management.js";
+import { IdpModule, MANAGEMENT } from "./nestjs.js";
+
+const API = `${ISSUER}/api/auth/management`;
+const USER_ID = "6f1c1a1e-2b3c-4d5e-8f90-123456789abc";
+
+type Call = { method: string; path: string; query: URLSearchParams; body: unknown; token: string };
+
+let issuer: FakeIssuer;
+let calls: Call[];
+/** The answer the fake API gives next, by path; otherwise its usual one. */
+let answers: Map<string, { status: number; body: unknown }[]>;
+/** Tokens the fake API refuses with 401. */
+let refused: Set<string>;
+let unreachable: boolean;
+const realFetch = globalThis.fetch;
+
+const pending = (overrides: Partial<ManagedRequest> = {}): ManagedRequest => ({
+  id: "req-1",
+  action: "user.disable",
+  userId: USER_ID,
+  status: "pending",
+  until: null,
+  note: null,
+  problem: null,
+  createdAt: "2026-12-04T12:00:00.000Z",
+  expiresAt: "2026-12-11T12:00:00.000Z",
+  decidedAt: null,
+  ...overrides,
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+async function fakeManagement(request: Request): Promise<Response> {
+  if (unreachable) throw new TypeError("fetch failed");
+  const url = new URL(request.url);
+  const path = url.pathname.slice("/api/auth/management".length);
+  const token = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
+  const text = request.method === "GET" ? "" : await request.text();
+  calls.push({
+    method: request.method,
+    path,
+    query: url.searchParams,
+    body: text ? JSON.parse(text) : undefined,
+    token,
+  });
+  if (refused.has(token)) return json({ error: "invalid_token" }, 401);
+  const queued = answers.get(path)?.shift();
+  if (queued) return json(queued.body, queued.status);
+  if (path === "/users") {
+    return json({ user: { id: USER_ID, email: url.searchParams.get("email"), status: "active" } });
+  }
+  if (path.startsWith("/requests/")) return json({ request: pending({ id: path.slice(10) }) });
+  if (path === "/requests") return json({ requests: [pending()], page: 1, pageCount: 1, total: 1 });
+  return json({ request: pending() }, 202);
+}
+
+beforeEach(async () => {
+  issuer = await fakeIssuer();
+  calls = [];
+  answers = new Map();
+  refused = new Set();
+  unreachable = false;
+  vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.startsWith(API)) return fakeManagement(new Request(input, init));
+    return url.startsWith(ISSUER) ? issuer.fetch(input, init) : realFetch(input, init);
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const settings: ManagementOptions = {
+  issuer: ISSUER,
+  clientId: API_CLIENT_ID,
+  clientSecret: API_CLIENT_SECRET,
+  env: {},
+};
+
+const tokenRequests = () =>
+  issuer
+    .calls("/token")
+    .map((call) => new URLSearchParams(call.body))
+    .filter((form) => form.get("grant_type") === "client_credentials");
+
+async function failure(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("It succeeded.");
+}
+
+describe("management", () => {
+  it("looks an account up with a token for the read scope, for the management API", async () => {
+    const accounts = management(settings);
+    const user = await accounts.findUser({ email: "ada@example.com" });
+    expect(user).toMatchObject({ id: USER_ID, email: "ada@example.com" });
+    const [asked] = tokenRequests();
+    expect(asked?.get("scope")).toBe(MANAGEMENT_SCOPES.read);
+    expect(asked?.get("resource")).toBe(API);
+    expect(calls[0]).toMatchObject({ method: "GET", path: "/users" });
+    expect(calls[0]?.query.get("email")).toBe("ada@example.com");
+
+    answers.set("/users", [{ status: 404, body: { error: "not_found" } }]);
+    expect(await accounts.findUser({ id: USER_ID })).toBeUndefined();
+    // One token for both calls: it's kept.
+    expect(tokenRequests()).toHaveLength(1);
+  });
+
+  it("asks for changes with the manage scope, and gets back a request that waits", async () => {
+    const accounts = management(settings);
+    const until = new Date("2027-01-03T00:00:00Z");
+    const request = await accounts.disable(USER_ID, { until, reason: "Chargeback" });
+    expect(request.status).toBe("pending");
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/users/disable",
+      body: { userId: USER_ID, until: until.toISOString(), reason: "Chargeback" },
+    });
+    await accounts.signOut(USER_ID);
+    await accounts.enable(USER_ID);
+    expect(calls.map((call) => [call.path, call.body])).toEqual([
+      ["/users/disable", { userId: USER_ID, until: until.toISOString(), reason: "Chargeback" }],
+      ["/users/sign-out", { userId: USER_ID }],
+      ["/users/enable", { userId: USER_ID }],
+    ]);
+    expect(tokenRequests().map((form) => form.get("scope"))).toEqual([MANAGEMENT_SCOPES.manage]);
+    await expect(accounts.disable(USER_ID, { until: "tomorrow" })).rejects.toMatchObject({
+      code: "misconfigured",
+    });
+  });
+
+  it("checks back on one request, or lists them by status, account and time", async () => {
+    const accounts = management(settings);
+    expect(await accounts.request("req-9")).toMatchObject({ id: "req-9", status: "pending" });
+    answers.set("/requests/gone", [{ status: 404, body: { error: "not_found" } }]);
+    expect(await accounts.request("gone")).toBeUndefined();
+
+    const page = await accounts.requests({
+      status: "approved",
+      userId: USER_ID,
+      since: new Date("2026-12-01T00:00:00Z"),
+      page: 2,
+    });
+    expect(page).toMatchObject({ page: 1, total: 1 });
+    const listed = calls.at(-1);
+    expect(listed?.path).toBe("/requests");
+    expect(Object.fromEntries(listed?.query ?? [])).toEqual({
+      status: "approved",
+      userId: USER_ID,
+      since: "2026-12-01T00:00:00.000Z",
+      page: "2",
+    });
+    await accounts.requests();
+    expect(calls.at(-1)?.query.toString()).toBe("");
+  });
+
+  it("names what the API refused, without the token", async () => {
+    const accounts = management(settings);
+    answers.set("/users/enable", [
+      {
+        status: 409,
+        body: { error: "disabled_by_admin", error_description: "An admin disabled it." },
+      },
+    ]);
+    const error = await failure(accounts.enable(USER_ID));
+    expect(isManagementError(error)).toBe(true);
+    expect(isIdpError(error)).toBe(true);
+    expect(error).toMatchObject({
+      code: "management_refused",
+      refusal: "disabled_by_admin",
+      status: 409,
+    });
+    expect(String((error as Error).message)).toContain("An admin disabled it.");
+    expect(String((error as Error).message)).not.toContain(calls[0]?.token ?? "?");
+
+    answers.set("/users/sign-out", [{ status: 429, body: { error: "too_many_pending" } }]);
+    expect(await failure(accounts.signOut(USER_ID))).toMatchObject({
+      refusal: "too_many_pending",
+    });
+  });
+
+  it("renews a token the API refuses, once", async () => {
+    const accounts = management(settings);
+    await accounts.signOut(USER_ID);
+    refused.add(calls[0]?.token ?? "");
+    await accounts.signOut(USER_ID);
+    expect(tokenRequests()).toHaveLength(2);
+    expect(calls.at(-1)?.token).not.toBe(calls[0]?.token);
+
+    // Refused again with the new one: the API's answer, not a loop.
+    refused.add(calls.at(-1)?.token ?? "");
+    const original = issuer.fetch;
+    let next = "";
+    issuer.fetch = async (input, init) => {
+      const response = await original(input, init);
+      const body = (await response.clone().json()) as { access_token?: string };
+      next = body.access_token ?? next;
+      if (next) refused.add(next);
+      return response;
+    };
+    expect(await failure(accounts.signOut(USER_ID))).toMatchObject({ refusal: "invalid_token" });
+  });
+
+  it("says so when the API doesn't answer, and when a setting is missing", async () => {
+    const accounts = management(settings);
+    await accounts.findUser({ id: USER_ID });
+    unreachable = true;
+    expect(await failure(accounts.findUser({ id: USER_ID }))).toMatchObject({
+      code: "management_unavailable",
+    });
+
+    const noSecret = management({ issuer: ISSUER, clientId: API_CLIENT_ID, env: {} });
+    expect(await failure(noSecret.findUser({ id: USER_ID }))).toMatchObject({
+      code: "misconfigured",
+    });
+    expect(
+      await failure(management({ ...settings, url: "ftp://x" }).enable(USER_ID)),
+    ).toMatchObject({ code: "misconfigured" });
+  });
+
+  it("is provided to NestJS under MANAGEMENT, with the module's settings", async () => {
+    class AppModule {}
+    Module({ imports: [IdpModule.forRoot(settings, { management: true, protectAll: false })] })(
+      AppModule,
+    );
+    const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
+    try {
+      const accounts = app.get<ReturnType<typeof management>>(MANAGEMENT);
+      expect(await accounts.request("req-2")).toMatchObject({ id: "req-2" });
+    } finally {
+      await app.close();
+    }
+
+    class AsyncModule {}
+    Module({
+      imports: [
+        IdpModule.forRootAsync({
+          useFactory: () => settings,
+          management: true,
+          protectAll: false,
+        }),
+      ],
+    })(AsyncModule);
+    const later = await NestFactory.createApplicationContext(AsyncModule, { logger: false });
+    try {
+      const accounts = later.get<ReturnType<typeof management>>(MANAGEMENT);
+      expect(await accounts.findUser({ email: "ada@example.com" })).toMatchObject({
+        id: USER_ID,
+      });
+    } finally {
+      await later.close();
+    }
+  });
+});

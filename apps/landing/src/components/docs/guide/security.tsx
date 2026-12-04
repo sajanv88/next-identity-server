@@ -205,7 +205,31 @@ curl https://auth.example.com/api/auth/management/requests/<id> \\
           ],
           [<C key="e">POST /users/enable</C>, "manage", "A request: enable again"],
           [<C key="r">GET /requests/&lt;id&gt;</C>, "manage", "How the service's request went"],
+          [
+            <C key="l">GET /requests?status=&amp;since=</C>,
+            "manage",
+            "The service's own requests, newest first: since keeps what was decided since then",
+          ],
         ]}
+      />
+      <p className="article__text">
+        <a href="#nextidp">nextidp</a> makes these calls for you, with the token, the scopes and the
+        errors handled: <C>nextidp/management</C> in Node (with a NestJS provider) and{" "}
+        <C>nextidp.management</C> in Python.
+      </p>
+      <Code
+        language="ts"
+        title="accounts.ts"
+        label="With nextidp"
+        code={`import { management } from "nextidp/management";
+
+const accounts = management(); // IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SECRET
+
+const user = await accounts.findUser({ email: "alan@example.com" });
+const request = await accounts.disable(user.id, { reason: "Chargeback" }); // pending
+
+const later = await accounts.request(request.id); // approved, denied, expired, failed
+const decided = await accounts.requests({ since: lastCheck }); // what changed since`}
       />
       <p className="article__text">
         A request is <C>pending</C> until an admin decides, then <C>approved</C> (and done),{" "}

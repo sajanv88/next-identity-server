@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Managing accounts
+
+- `nextidp/management`: a service's side of Next-Identity Server's management API (on with
+  `MANAGEMENT_API=true` there). `management()` takes the service's settings (IDP_ISSUER,
+  IDP_CLIENT_ID, IDP_CLIENT_SECRET) and gives `findUser` (at once), `signOut`, `disable` and
+  `enable`, which file a request that waits for an admin, and `request(id)` and
+  `requests({ status, userId, since, page })` to check on them.
+- Its token is the service's own (client credentials), asked for per scope
+  (`management:users.read`, `management:users.manage`) for the API's resource, kept, and renewed
+  once when the API refuses it.
+- A refusal is a `ManagementError` (`isManagementError`): an `IdpError` with the new code
+  `management_refused` and the API's code in `refusal`. No answer is `management_unavailable`.
+- NestJS: `IdpModule.forRoot(settings, { management: true })` and `forRootAsync` provide one
+  under the new `MANAGEMENT` token.
+
 ## 0.4.0
 
 - Access, ID and logout tokens signed with `Ed25519` are accepted: RFC 9864's fully specified

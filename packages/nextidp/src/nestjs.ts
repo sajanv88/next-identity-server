@@ -23,9 +23,12 @@ import { type AccessToken, bearerChallenge } from "./access-token.js";
 import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
 import { createIdp, type Idp } from "./idp.js";
+import { type ManagementOptions, management } from "./management.js";
 
 /** The injection token of the `Idp` instance the module was given. */
 export const IDP = "nextidp:idp";
+/** The injection token of the management client, with `management` on (nextidp/management). */
+export const MANAGEMENT = "nextidp:management";
 const SCOPES_KEY = "nextidp:scopes";
 const PUBLIC_KEY = "nextidp:public";
 
@@ -113,6 +116,12 @@ export type IdpModuleOptions = {
    * it's @Public(). With false, guard routes yourself: @UseGuards(IdpGuard).
    */
   protectAll?: boolean;
+  /**
+   * Provide a management client (`nextidp/management`) under the MANAGEMENT token: `true`
+   * for one with the module's own settings (or IDP_* when given an Idp), or its own settings.
+   * It needs the client's secret, and the management API's scopes for that client.
+   */
+  management?: true | ManagementOptions | undefined;
 };
 
 export type IdpModuleAsyncOptions = IdpModuleOptions & {
@@ -124,6 +133,16 @@ export type IdpModuleAsyncOptions = IdpModuleOptions & {
 
 function isIdp(value: Idp | IdpOptions): value is Idp {
   return typeof (value as Idp).verifyBearer === "function";
+}
+
+/** The MANAGEMENT provider, when asked for. */
+function managementProvider(
+  wanted: IdpModuleOptions["management"],
+  settings: () => ManagementOptions,
+): Provider[] {
+  if (!wanted) return [];
+  // Checked on first use, like the module's own Idp: an app's build needs no secrets.
+  return [{ provide: MANAGEMENT, useValue: management(wanted === true ? settings : wanted) }];
 }
 
 function guards(protectAll: boolean | undefined): Provider[] {
@@ -147,12 +166,15 @@ export class IdpModule {
       providers: [
         { provide: IDP, useValue: isIdp(auth) ? auth : createIdp(auth) },
         ...guards(options.protectAll),
+        ...managementProvider(options.management, () => (isIdp(auth) ? {} : auth)),
       ],
-      exports: [IDP, IdpGuard],
+      exports: [IDP, IdpGuard, ...(options.management ? [MANAGEMENT] : [])],
     };
   }
 
   static forRootAsync(options: IdpModuleAsyncOptions): DynamicModule {
+    const settingsOf = options.useFactory;
+    const wanted = options.management;
     return {
       module: IdpModule,
       global: true,
@@ -164,8 +186,18 @@ export class IdpModule {
           useFactory: async (...args: never[]) => createIdp(await options.useFactory(...args)),
         },
         ...guards(options.protectAll),
+        ...(options.management
+          ? [
+              {
+                provide: MANAGEMENT,
+                inject: options.inject ?? [],
+                useFactory: async (...args: never[]) =>
+                  management(wanted === true ? await settingsOf(...args) : (wanted ?? {})),
+              },
+            ]
+          : []),
       ],
-      exports: [IDP, IdpGuard],
+      exports: [IDP, IdpGuard, ...(options.management ? [MANAGEMENT] : [])],
     };
   }
 }
@@ -176,6 +208,7 @@ export type { ApiConfig, IdpOptions } from "./config.js";
 export { IdpError, isIdpError, isTokenError, type TokenErrorCode } from "./errors.js";
 export type { ExchangeTokenOptions } from "./exchange.js";
 export { createIdp as idp, type Idp } from "./idp.js";
+export type { Management, ManagementOptions } from "./management.js";
 export type {
   InterceptableClient,
   ServiceTokenOptions,

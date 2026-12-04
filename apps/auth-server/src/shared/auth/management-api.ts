@@ -1,6 +1,7 @@
 import { getOAuthProviderApi, type OAuthOptions, type Scope } from "@better-auth/oauth-provider";
 import {
   activeAdminEmails,
+  countClientManagementRequests,
   countPendingManagementRequests,
   createManagementRequest,
   type Executor,
@@ -9,6 +10,7 @@ import {
   getUserDetail,
   getUserSecurityByEmail,
   latestAdminAction,
+  listClientManagementRequests,
   type ManagementRequest,
   type ManagementRequestAction,
   type UserDetail,
@@ -83,6 +85,22 @@ const DisableSchema = v.object({
 });
 
 const RequestIdSchema = v.pipe(v.string(), v.uuid("must be a request id"));
+
+/** How many requests one page of the service's list holds. */
+export const REQUESTS_PER_PAGE = 50;
+
+const REQUEST_STATUSES = ["pending", "approved", "denied", "expired", "failed"] as const;
+
+const RequestListSchema = v.object({
+  status: v.optional(v.picklist(REQUEST_STATUSES, "must be a request status")),
+  userId: v.optional(UserIdSchema),
+  /** Only requests decided or expired at or after this time (ISO 8601). */
+  since: v.optional(v.pipe(v.string(), v.isoTimestamp("must be an ISO 8601 time"))),
+  page: v.optional(
+    v.pipe(v.string(), v.regex(/^[1-9][0-9]{0,5}$/, "must be a page number"), v.transform(Number)),
+    "1",
+  ),
+});
 
 /** An account as the API shows it: no secrets, no reason the admins wrote. */
 export type ManagedUser = {
@@ -417,6 +435,36 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
           if (!user) throw refuse("NOT_FOUND", "not_found", "There's no such account.");
           ctx.setHeader("Cache-Control", "no-store");
           return ctx.json({ user: managed(user) });
+        },
+      ),
+
+      managementListRequests: createAuthEndpoint(
+        `${MANAGEMENT_PATH}/requests`,
+        { method: "GET" },
+        async (ctx) => {
+          const { clientId } = await caller(ctx, MANAGEMENT_SCOPES.manage);
+          const query = parse(RequestListSchema, ctx.query);
+          const now = new Date();
+          const filter = {
+            clientId,
+            status: query.status,
+            targetUserId: query.userId,
+            settledSince: query.since ? new Date(query.since) : undefined,
+          };
+          const total = await countClientManagementRequests(database, filter, now);
+          const pageCount = Math.max(1, Math.ceil(total / REQUESTS_PER_PAGE));
+          const requests = await listClientManagementRequests(
+            database,
+            { ...filter, limit: REQUESTS_PER_PAGE, offset: (query.page - 1) * REQUESTS_PER_PAGE },
+            now,
+          );
+          ctx.setHeader("Cache-Control", "no-store");
+          return ctx.json({
+            requests: requests.map(requestView),
+            page: query.page,
+            pageCount,
+            total,
+          });
         },
       ),
 

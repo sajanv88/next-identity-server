@@ -165,6 +165,41 @@ async with httpx.AsyncClient(auth=idp.service_token_auth(scopes=["orders:read"])
 
 Tokens are kept until a minute before they expire, and calls made at the same time share one request. `service_token_auth` sends the token only to `origins`, by default the origin of `resource`. When the API answers 401, it asks for a new token and sends the request once more. `exchange_token(subject_token, resource=...)` keeps each exchanged token for no longer than the token it came from.
 
+## Managing accounts (Next-Identity Server)
+
+`nextidp.management` is a service's side of Next-Identity Server's management API, for a product whose operators manage accounts from its own screens. It's that server's own API, on only with `MANAGEMENT_API=true` there. A lookup answers at once; a sign-out, a disable or an enable **waits for an admin's approval**, so what comes back is a request to check on.
+
+The service needs a confidential client with the management API and its scopes (`management:users.read` to look up, `management:users.manage` to ask and check), and runs on the server, with the client secret in its settings.
+
+```python
+from datetime import UTC, datetime
+
+from nextidp.aio import Management  # nextidp.management.Management without asyncio
+
+async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SECRET
+    user = await accounts.find_user(email="ada@example.com")  # or user_id=; None if none
+    request = await accounts.disable(
+        user.id, until=datetime(2027, 1, 31, tzinfo=UTC), reason="Chargeback"
+    )
+    # request.status == "pending": store request.id
+
+    later = await accounts.request(request.id)
+    # approved (done), denied (later.note), expired, failed (later.problem) or pending
+
+    page = await accounts.requests(since=last_check)  # decided since then, newest first
+```
+
+| Method | Scope | Returns |
+|---|---|---|
+| `find_user(email=)`, `find_user(user_id=)` | read | `ManagedUser`, or None |
+| `sign_out(user_id)` | manage | A `ManagedRequest`: sign out everywhere |
+| `disable(user_id, until=, reason=)` | manage | A `ManagedRequest`: disable, until an aware `datetime` within a year or until enabled |
+| `enable(user_id)` | manage | A `ManagedRequest`: enable again |
+| `request(request_id)` | manage | The `ManagedRequest` as it stands now, or None |
+| `requests(status=, user_id=, since=, page=)` | manage | `ManagedRequestPage`: `requests`, `page`, `page_count`, `total`; 50 a page |
+
+Dates are aware `datetime`s. A refusal raises `nextidp.management.ManagementError` (an `IdpError` with the code `management_refused`), whose `refusal` is the API's code: `admin_account`, `not_disabled`, `disabled_by_admin`, `too_many_pending`, `insufficient_scope`, `invalid_token` or `invalid_request`. No answer at all is `management_unavailable`. Pass an `Idp` you already have (`Management(idp)`) to share its tokens and settings, and `url=` to point at another address than `<issuer>/api/auth/management`.
+
 ## Settings
 
 Every setting is a keyword argument, or else an environment variable. They're checked on first use, and a `misconfigured` error names everything that's wrong.

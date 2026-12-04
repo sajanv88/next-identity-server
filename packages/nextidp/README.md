@@ -631,6 +631,70 @@ A refusal throws `IdpError` with the code `service_token_failed` and the auth se
 status (`invalid_scope` for a scope the client may not have, `invalid_target` for an API it
 isn't linked to).
 
+## Managing accounts (Next-Identity Server)
+
+`nextidp/management` is a service's side of Next-Identity Server's management API, for a product
+whose operators manage accounts from its own screens. It's that server's own API, not OpenID
+Connect, and it's on only with `MANAGEMENT_API=true` there. A lookup answers at once; a sign-out,
+a disable or an enable **waits for an admin's approval**, so what comes back is a request to
+check on, not something done.
+
+The service needs a confidential client with the management API and its scopes
+(`management:users.read` to look up, `management:users.manage` to ask and check), and runs on the
+server: the client secret is in its settings.
+
+```ts
+import { isManagementError, management } from "nextidp/management";
+
+const accounts = management(); // IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SECRET
+
+const user = await accounts.findUser({ email: "ada@example.com" }); // or { id }; undefined if none
+const request = await accounts.disable(user.id, { until: "2027-01-31T00:00:00Z", reason: "Chargeback" });
+// request.status === "pending": store request.id
+
+const later = await accounts.request(request.id);
+// later.status: "pending" (still waiting), "approved" (done), "denied" (later.note says why),
+// "expired" (nobody decided within 7 days) or "failed" (approved, but something had changed:
+// later.problem)
+
+// Everything decided since the last check, for a job that syncs them:
+const { requests, pageCount } = await accounts.requests({ since: lastCheck, page: 1 });
+```
+
+| Call | Scope | Answers |
+|---|---|---|
+| `findUser({ email })`, `findUser({ id })` | read | The account, or undefined |
+| `signOut(userId)` | manage | A request: sign out everywhere |
+| `disable(userId, { until?, reason? })` | manage | A request: disable, until a date within a year or until enabled |
+| `enable(userId)` | manage | A request: enable again |
+| `request(id)` | manage | The request as it stands now, or undefined |
+| `requests({ status?, userId?, since?, page? })` | manage | `{ requests, page, pageCount, total }`, newest first, 50 a page |
+
+A refusal throws a `ManagementError` (an `IdpError` with the code `management_refused`): check it
+with `isManagementError`, and read `refusal` for the API's code: `admin_account` (only another
+admin manages an admin), `not_disabled`, `disabled_by_admin` (an enable for an account an admin
+disabled on the admin pages), `too_many_pending` (100 waiting), `insufficient_scope`,
+`invalid_token`, `invalid_request`. No answer at all is `management_unavailable`. Tokens are
+asked for per scope and kept; one the API refuses is renewed once. `url` overrides the API's
+address (`<issuer>/api/auth/management` by default).
+
+With NestJS, `IdpModule.forRoot(settings, { management: true })` (or `forRootAsync`) provides one
+under the `MANAGEMENT` token, with the module's settings:
+
+```ts
+import { Inject, Injectable } from "@nestjs/common";
+import { MANAGEMENT, type Management } from "nextidp/nestjs";
+
+@Injectable()
+export class AccountsService {
+  constructor(@Inject(MANAGEMENT) private readonly accounts: Management) {}
+
+  suspend(userId: string) {
+    return this.accounts.disable(userId, { reason: "Suspended by an operator" });
+  }
+}
+```
+
 ## Sessions in a store, and back-channel logout
 
 By default a session lives in its encrypted cookie, which only the browser holds: the auth
