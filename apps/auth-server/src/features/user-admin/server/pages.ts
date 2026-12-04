@@ -2,12 +2,16 @@ import "server-only";
 import {
   type AdminActionEntry,
   countActiveSessions,
+  countManagementRequests,
+  countPendingManagementRequests,
   countUsers,
   db,
   getUserDetail,
   listActiveSessions,
   listAdminActions,
+  listManagementRequests,
   listUsers,
+  type ManagementRequestEntry,
   type UserStatus,
   type UserSummary,
   userStatus,
@@ -18,10 +22,15 @@ import { requireAdmin } from "@/shared/auth/session";
 import { twoFactorRequired } from "@/shared/auth/two-factor-policy";
 import { env } from "@/shared/config/env";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
-import { USERS_PATH, userPath } from "../paths";
+import { REQUESTS_PATH, USERS_PATH, userPath } from "../paths";
+import { REQUESTS_PER_PAGE } from "../schemas/requests";
 import { USER_SESSIONS_PER_PAGE, USERS_PER_PAGE } from "../schemas/users";
 import type {
   HistoryEntry,
+  RequestProblem,
+  RequestRow,
+  RequestsPage,
+  RequestView,
   TwoFactorState,
   UserProfile,
   UserRow,
@@ -52,12 +61,19 @@ export function toUserRow(user: UserSummary, now: Date = new Date()): UserRow {
   };
 }
 
+/** Who did it: an admin, a service, or an admin approving a service's request. */
+function historyActor(entry: AdminActionEntry): string {
+  if (!entry.actorClientId) return entry.actorName ?? "A former admin";
+  if (!entry.actorUserId) return "A service";
+  return `${entry.actorName ?? "A former admin"}, approving a service's request`;
+}
+
 export function toHistoryEntry(entry: AdminActionEntry): HistoryEntry {
   return {
     id: entry.id,
     action: entry.action,
     detail: entry.detail,
-    by: entry.actorName ?? (entry.actorClientId ? "A service" : "A former admin"),
+    by: historyActor(entry),
     at: entry.createdAt.toISOString(),
   };
 }
@@ -122,4 +138,67 @@ export async function userSessionsForAdmin(id: string, page: number): Promise<Us
 export async function userHistoryForAdmin(id: string): Promise<HistoryEntry[]> {
   await requireAdmin(userPath(id));
   return (await listAdminActions(db, id)).map(toHistoryEntry);
+}
+
+/** Whether the management API is on: without it, there are no requests to decide. */
+export function managementApiEnabled(): boolean {
+  return env().oauth.managementResource !== undefined;
+}
+
+export function toRequestRow(request: ManagementRequestEntry): RequestRow {
+  return {
+    id: request.id,
+    action: request.action,
+    status: request.status,
+    userId: request.targetUserId,
+    userName: request.targetName,
+    userEmail: request.targetEmail,
+    service: request.clientExists
+      ? (request.clientName ?? "A service without a name")
+      : "A deleted service",
+    serviceGone: !request.clientExists || request.clientDisabled,
+    until: request.disableUntil?.toISOString() ?? null,
+    reason: request.reason,
+    note: request.note,
+    problem: (request.problem as RequestProblem | null) ?? null,
+    decidedBy: request.decidedAt ? (request.decidedByName ?? "A former admin") : null,
+    decidedAt: request.decidedAt?.toISOString() ?? null,
+    createdAt: request.createdAt.toISOString(),
+    expiresAt: request.expiresAt.toISOString(),
+  };
+}
+
+/**
+ * One page of the requests screen: waiting (oldest first) or decided (newest first). A page
+ * past the end is the last one, so the caller can send the browser there. Checks the admin
+ * session itself; the not-found page when the management API is off.
+ */
+export async function requestsForAdmin(query: {
+  view: RequestView;
+  page: number;
+}): Promise<RequestsPage> {
+  await requireAdmin(REQUESTS_PATH);
+  if (!managementApiEnabled()) notFound();
+  const now = new Date();
+  const total = await countManagementRequests(db, { view: query.view }, now);
+  const window = pageWindow(query.page, total, REQUESTS_PER_PAGE);
+  const rows = await listManagementRequests(
+    db,
+    { view: query.view, limit: REQUESTS_PER_PAGE, offset: pageOffset(window) },
+    now,
+  );
+  return {
+    ...window,
+    view: query.view,
+    requests: rows.map(toRequestRow),
+    pendingCount:
+      query.view === "pending" ? total : await countPendingManagementRequests(db, {}, now),
+  };
+}
+
+/** How many service requests about this account wait for an admin (0 with the API off). */
+export async function pendingRequestsForUser(id: string): Promise<number> {
+  await requireAdmin(userPath(id));
+  if (!managementApiEnabled()) return 0;
+  return countPendingManagementRequests(db, { targetUserId: id });
 }

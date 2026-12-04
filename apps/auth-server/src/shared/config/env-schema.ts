@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import * as v from "valibot";
 import { DEFAULT_APP_NAME } from "./app";
+import { MANAGEMENT_SCOPE_PREFIX, MANAGEMENT_SCOPES, managementResource } from "./management";
 
 // Runtime configuration, parsed once at the edge (see env.ts). Values come from the chart's
 // ConfigMap and the existing Secret in Kubernetes, and from the repo root .env locally.
@@ -94,6 +95,9 @@ function spoken(seconds: number): string {
   }
   return `${seconds} seconds`;
 }
+
+/** The management API's tokens, unless MANAGEMENT_TOKEN_LIFETIME says otherwise. */
+const DEFAULT_MANAGEMENT_TOKEN_SECONDS = 5 * MINUTE;
 
 /** The bounds of each token lifetime, in seconds, and the default. */
 export const TOKEN_LIFETIME_BOUNDS = {
@@ -409,6 +413,34 @@ const RawEnvSchema = v.object({
       v.optional(v.picklist(CLIENT_REGISTRATION_MODES, 'must be "off", "token" or "open"'), "off"),
     ),
   ),
+  // The management API (shared/auth/management-api.ts): "true" serves it, for services that
+  // manage accounts with their own token. Off by default.
+  MANAGEMENT_API: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(["true", "false"], 'must be "true" or "false"'), "false"),
+      v.transform((value) => value === "true"),
+    ),
+  ),
+  // How long the management API's tokens last: short, since they act on accounts. Empty for
+  // the default, five minutes (or ACCESS_TOKEN_LIFETIME, when that's shorter).
+  MANAGEMENT_TOKEN_LIFETIME: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(
+        v.pipe(
+          v.string(),
+          v.check(
+            (value) => inBounds(durationSeconds(value), TOKEN_LIFETIME_BOUNDS.accessToken),
+            boundsMessage(TOKEN_LIFETIME_BOUNDS.accessToken, "5m"),
+          ),
+          v.transform((value) => durationSeconds(value) ?? 0),
+        ),
+      ),
+    ),
+  ),
   // Scopes for those APIs (crm, booking…), offered beside the OpenID Connect ones.
   OAUTH_API_SCOPES: v.optional(
     v.pipe(v.string(), v.transform(scopeList), v.array(ApiScopeSchema)),
@@ -493,6 +525,11 @@ export type OAuthApiConfig = {
   mcpClientHosts: McpClientHosts;
   /** CLIENT_REGISTRATION: who may register a client at /oauth2/register. */
   clientRegistration: ClientRegistrationMode;
+  /**
+   * MANAGEMENT_API: the management API's resource identifier when it's on. It's then in
+   * `resources`, and its scopes in `apiScopes`, like any API's.
+   */
+  managementResource?: string;
 };
 
 export type TokenLifetimes = { accessToken: number; idToken: number; refreshToken: number };
@@ -651,6 +688,18 @@ const EnvSchema = v.pipe(
         "needs an MCP server: mark one in OAUTH_RESOURCES with mcp after its URL",
       );
     }
+    if (env.OAUTH_API_SCOPES.some((scope) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX))) {
+      issue("OAUTH_API_SCOPES", `must not use ${MANAGEMENT_SCOPE_PREFIX}, the management API's`);
+    }
+    if (
+      env.MANAGEMENT_TOKEN_LIFETIME !== undefined &&
+      env.MANAGEMENT_TOKEN_LIFETIME > env.ACCESS_TOKEN_LIFETIME
+    ) {
+      issue("MANAGEMENT_TOKEN_LIFETIME", "must not be longer than ACCESS_TOKEN_LIFETIME");
+    }
+    if (identifiers.includes(managementResource(env.BETTER_AUTH_URL))) {
+      issue("OAUTH_RESOURCES", "must not list the management API: MANAGEMENT_API=true adds it");
+    }
     if (new Set(env.OAUTH_API_SCOPES).size !== env.OAUTH_API_SCOPES.length) {
       issue("OAUTH_API_SCOPES", "must not list a scope twice");
     }
@@ -695,19 +744,40 @@ const EnvSchema = v.pipe(
           : undefined,
       social: socialConfig(env),
       oauth: {
-        resources: env.OAUTH_RESOURCES.map((resource) => resource.identifier),
-        resourceLifetimes: Object.fromEntries(
-          env.OAUTH_RESOURCES.filter(
+        resources: [
+          ...env.OAUTH_RESOURCES.map((resource) => resource.identifier),
+          ...(env.MANAGEMENT_API ? [managementResource(env.BETTER_AUTH_URL)] : []),
+        ],
+        resourceLifetimes: Object.fromEntries([
+          ...env.OAUTH_RESOURCES.filter(
             ({ lifetimes }) =>
               lifetimes.accessToken !== undefined || lifetimes.refreshToken !== undefined,
-          ).map(({ identifier, lifetimes }) => [identifier, lifetimes]),
-        ),
+          ).map(({ identifier, lifetimes }) => [identifier, lifetimes] as const),
+          ...(env.MANAGEMENT_API
+            ? [
+                [
+                  managementResource(env.BETTER_AUTH_URL),
+                  {
+                    accessToken:
+                      env.MANAGEMENT_TOKEN_LIFETIME ??
+                      Math.min(DEFAULT_MANAGEMENT_TOKEN_SECONDS, env.ACCESS_TOKEN_LIFETIME),
+                  },
+                ] as const,
+              ]
+            : []),
+        ]),
         mcpResources: env.OAUTH_RESOURCES.filter(({ mcp }) => mcp).map(
           ({ identifier }) => identifier,
         ),
-        apiScopes: env.OAUTH_API_SCOPES,
+        apiScopes: [
+          ...env.OAUTH_API_SCOPES,
+          ...(env.MANAGEMENT_API ? Object.values(MANAGEMENT_SCOPES) : []),
+        ],
         mcpClientHosts: env.MCP_CLIENT_HOSTS,
         clientRegistration: env.CLIENT_REGISTRATION ?? "off",
+        ...(env.MANAGEMENT_API
+          ? { managementResource: managementResource(env.BETTER_AUTH_URL) }
+          : {}),
       },
       tokenLifetimes: {
         accessToken: env.ACCESS_TOKEN_LIFETIME,

@@ -12,6 +12,7 @@ import sharp from "sharp";
 import {
   type Capture,
   CRM_RESOURCE,
+  captureManagement,
   captureMcp,
   capturePlain,
   captureSocial,
@@ -59,6 +60,12 @@ const SETUPS = {
   ],
   social: ["social-sign-in"],
   mcp: ["registration-token", "mcp-consent", "mcp-clients"],
+  management: [
+    "admin-requests",
+    "admin-request-approve",
+    "admin-request-deny",
+    "admin-requests-decided",
+  ],
 } as const;
 /** The rest are PNG. */
 const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent"]);
@@ -219,7 +226,11 @@ async function main(): Promise<void> {
   await sleep(2000);
 
   // The repo's own scripts, from here, against that database. These win over the repo's .env.
-  const settings = (resources: string, registration: string): Record<string, string> => ({
+  const settings = (
+    resources: string,
+    registration: string,
+    managementApi = "false",
+  ): Record<string, string> => ({
     DATABASE_URL: `postgres://shots:shots@127.0.0.1:${DB_PORT}/shots`,
     BETTER_AUTH_SECRET: secret,
     BETTER_AUTH_URL: AUTH,
@@ -228,6 +239,7 @@ async function main(): Promise<void> {
     OAUTH_RESOURCES: resources,
     OAUTH_API_SCOPES: "crm",
     CLIENT_REGISTRATION: registration,
+    MANAGEMENT_API: managementApi,
     MCP_CLIENT_HOSTS: "",
     SEED_ADMIN_EMAIL: admin.email,
     SEED_ADMIN_PASSWORD: admin.password,
@@ -235,29 +247,31 @@ async function main(): Promise<void> {
   });
   const plain = settings(CRM_RESOURCE, "off");
   const mcp = settings(`${MCP_RESOURCE} mcp, ${CRM_RESOURCE}`, "token");
+  const management = settings(CRM_RESOURCE, "off", "true");
   say("Preparing the database…");
   sh("pnpm", ["db:migrate"], { env: plain });
   sh("pnpm", ["db:seed"], { env: plain });
   sh("pnpm", ["clients:provision", join(here, "data/clients.json")], { env: plain });
-  sh(
-    "docker",
-    [
-      "exec",
-      "-i",
-      "screenshots-db",
-      "psql",
-      "-q",
-      "-U",
-      "shots",
-      "-d",
-      "shots",
-      "-v",
-      "ON_ERROR_STOP=1",
-    ],
-    {
-      input: readFileSync(join(here, "data/people.sql"), "utf8"),
-    },
-  );
+  /** Runs one of data/'s SQL files against the throwaway database. */
+  const psql = (file: string) =>
+    sh(
+      "docker",
+      [
+        "exec",
+        "-i",
+        "screenshots-db",
+        "psql",
+        "-q",
+        "-U",
+        "shots",
+        "-d",
+        "shots",
+        "-v",
+        "ON_ERROR_STOP=1",
+      ],
+      { input: readFileSync(join(here, "data", file), "utf8") },
+    );
+  psql("people.sql");
   const crmClientId = docker(
     "exec",
     "screenshots-db",
@@ -408,6 +422,15 @@ async function main(): Promise<void> {
         CLIENT_REGISTRATION: "token",
       });
       await captureMcp(capture);
+    }
+    if (wanted("management")) {
+      say("With the management API, and a service's requests waiting:");
+      sh("pnpm", ["clients:provision", join(here, "data/management-clients.json")], {
+        env: management,
+      });
+      psql("management-requests.sql");
+      await startAuth({ MANAGEMENT_API: "true" });
+      await captureManagement(capture);
     }
   } finally {
     await browser.close();

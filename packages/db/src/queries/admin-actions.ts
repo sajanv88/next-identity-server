@@ -1,12 +1,18 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { type AdminAction, type AdminActionKind, adminActions } from "../schema/admin-actions";
 import { users } from "../schema/users";
 
 // The audit log of admin actions on accounts. Rows are only ever added.
 
-/** Who acted: an admin, or (later) a service with its client ID. */
-export type AdminActor = { userId: string } | { clientId: string };
+/**
+ * Who acted: an admin on the admin pages, a service with its client ID, or an admin approving
+ * a service's request (the management API), which records both.
+ */
+export type AdminActor =
+  | { userId: string; clientId?: undefined }
+  | { clientId: string; userId?: undefined }
+  | { userId: string; clientId: string };
 
 export type NewAdminAction = {
   action: AdminActionKind;
@@ -23,8 +29,8 @@ export async function recordAdminAction(
   await db.insert(adminActions).values({
     action,
     targetUserId,
-    actorUserId: "userId" in actor ? actor.userId : null,
-    actorClientId: "clientId" in actor ? actor.clientId : null,
+    actorUserId: actor.userId ?? null,
+    actorClientId: actor.clientId ?? null,
     detail: detail ?? null,
   });
 }
@@ -56,4 +62,23 @@ export async function listAdminActions(
     .where(eq(adminActions.targetUserId, targetUserId))
     .orderBy(desc(adminActions.createdAt), desc(adminActions.id))
     .limit(Math.min(limit, 100));
+}
+
+/** The latest time this action was done to this user, and by whom; undefined if never. */
+export async function latestAdminAction(
+  db: Executor,
+  targetUserId: string,
+  action: AdminActionKind,
+): Promise<Pick<AdminAction, "actorUserId" | "actorClientId" | "createdAt"> | undefined> {
+  const [row] = await db
+    .select({
+      actorUserId: adminActions.actorUserId,
+      actorClientId: adminActions.actorClientId,
+      createdAt: adminActions.createdAt,
+    })
+    .from(adminActions)
+    .where(and(eq(adminActions.targetUserId, targetUserId), eq(adminActions.action, action)))
+    .orderBy(desc(adminActions.createdAt), desc(adminActions.id))
+    .limit(1);
+  return row;
 }

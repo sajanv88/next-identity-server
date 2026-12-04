@@ -7,6 +7,7 @@ import {
   accountEnabledTemplate,
   existingAccountTemplate,
   magicLinkTemplate,
+  managementRequestTemplate,
   resetPasswordTemplate,
   twoFactorResetTemplate,
   verifyEmailTemplate,
@@ -58,6 +59,47 @@ describe("account notices from admins", () => {
     const email = await accountDeletedTemplate({ appName: "Sajan's Org" });
     expect(email.subject).toBe("Your account has been deleted · Sajan's Org");
     expect(email.text).toContain("can't be brought back");
+  });
+});
+
+describe("a service's request, to the admins", () => {
+  const base = {
+    appName: "Sajan's Org",
+    service: "Billing console",
+    asked: "disable Alan Turing (alan@example.com) until 3 January 2027, 00:00 UTC",
+    expires: "11 December 2026",
+    requestsUrl: "https://auth.example.com/admin/requests",
+  };
+
+  it("says what was asked, why, how many wait, and links to the requests screen", async () => {
+    const email = await managementRequestTemplate({
+      ...base,
+      reason: "Chargeback on invoice 2041",
+      waiting: 3,
+    });
+    expect(email.subject).toBe("A service's request is waiting for an admin · Sajan's Org");
+    expect(email.text).toContain(
+      "Billing console asked to disable Alan Turing (alan@example.com) until 3 January 2027, 00:00 UTC.",
+    );
+    expect(email.text).toContain("Their reason: Chargeback on invoice 2041");
+    expect(email.text).toContain("3 requests are waiting for an administrator now.");
+    expect(email.text.split(/\s+/)).toContain("https://auth.example.com/admin/requests");
+  });
+
+  it("leaves out a reason it wasn't given, and the count when it's the only one", async () => {
+    const email = await managementRequestTemplate({ ...base, waiting: 1 });
+    expect(email.text).not.toContain("Their reason");
+    expect(email.text).toContain("It expires on 11 December 2026 if nobody decides.");
+  });
+
+  it("escapes markup the service wrote", async () => {
+    const email = await managementRequestTemplate({
+      ...base,
+      reason: '<img src=x onerror="alert(1)">',
+      waiting: 1,
+    });
+    expect(email.html).not.toContain("<img src=x");
+    expect(email.html).toContain("&lt;img");
   });
 });
 

@@ -55,6 +55,8 @@ jobs:
       OAUTH_RESOURCES: http://mcp.localtest.me:3004/mcp mcp, http://mcp.localtest.me:3004/orders
       OAUTH_API_SCOPES: orders:read
       CLIENT_REGISTRATION: open
+      # The management API, with a service's requests waiting for an admin (10-management.feature).
+      MANAGEMENT_API: "true"
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
       EXAMPLE_PY_URL: http://py.localtest.me:3005
       UV_VERSION: "0.13.9"
@@ -90,7 +92,7 @@ jobs:
           done
 
       - run: pnpm db:migrate
-      - name: Seed the admin, and the example apps' and the example MCP server's clients
+      - name: Seed the admin, and the example apps', the example MCP server's and the operator console's clients
         run: |
           pnpm db:seed > seed.log
           client_id="$(sed -n 's/^ *EXAMPLE_CLIENT_ID=//p' seed.log)"
@@ -98,10 +100,14 @@ jobs:
           mcp_client_secret="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_SECRET=//p' seed.log)"
           py_client_id="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_ID=//p' seed.log)"
           py_client_secret="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_SECRET=//p' seed.log)"
+          management_client_id="$(sed -n 's/^ *EXAMPLE_MANAGEMENT_CLIENT_ID=//p' seed.log)"
+          management_client_secret="$(sed -n 's/^ *EXAMPLE_MANAGEMENT_CLIENT_SECRET=//p' seed.log)"
           test -n "${client_id}" && test -n "${mcp_client_id}" && test -n "${mcp_client_secret}"
           test -n "${py_client_id}" && test -n "${py_client_secret}"
+          test -n "${management_client_id}" && test -n "${management_client_secret}"
           echo "::add-mask::${mcp_client_secret}"
           echo "::add-mask::${py_client_secret}"
+          echo "::add-mask::${management_client_secret}"
           # The log without the secrets.
           grep -v 'CLIENT_SECRET=' seed.log
           {
@@ -110,6 +116,8 @@ jobs:
             echo "EXAMPLE_MCP_CLIENT_SECRET=${mcp_client_secret}"
             echo "EXAMPLE_PY_CLIENT_ID=${py_client_id}"
             echo "EXAMPLE_PY_CLIENT_SECRET=${py_client_secret}"
+            echo "EXAMPLE_MANAGEMENT_CLIENT_ID=${management_client_id}"
+            echo "EXAMPLE_MANAGEMENT_CLIENT_SECRET=${management_client_secret}"
           } >> "$GITHUB_ENV"
           rm seed.log
 

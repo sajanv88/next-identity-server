@@ -1,3 +1,7 @@
+import adminRequestApprove from "@/content/docs/admin-request-approve.png";
+import adminRequestDeny from "@/content/docs/admin-request-deny.png";
+import adminRequests from "@/content/docs/admin-requests.png";
+import adminRequestsDecided from "@/content/docs/admin-requests-decided.png";
 import adminUser from "@/content/docs/admin-user.png";
 import sessions from "@/content/docs/sessions.png";
 import twoFactor from "@/content/docs/two-factor.png";
@@ -5,6 +9,7 @@ import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
 import { C, DataTable } from "../content/content";
 import { Shot } from "../shot/shot";
+import { Step, Steps } from "../steps/steps";
 
 export function Security() {
   return (
@@ -122,6 +127,138 @@ export function Security() {
         alt="Ada Lovelace's admin page: her name, email and status, when she joined and was last active, the devices she's signed in on and her two-factor. Below, where she's signed in (Safari on macOS and Chrome on Android) with Sign out everywhere; Manage the account, with rows for access, two-factor, a lost phone and her role; the danger zone with Delete; and beside them the history of what admins changed."
         caption="One person's page under Users: where they're signed in, what can be changed, and what admins already did. Every action asks first."
       />
+      <Subheading id="security-management">Services that manage accounts</Subheading>
+      <p className="article__text">
+        A product built on this server can let its own operators look someone up, and ask to sign
+        them out, disable or enable them, from its own screens. Its backend does it through the
+        management API, with its own token.{" "}
+        <strong>Nothing it asks for happens until an admin approves it</strong> under{" "}
+        <strong>Requests</strong>, so a leaked service secret can file requests but can&apos;t
+        change anyone&apos;s account.
+      </p>
+      <Steps>
+        <Step title="Turn it on">
+          <p className="article__text">
+            The API is at <C>/api/auth/management</C> on your server, with two scopes:{" "}
+            <C>management:users.read</C> to look accounts up, <C>management:users.manage</C> to ask
+            for changes. Its tokens last 5 minutes unless <C>MANAGEMENT_TOKEN_LIFETIME</C> says
+            less.
+          </p>
+          <Code
+            language="dotenv"
+            title=".env"
+            label="The management API"
+            code="MANAGEMENT_API=true"
+          />
+        </Step>
+        <Step title="Give the service a client">
+          <p className="article__text">
+            A machine client with the API and its scopes, on <strong>OIDC clients</strong> or in the
+            provisioning file. Only a machine client can have them: no sign-in can ask for them, so
+            a person never holds such a token.
+          </p>
+          <Code
+            language="json"
+            title="clients.json"
+            label="An operator console"
+            code={`{
+  "clients": [
+    {
+      "type": "machine",
+      "name": "Operator console",
+      "scopes": ["management:users.read", "management:users.manage"],
+      "resources": ["https://auth.example.com/api/auth/management"]
+    }
+  ]
+}`}
+          />
+        </Step>
+        <Step title="Ask, then check back">
+          <p className="article__text">
+            The service gets a token with client credentials and that resource. A lookup answers at
+            once; a change answers <C>202</C> with a request that waits for an admin.
+          </p>
+          <Code
+            language="sh"
+            title="Terminal"
+            label="Asking to disable someone"
+            code={`curl -X POST https://auth.example.com/api/auth/management/users/disable \\
+  -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \\
+  -d '{ "userId": "…", "until": "2027-01-31T00:00:00Z", "reason": "Chargeback" }'
+
+# 202 { "request": { "id": "…", "status": "pending", "expiresAt": "…" } }
+curl https://auth.example.com/api/auth/management/requests/<id> \\
+  -H "authorization: Bearer $TOKEN"`}
+          />
+        </Step>
+      </Steps>
+      <DataTable
+        caption="The management API"
+        head={["Call", "Scope", "Answer"]}
+        rows={[
+          [<C key="f">GET /users?email= or ?id=</C>, "read", "The account, at once"],
+          [<C key="s">POST /users/sign-out</C>, "manage", "A request: sign out everywhere"],
+          [
+            <C key="d">POST /users/disable</C>,
+            "manage",
+            "A request: disable, until a date within a year or until enabled",
+          ],
+          [<C key="e">POST /users/enable</C>, "manage", "A request: enable again"],
+          [<C key="r">GET /requests/&lt;id&gt;</C>, "manage", "How the service's request went"],
+        ]}
+      />
+      <p className="article__text">
+        A request is <C>pending</C> until an admin decides, then <C>approved</C> (and done),{" "}
+        <C>denied</C> (with the admin&apos;s note, if any), <C>expired</C> after 7 days without a
+        decision, or <C>failed</C> when something changed before it could be done. Under{" "}
+        <strong>Requests</strong> admins see what&apos;s waiting, oldest first, with the
+        service&apos;s name and reason; the navigation shows how many, and a person&apos;s page says
+        when one is about them. Approving does exactly what the Users screen does, emails included,
+        and the history names the admin who approved and that a service asked.
+      </p>
+      <Shot
+        src={adminRequests}
+        alt="The Requests screen under the admin navigation, whose Requests link shows 3 waiting. Three requests from Sajan's Org billing console, oldest first, each with Approve and Deny: disable Alan Turing until January 3, reason a chargeback on invoice 2041; sign out Ada Lovelace everywhere, reason a lost laptop reported to support; and enable Katherine Johnson, reason the invoice was paid. Each says when it was asked and when it expires."
+        caption="What services asked for, waiting for an admin, oldest first."
+      />
+      <p className="article__text">
+        <strong>Approve</strong> or <strong>Deny</strong> opens a dialog that says what will happen
+        before anything does. Either takes an optional note: the service reads it with your
+        decision, and the person never sees it.
+      </p>
+      <Shot
+        src={adminRequestApprove}
+        narrow
+        alt="Approve this request? Disable Alan Turing until Jan 3, 2027. They're signed out everywhere now, apps lose access to their account, and they can't sign in until it's enabled; they get an email saying so. A Note field reads: Confirmed with finance: invoice 2041 was charged back. Below it, Cancel and Approve and disable."
+        caption="Approving says what it does first. Approve and disable carries it out at once, with your session, as the Users screen would."
+      />
+      <Shot
+        src={adminRequestDeny}
+        narrow
+        alt="Deny this request? Sign out Ada Lovelace everywhere. Nothing happens to the account. A Note field reads: Ada found the laptop, so there's no need to sign her out. Below it, Cancel and Deny request."
+        caption="Denying leaves the account as it is. The note tells the service why."
+      />
+      <Shot
+        src={adminRequestsDecided}
+        alt="The Decided view of Requests. Sign out Ada Lovelace everywhere, Denied by Admin, with the note: Ada found the laptop, so there's no need to sign her out. Disable Alan Turing until Jan 3, 2027, Approved by Admin, with the note: Confirmed with finance: invoice 2041 was charged back. The Waiting tab and the Requests link show 1 left."
+        caption="Decided requests, newest first: what came of each, who decided and when, and the note the service sees."
+      />
+      <ul className="article__list">
+        <li>
+          Every admin who can sign in gets an email when a request arrives, with what was asked, the
+          reason and a link to <strong>Requests</strong>. A service filing several at once sends
+          one: its next requests within five minutes are on the same screen.
+        </li>
+        <li>Admin accounts are refused: only another admin manages them, here.</li>
+        <li>
+          A service can only ask to enable an account a service&apos;s request disabled. One an
+          admin disabled stays so until an admin enables it.
+        </li>
+        <li>
+          Asking again for the same change returns the waiting request, and a service has at most
+          100 waiting.
+        </li>
+      </ul>
     </Section>
   );
 }

@@ -15,6 +15,7 @@ import {
   TokenExchangePolicySchema,
 } from "@/shared/auth/token-exchange-policy";
 import type { OAuthApiConfig } from "@/shared/config/env";
+import { MANAGEMENT_SCOPE_PREFIX } from "@/shared/config/management";
 
 // Provisioning: the OIDC clients a deployment needs (one per platform zone, one per service
 // that calls APIs as itself), declared in a JSON file and made to match it. Everything goes
@@ -123,8 +124,39 @@ function checkAgainstServer(file: ProvisionFile, oauth: OAuthApiConfig): void {
         }
       }
     }
+    problems.push(...managementProblems(client, oauth));
   }
   if (problems.length > 0) throw new ProvisionError(problems.join("\n"));
+}
+
+/**
+ * The management API is for a service's own token: never a web client's (a person's token),
+ * and never passed on by token exchange (a person's again).
+ */
+function managementProblems(
+  client: ProvisionFile["clients"][number],
+  oauth: OAuthApiConfig,
+): string[] {
+  const isManagement = (scope: string) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX);
+  const problems: string[] = [];
+  if (client.type === "web") {
+    if (client.scopes.some(isManagement)) {
+      problems.push(`${client.name}: management scopes are for machine clients only`);
+    }
+    if (oauth.managementResource && client.resources.includes(oauth.managementResource)) {
+      problems.push(`${client.name}: the management API is for machine clients only`);
+    }
+  }
+  for (const rule of client.tokenExchange) {
+    const targets = [rule.from, ...rule.to];
+    if (
+      rule.scopes.some(isManagement) ||
+      (oauth.managementResource && targets.includes(oauth.managementResource))
+    ) {
+      problems.push(`${client.name}: tokenExchange can't involve the management API`);
+    }
+  }
+  return problems;
 }
 
 /**

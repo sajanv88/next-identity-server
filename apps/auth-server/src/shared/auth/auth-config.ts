@@ -25,6 +25,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants";
+import { managementApi } from "./management-api";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
@@ -121,6 +122,8 @@ const RATE_LIMIT_RULES = {
   "/callback/*": { window: 60, max: 10 },
   "/oauth2/token": { window: 60, max: 30 },
   "/oauth2/par": { window: 60, max: 30 },
+  // A service acting on accounts: its own calls, not a person's, but never a flood.
+  "/management/*": { window: 60, max: 60 },
 };
 
 export type AuthDeps = {
@@ -380,6 +383,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
       // What a dynamically registered client may ask tokens for: the MCP servers.
       clientRegistrationPolicy(env.oauth),
+      // The management API, for services that manage accounts (MANAGEMENT_API=true).
+      ...(env.oauth.managementResource ? [managementApi({ env, database, sendEmail })] : []),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before

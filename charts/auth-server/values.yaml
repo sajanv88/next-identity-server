@@ -159,6 +159,12 @@ config:
   # (the default), "token" (only with a registration token made on /admin/clients) or "open"
   # (anyone). Needs an API marked "mcp". Registered clients nobody uses for 7 days are deleted.
   CLIENT_REGISTRATION: ""
+  # "true" serves the management API (<BETTER_AUTH_URL>/api/auth/management): services that
+  # manage accounts with their own token (client credentials). Off by default; see the README.
+  MANAGEMENT_API: ""
+  # How long the management API's tokens last: "5m" when empty, never longer than
+  # ACCESS_TOKEN_LIFETIME.
+  MANAGEMENT_TOKEN_LIFETIME: ""
   # How long tokens last, as a duration (90s, 15m, 8h, 30d). Access tokens (a service's too)
   # and ID tokens: 1 minute to 24 hours. Refresh tokens: 1 hour to 365 days, and longer than
   # access tokens.

@@ -46,6 +46,8 @@ export type AuthFlow =
   | "admin.user.two_factor.require"
   | "admin.user.two_factor.reset"
   | "admin.user.delete"
+  | "admin.management_request.approve"
+  | "admin.management_request.deny"
   | "oauth.token_exchange";
 
 /** Outcomes are metric attributes: short fixed words only, never text from a request. */

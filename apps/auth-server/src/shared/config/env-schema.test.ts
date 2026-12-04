@@ -323,6 +323,55 @@ describe("parseEnv", () => {
     }
   });
 
+  it("serves the management API only with MANAGEMENT_API=true, as an API with its two scopes", () => {
+    const oauth = (extra: Record<string, string>) => {
+      const result = parseEnv({ ...valid, ...extra });
+      return result.ok ? result.env.oauth : result.errors;
+    };
+    const management = `${valid.BETTER_AUTH_URL}/api/auth/management`;
+    expect(oauth({})).not.toHaveProperty("managementResource");
+    expect(oauth({ MANAGEMENT_API: "false" })).not.toHaveProperty("managementResource");
+    expect(
+      oauth({
+        MANAGEMENT_API: "true",
+        OAUTH_RESOURCES: "https://api.example.com",
+        OAUTH_API_SCOPES: "crm",
+      }),
+    ).toMatchObject({
+      managementResource: management,
+      resources: ["https://api.example.com", management],
+      apiScopes: ["crm", "management:users.read", "management:users.manage"],
+    });
+    expect(oauth({ MANAGEMENT_API: "yes" })).toEqual(['MANAGEMENT_API must be "true" or "false"']);
+    expect(oauth({ OAUTH_API_SCOPES: "management:users.read" })).toEqual([
+      "OAUTH_API_SCOPES must not use management:, the management API's",
+    ]);
+    expect(oauth({ MANAGEMENT_API: "true", OAUTH_RESOURCES: management })).toEqual([
+      "OAUTH_RESOURCES must not list the management API: MANAGEMENT_API=true adds it",
+    ]);
+  });
+
+  it("keeps the management API's tokens short: five minutes, or what MANAGEMENT_TOKEN_LIFETIME says", () => {
+    const lifetimes = (extra: Record<string, string>) => {
+      const result = parseEnv({ ...valid, MANAGEMENT_API: "true", ...extra });
+      return result.ok ? result.env.oauth.resourceLifetimes : result.errors;
+    };
+    const management = `${valid.BETTER_AUTH_URL}/api/auth/management`;
+    expect(lifetimes({})).toEqual({ [management]: { accessToken: 300 } });
+    expect(lifetimes({ ACCESS_TOKEN_LIFETIME: "2m" })).toEqual({
+      [management]: { accessToken: 120 },
+    });
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "90s" })).toEqual({
+      [management]: { accessToken: 90 },
+    });
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "30m" })).toEqual([
+      "MANAGEMENT_TOKEN_LIFETIME must not be longer than ACCESS_TOKEN_LIFETIME",
+    ]);
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "10s" })).toEqual([
+      "MANAGEMENT_TOKEN_LIFETIME must be a duration between 1 minute and 1 day, such as 5m",
+    ]);
+  });
+
   it("turns client registration off, on with a token, or open, and only with an MCP server", () => {
     const mode = (value: string | undefined, resources = "https://mcp.example.com/mcp mcp") => {
       const result = parseEnv({

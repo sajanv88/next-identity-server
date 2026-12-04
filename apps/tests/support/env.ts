@@ -28,6 +28,12 @@ export const PY_READY = Boolean(
   process.env.EXAMPLE_PY_CLIENT_ID?.trim() && process.env.EXAMPLE_PY_CLIENT_SECRET?.trim(),
 );
 
+/** Whether a service has a client for the management API (`pnpm db:seed` prints it). */
+export const MANAGEMENT_READY = Boolean(
+  process.env.EXAMPLE_MANAGEMENT_CLIENT_ID?.trim() &&
+    process.env.EXAMPLE_MANAGEMENT_CLIENT_SECRET?.trim(),
+);
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on

@@ -23,6 +23,7 @@ export const KNOWN_ROUTES = [
   "/account/security/two-factor",
   "/account/security/sessions",
   "/admin/clients",
+  "/admin/requests",
   "/admin/users",
   "/admin/users/[id]",
 ] as const;

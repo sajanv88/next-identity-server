@@ -1,7 +1,11 @@
 import type { UserStatus } from "@repo/db";
 import type { Route } from "next";
+import { MANAGEMENT_REQUESTS_PAGE } from "@/shared/config/management";
 
 export const USERS_PATH = "/admin/users";
+
+/** What services asked the management API to do, for admins to decide. */
+export const REQUESTS_PATH = MANAGEMENT_REQUESTS_PAGE;
 
 /** A user's admin page. */
 export function userPath(id: string): Route {
@@ -29,4 +33,19 @@ export function usersHref({
   if (page > 1) query.set("page", String(page));
   const text = query.toString();
   return (text ? `${USERS_PATH}?${text}` : USERS_PATH) as Route;
+}
+
+/** The requests screen at a view and a page; waiting and page 1 is the screen's own. */
+export function requestsHref({
+  view = "pending",
+  page = 1,
+}: {
+  view?: "pending" | "decided";
+  page?: number;
+}): Route {
+  const query = new URLSearchParams();
+  if (view !== "pending") query.set("view", view);
+  if (page > 1) query.set("page", String(page));
+  const text = query.toString();
+  return (text ? `${REQUESTS_PATH}?${text}` : REQUESTS_PATH) as Route;
 }

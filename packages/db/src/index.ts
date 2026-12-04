@@ -9,6 +9,7 @@ export { getSignInMethods, type SignInMethods } from "./queries/accounts";
 export {
   type AdminActionEntry,
   type AdminActor,
+  latestAdminAction,
   listAdminActions,
   type NewAdminAction,
   recordAdminAction,
@@ -34,6 +35,20 @@ export {
   useClientRegistrationToken,
 } from "./queries/client-registration-tokens";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
+export {
+  countManagementRequests,
+  countPendingManagementRequests,
+  createManagementRequest,
+  decideManagementRequest,
+  expireManagementRequests,
+  failManagementRequest,
+  filedRecently,
+  getManagementRequest,
+  listManagementRequests,
+  type ManagementRequestEntry,
+  type ManagementRequestView,
+  type NewManagementRequest,
+} from "./queries/management-requests";
 export {
   countOAuthClients,
   findOAuthClientsByName,
@@ -65,12 +80,18 @@ export {
   type SessionSummary,
 } from "./queries/sessions";
 export {
+  activeAdminEmails,
   getUserSecurityByEmail,
   type UserAccess,
   type UserSecurity,
   updateUserAccess,
 } from "./queries/users";
 export type { AdminActionKind } from "./schema/admin-actions";
+export type {
+  ManagementRequest,
+  ManagementRequestAction,
+  ManagementRequestStatus,
+} from "./schema/management-requests";
 export type { OAuthClient } from "./schema/oauth-clients";
 export type { Session } from "./schema/sessions";
 export type { User, UserRole } from "./schema/users";
