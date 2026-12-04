@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, lte, or } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { type User, users } from "../schema/users";
 
@@ -43,4 +43,22 @@ export async function updateUserAccess(
       role: users.role,
     });
   return user;
+}
+
+/**
+ * Where to tell the admins something: every admin who can sign in now (confirmed, and not
+ * disabled, or disabled until a time that has passed).
+ */
+export async function activeAdminEmails(db: Executor, now = new Date()): Promise<string[]> {
+  const rows = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(
+      and(
+        eq(users.role, "admin"),
+        eq(users.emailVerified, true),
+        or(eq(users.banned, false), lte(users.banExpires, now)),
+      ),
+    );
+  return rows.map((row) => row.email);
 }
