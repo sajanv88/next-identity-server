@@ -1,36 +1,69 @@
 import { getOAuthProviderApi, type OAuthOptions, type Scope } from "@better-auth/oauth-provider";
 import {
+  activeAdminEmails,
+  countPendingManagementRequests,
+  createManagementRequest,
   type Executor,
+  filedRecently,
+  getManagementRequest,
   getUserDetail,
   getUserSecurityByEmail,
-  recordAdminAction,
-  revokeUserOAuthTokens,
+  latestAdminAction,
+  type ManagementRequest,
+  type ManagementRequestAction,
   type UserDetail,
   userStatus,
 } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
 import * as v from "valibot";
 import type { ServerEnv } from "@/shared/config/env";
-import { MANAGEMENT_PATH, MANAGEMENT_SCOPES, managementResource } from "@/shared/config/management";
-import { accountDisabledTemplate, accountEnabledTemplate, type EmailContent } from "@/shared/email";
-import { AUTH_PAGES } from "./auth-pages";
+import {
+  MANAGEMENT_PATH,
+  MANAGEMENT_REQUESTS_PAGE,
+  MANAGEMENT_SCOPE_PREFIX,
+  MANAGEMENT_SCOPES,
+  managementResource,
+} from "@/shared/config/management";
+import { type EmailContent, managementRequestTemplate } from "@/shared/email";
 
-// The management API: what a service may do to people's accounts with its own token, for a
-// product built on this server whose operators manage accounts from their own screens. Off
-// unless MANAGEMENT_API=true; then it's an API like any in OAUTH_RESOURCES, at
+// The management API: what a service may ask to have done to people's accounts, with its own
+// token, for a product built on this server whose operators manage accounts from their own
+// screens. Off unless MANAGEMENT_API=true; then it's an API like any in OAUTH_RESOURCES, at
 // <BETTER_AUTH_URL>/api/auth/management, with two scopes. A client gets a token for it only
-// when an admin linked the client to it and gave it the scopes (client credentials), so it's
-// deny by default twice over.
+// when an admin linked the client to it and gave it the scopes (client credentials).
 //
-// Only a service's own token: a person's token, even with the scope, is refused, because
-// these act on other people's accounts. Admin accounts are refused too: an admin is managed
-// on this server's own admin pages, by another admin, so a service can't lock the admins out.
-// Every change goes into the admin_actions log with the client as the actor, and the person
-// is emailed as when an admin does it.
+// Nothing a service asks for happens by itself: signing out, disabling and enabling are filed
+// as requests, answered 202, and done only once an admin approves them on /admin/requests
+// (features/user-admin, server/requests.ts). The service asks how its request went at
+// /management/requests/<id>. Looking an account up is answered at once: it changes nothing.
+//
+// Only a service's own token: a person's token, even with the scope, is refused, and the
+// scopes and the API can't be asked for by any flow that signs a person in (the before hook).
+// Admin accounts are refused too: another admin manages them on the admin pages.
 
-/** How long a disabled account can be kept out by one call: a year, as the admin pages. */
+/** How long a request waits for an admin before it expires. */
+export const REQUEST_DAYS = 7;
+
+/** How many requests one service may have waiting at a time. */
+export const MAX_PENDING_PER_CLIENT = 100;
+
+/** How long a disabled account can be kept out by one request: a year, as the admin pages. */
 const LONGEST_DISABLE_SECONDS = 365 * 24 * 60 * 60;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+
+/** After a request's email to the admins, how long the same service's next ones send none. */
+export const NOTIFY_QUIET_MINUTES = 5;
+
+/** Dates as the emails write them, in UTC like the admin screens. */
+const emailDay = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+const emailMoment = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "long",
+  timeStyle: "short",
+  timeZone: "UTC",
+});
 
 const UserIdSchema = v.pipe(v.string(), v.uuid("must be a user id"));
 
@@ -45,9 +78,11 @@ const DisableSchema = v.object({
   userId: UserIdSchema,
   /** When the account opens again (ISO 8601, in the future, within a year); none: until enabled. */
   until: v.optional(v.pipe(v.string(), v.isoTimestamp("must be an ISO 8601 time"))),
-  /** Why, for the admins: never shown to the person. */
+  /** Why, for the admins who decide: never shown to the person. */
   reason: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(500))),
 });
+
+const RequestIdSchema = v.pipe(v.string(), v.uuid("must be a request id"));
 
 /** An account as the API shows it: no secrets, no reason the admins wrote. */
 export type ManagedUser = {
@@ -64,6 +99,23 @@ export type ManagedUser = {
   lastActiveAt: string | null;
 };
 
+/** A request as the service that filed it sees it. */
+export type ManagedRequest = {
+  id: string;
+  action: ManagementRequestAction;
+  userId: string;
+  status: ManagementRequest["status"];
+  /** For a disable: when the account opens again; null is until enabled. */
+  until: string | null;
+  /** What the deciding admin wrote, if anything. */
+  note: string | null;
+  /** Why an approved request couldn't be done (a fixed word), when it failed. */
+  problem: string | null;
+  createdAt: string;
+  expiresAt: string;
+  decidedAt: string | null;
+};
+
 function managed(user: UserDetail): ManagedUser {
   const status = userStatus(user);
   return {
@@ -76,6 +128,21 @@ function managed(user: UserDetail): ManagedUser {
     twoFactorEnabled: user.twoFactorEnabled ?? false,
     createdAt: user.createdAt.toISOString(),
     lastActiveAt: user.lastActiveAt ? user.lastActiveAt.toISOString() : null,
+  };
+}
+
+function requestView(request: ManagementRequest): ManagedRequest {
+  return {
+    id: request.id,
+    action: request.action,
+    userId: request.targetUserId,
+    status: request.status,
+    until: request.disableUntil?.toISOString() ?? null,
+    note: request.note,
+    problem: request.problem,
+    createdAt: request.createdAt.toISOString(),
+    expiresAt: request.expiresAt.toISOString(),
+    decidedAt: request.decidedAt?.toISOString() ?? null,
   };
 }
 
@@ -102,7 +169,7 @@ function challenge(
 }
 
 function refuse(
-  status: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND",
+  status: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_MANY_REQUESTS",
   error: string,
   description: string,
 ) {
@@ -121,21 +188,91 @@ function providerOptions(context: { getPlugin: (id: string) => unknown }): OAuth
 /** A Better Auth endpoint's context, as the OAuth plugin's API takes it. */
 type EndpointContext = Parameters<typeof getOAuthProviderApi>[0];
 
+/** Space-separated values in a query or form field, which may be repeated. */
+function values(field: unknown): string[] {
+  const list = Array.isArray(field) ? field : [field];
+  return list.flatMap((item) => (typeof item === "string" ? item.split(" ") : []));
+}
+
+/** Where a person signs in or an app is registered: no management scope or API there. */
+const PERSON_FLOW_PATHS = new Set([
+  "/oauth2/authorize",
+  "/oauth2/par",
+  "/oauth2/consent",
+  "/oauth2/register",
+]);
+
 export type ManagementDeps = {
-  env: Pick<ServerEnv, "appName" | "emailLogoUrl" | "betterAuthUrl">;
+  env: Pick<ServerEnv, "betterAuthUrl" | "appName" | "emailLogoUrl">;
   database: Executor;
+  /** createAuth's sendEmail: renders and sends after the response. */
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
 };
 
 /** The management API's endpoints. Only with MANAGEMENT_API=true; after oauthProvider. */
 export function managementApi({ env, database, sendEmail }: ManagementDeps): BetterAuthPlugin {
   const resource = managementResource(env.betterAuthUrl);
-  const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
-  const untilFormat = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: "UTC",
-  });
+
+  /**
+   * Tells every admin who can sign in that a new request waits, unless this service already
+   * filed one in the last NOTIFY_QUIET_MINUTES: that email brought them to the requests
+   * screen, which lists everything, so a service filing many at once sends one email.
+   */
+  async function notifyAdmins(filed: ManagementRequest, now: Date): Promise<void> {
+    const since = new Date(now.getTime() - NOTIFY_QUIET_MINUTES * MINUTE_MS);
+    if (await filedRecently(database, { clientId: filed.clientId, since, exceptId: filed.id })) {
+      return;
+    }
+    const [request, admins, waiting] = await Promise.all([
+      getManagementRequest(database, filed.id, now),
+      activeAdminEmails(database, now),
+      countPendingManagementRequests(database, {}, now),
+    ]);
+    if (!request) return;
+    const who = `${request.targetName.trim() || request.targetEmail} (${request.targetEmail})`;
+    const until = request.disableUntil
+      ? ` until ${emailMoment.format(request.disableUntil)} UTC`
+      : ", until an admin enables it";
+    const asked = {
+      "user.sign_out": `sign ${who} out everywhere`,
+      "user.disable": `disable ${who}${until}`,
+      "user.enable": `enable ${who} again`,
+    }[request.action];
+    for (const admin of admins) {
+      sendEmail(
+        admin,
+        managementRequestTemplate({
+          appName: env.appName,
+          logoUrl: env.emailLogoUrl,
+          service: request.clientName ?? "A service",
+          asked,
+          reason: request.reason ?? undefined,
+          waiting,
+          expires: emailDay.format(request.expiresAt),
+          requestsUrl: `${env.betterAuthUrl.replace(/\/+$/, "")}${MANAGEMENT_REQUESTS_PAGE}`,
+        }),
+      );
+    }
+  }
+
+  /**
+   * The management scopes and API in a request for a person's token (authorize, PAR, consent,
+   * registration, or any grant but client credentials). The API refuses a person's token
+   * anyway; this keeps one from ever being issued, so that check isn't the only guard.
+   */
+  function asksForManagement(
+    path: string,
+    query: unknown,
+    body: unknown,
+  ): "invalid_scope" | "invalid_target" | undefined {
+    const q = (query ?? {}) as Record<string, unknown>;
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (path === "/oauth2/token" && b.grant_type === "client_credentials") return undefined;
+    const scopes = [...values(q.scope), ...values(b.scope)];
+    if (scopes.some((scope) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX))) return "invalid_scope";
+    const targets = [q.resource, b.resource, b.resources, b.audience].flatMap(values);
+    return targets.includes(resource) ? "invalid_target" : undefined;
+  }
 
   /**
    * The calling service, from its Bearer token: ours, active, for this API, a service's own
@@ -209,16 +346,64 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
     return result.output;
   }
 
-  /** Ends every session, and revokes the tokens apps hold, as the admin pages' sign-out. */
-  async function endSessions(ctx: EndpointContext, userId: string) {
-    await ctx.context.internalAdapter.deleteUserSessions(userId);
-    await revokeUserOAuthTokens(database, userId);
+  /** Files the request for an admin, or finds the same one waiting. */
+  async function file(
+    clientId: string,
+    request: {
+      action: ManagementRequestAction;
+      targetUserId: string;
+      disableUntil?: Date | undefined;
+      reason?: string | undefined;
+    },
+  ): Promise<{ request: ManagedRequest }> {
+    const now = new Date();
+    const pending = await countPendingManagementRequests(database, { clientId }, now);
+    if (pending >= MAX_PENDING_PER_CLIENT) {
+      throw refuse(
+        "TOO_MANY_REQUESTS",
+        "too_many_pending",
+        `This service already has ${MAX_PENDING_PER_CLIENT} requests waiting for an admin.`,
+      );
+    }
+    const { request: filed, created } = await createManagementRequest(
+      database,
+      { ...request, clientId, expiresAt: new Date(now.getTime() + REQUEST_DAYS * DAY_MS) },
+      now,
+    );
+    if (created) await notifyAdmins(filed, now);
+    return { request: requestView(filed) };
+  }
+
+  /** 202 Accepted: filed, not done. */
+  function accepted<T extends object>(
+    ctx: { setStatus: (status: 202) => void; json: (body: T) => unknown },
+    body: T,
+  ) {
+    ctx.setStatus(202);
+    return ctx.json(body);
   }
 
   const json = { method: "POST" as const, metadata: { allowedMediaTypes: ["application/json"] } };
 
   return {
     id: "management-api",
+    hooks: {
+      before: [
+        {
+          matcher: (context) =>
+            PERSON_FLOW_PATHS.has(context.path ?? "") || context.path === "/oauth2/token",
+          handler: createAuthMiddleware(async (ctx) => {
+            const error = asksForManagement(ctx.path, ctx.query, ctx.body);
+            if (!error) return;
+            throw new APIError("BAD_REQUEST", {
+              error,
+              error_description:
+                "The management API is for services' own tokens (client credentials) only.",
+            });
+          }),
+        },
+      ],
+    },
     endpoints: {
       managementFindUser: createAuthEndpoint(
         `${MANAGEMENT_PATH}/users`,
@@ -235,6 +420,22 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
         },
       ),
 
+      managementRequestStatus: createAuthEndpoint(
+        `${MANAGEMENT_PATH}/requests/:id`,
+        { method: "GET" },
+        async (ctx) => {
+          const { clientId } = await caller(ctx, MANAGEMENT_SCOPES.manage);
+          const id = parse(RequestIdSchema, ctx.params.id);
+          const request = await getManagementRequest(database, id);
+          // Another service's request is as good as none.
+          if (!request || request.clientId !== clientId) {
+            throw refuse("NOT_FOUND", "not_found", "There's no such request.");
+          }
+          ctx.setHeader("Cache-Control", "no-store");
+          return ctx.json({ request: requestView(request) });
+        },
+      ),
+
       managementSignOutUser: createAuthEndpoint(
         `${MANAGEMENT_PATH}/users/sign-out`,
         json,
@@ -242,13 +443,10 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
           const { clientId } = await caller(ctx, MANAGEMENT_SCOPES.manage);
           const { userId } = parse(UserActionSchema, ctx.body);
           await target(userId);
-          await endSessions(ctx, userId);
-          await recordAdminAction(database, {
-            action: "user.sign_out",
-            targetUserId: userId,
-            actor: { clientId },
-          });
-          return ctx.json({ ok: true });
+          return accepted(
+            ctx,
+            await file(clientId, { action: "user.sign_out", targetUserId: userId }),
+          );
         },
       ),
 
@@ -266,27 +464,15 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
               throw refuse("BAD_REQUEST", "invalid_request", "until must be within the next year.");
             }
           }
-          // What the admin plugin's ban-user writes, then its sessions and its apps' tokens.
-          const user = await ctx.context.internalAdapter.updateUser(input.userId, {
-            banned: true,
-            banReason: input.reason || null,
-            banExpires: until ?? null,
-          });
-          await endSessions(ctx, input.userId);
-          await recordAdminAction(database, {
-            action: "user.disable",
-            targetUserId: input.userId,
-            actor: { clientId },
-            detail: until?.toISOString(),
-          });
-          sendEmail(
-            user.email,
-            accountDisabledTemplate({
-              ...brand,
-              until: until ? `${untilFormat.format(until)} UTC` : undefined,
+          return accepted(
+            ctx,
+            await file(clientId, {
+              action: "user.disable",
+              targetUserId: input.userId,
+              disableUntil: until,
+              reason: input.reason || undefined,
             }),
           );
-          return ctx.json({ ok: true });
         },
       ),
 
@@ -296,28 +482,24 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
         async (ctx) => {
           const { clientId } = await caller(ctx, MANAGEMENT_SCOPES.manage);
           const { userId } = parse(UserActionSchema, ctx.body);
-          const found = await target(userId);
-          const wasDisabled = userStatus(found) === "disabled";
-          await ctx.context.internalAdapter.updateUser(userId, {
-            banned: false,
-            banReason: null,
-            banExpires: null,
-          });
-          await recordAdminAction(database, {
-            action: "user.enable",
-            targetUserId: userId,
-            actor: { clientId },
-          });
-          if (wasDisabled) {
-            sendEmail(
-              found.email,
-              accountEnabledTemplate({
-                ...brand,
-                loginUrl: `${env.betterAuthUrl}${AUTH_PAGES.login}`,
-              }),
+          const user = await target(userId);
+          if (userStatus(user) !== "disabled") {
+            throw refuse("CONFLICT", "not_disabled", "The account isn't disabled.");
+          }
+          // A service may only ask to lift a disable that came from a service's request: one
+          // an admin made on the admin pages stays until an admin lifts it there.
+          const disabled = await latestAdminAction(database, userId, "user.disable");
+          if (!disabled?.actorClientId) {
+            throw refuse(
+              "CONFLICT",
+              "disabled_by_admin",
+              "An admin disabled this account; only an admin can enable it.",
             );
           }
-          return ctx.json({ ok: true });
+          return accepted(
+            ctx,
+            await file(clientId, { action: "user.enable", targetUserId: userId }),
+          );
         },
       ),
     },

@@ -9,6 +9,9 @@ export function managementResource(betterAuthUrl: string): string {
   return `${betterAuthUrl.replace(/\/+$/, "")}/api/auth${MANAGEMENT_PATH}`;
 }
 
+/** Where admins decide what services asked for: the requests screen. */
+export const MANAGEMENT_REQUESTS_PAGE = "/admin/requests";
+
 /** Reading accounts, and acting on them. `manage` doesn't imply `read`: give both. */
 export const MANAGEMENT_SCOPES = {
   read: "management:users.read",

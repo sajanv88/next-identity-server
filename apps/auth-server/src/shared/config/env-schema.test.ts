@@ -351,6 +351,27 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("keeps the management API's tokens short: five minutes, or what MANAGEMENT_TOKEN_LIFETIME says", () => {
+    const lifetimes = (extra: Record<string, string>) => {
+      const result = parseEnv({ ...valid, MANAGEMENT_API: "true", ...extra });
+      return result.ok ? result.env.oauth.resourceLifetimes : result.errors;
+    };
+    const management = `${valid.BETTER_AUTH_URL}/api/auth/management`;
+    expect(lifetimes({})).toEqual({ [management]: { accessToken: 300 } });
+    expect(lifetimes({ ACCESS_TOKEN_LIFETIME: "2m" })).toEqual({
+      [management]: { accessToken: 120 },
+    });
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "90s" })).toEqual({
+      [management]: { accessToken: 90 },
+    });
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "30m" })).toEqual([
+      "MANAGEMENT_TOKEN_LIFETIME must not be longer than ACCESS_TOKEN_LIFETIME",
+    ]);
+    expect(lifetimes({ MANAGEMENT_TOKEN_LIFETIME: "10s" })).toEqual([
+      "MANAGEMENT_TOKEN_LIFETIME must be a duration between 1 minute and 1 day, such as 5m",
+    ]);
+  });
+
   it("turns client registration off, on with a token, or open, and only with an MCP server", () => {
     const mode = (value: string | undefined, resources = "https://mcp.example.com/mcp mcp") => {
       const result = parseEnv({

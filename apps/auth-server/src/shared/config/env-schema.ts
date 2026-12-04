@@ -96,6 +96,9 @@ function spoken(seconds: number): string {
   return `${seconds} seconds`;
 }
 
+/** The management API's tokens, unless MANAGEMENT_TOKEN_LIFETIME says otherwise. */
+const DEFAULT_MANAGEMENT_TOKEN_SECONDS = 5 * MINUTE;
+
 /** The bounds of each token lifetime, in seconds, and the default. */
 export const TOKEN_LIFETIME_BOUNDS = {
   accessToken: { min: MINUTE, max: DAY, fallback: "10m" },
@@ -420,6 +423,24 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // How long the management API's tokens last: short, since they act on accounts. Empty for
+  // the default, five minutes (or ACCESS_TOKEN_LIFETIME, when that's shorter).
+  MANAGEMENT_TOKEN_LIFETIME: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(
+        v.pipe(
+          v.string(),
+          v.check(
+            (value) => inBounds(durationSeconds(value), TOKEN_LIFETIME_BOUNDS.accessToken),
+            boundsMessage(TOKEN_LIFETIME_BOUNDS.accessToken, "5m"),
+          ),
+          v.transform((value) => durationSeconds(value) ?? 0),
+        ),
+      ),
+    ),
+  ),
   // Scopes for those APIs (crm, booking…), offered beside the OpenID Connect ones.
   OAUTH_API_SCOPES: v.optional(
     v.pipe(v.string(), v.transform(scopeList), v.array(ApiScopeSchema)),
@@ -670,6 +691,12 @@ const EnvSchema = v.pipe(
     if (env.OAUTH_API_SCOPES.some((scope) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX))) {
       issue("OAUTH_API_SCOPES", `must not use ${MANAGEMENT_SCOPE_PREFIX}, the management API's`);
     }
+    if (
+      env.MANAGEMENT_TOKEN_LIFETIME !== undefined &&
+      env.MANAGEMENT_TOKEN_LIFETIME > env.ACCESS_TOKEN_LIFETIME
+    ) {
+      issue("MANAGEMENT_TOKEN_LIFETIME", "must not be longer than ACCESS_TOKEN_LIFETIME");
+    }
     if (identifiers.includes(managementResource(env.BETTER_AUTH_URL))) {
       issue("OAUTH_RESOURCES", "must not list the management API: MANAGEMENT_API=true adds it");
     }
@@ -721,12 +748,24 @@ const EnvSchema = v.pipe(
           ...env.OAUTH_RESOURCES.map((resource) => resource.identifier),
           ...(env.MANAGEMENT_API ? [managementResource(env.BETTER_AUTH_URL)] : []),
         ],
-        resourceLifetimes: Object.fromEntries(
-          env.OAUTH_RESOURCES.filter(
+        resourceLifetimes: Object.fromEntries([
+          ...env.OAUTH_RESOURCES.filter(
             ({ lifetimes }) =>
               lifetimes.accessToken !== undefined || lifetimes.refreshToken !== undefined,
-          ).map(({ identifier, lifetimes }) => [identifier, lifetimes]),
-        ),
+          ).map(({ identifier, lifetimes }) => [identifier, lifetimes] as const),
+          ...(env.MANAGEMENT_API
+            ? [
+                [
+                  managementResource(env.BETTER_AUTH_URL),
+                  {
+                    accessToken:
+                      env.MANAGEMENT_TOKEN_LIFETIME ??
+                      Math.min(DEFAULT_MANAGEMENT_TOKEN_SECONDS, env.ACCESS_TOKEN_LIFETIME),
+                  },
+                ] as const,
+              ]
+            : []),
+        ]),
         mcpResources: env.OAUTH_RESOURCES.filter(({ mcp }) => mcp).map(
           ({ identifier }) => identifier,
         ),

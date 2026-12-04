@@ -1,10 +1,11 @@
 // The management API through the real createAuth() configuration and the provisioning script:
-// a service with its own token looks people up, signs them out, disables and enables them,
-// and nothing else gets in.
+// a service with its own token looks people up at once, and files sign-outs, disables and
+// enables, which wait for an admin (features/user-admin decides them). Nothing else gets in.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseProvisionFile, provision } from "../../../scripts/provision-core";
 import { MANAGEMENT_SCOPES, managementResource } from "../config/management";
+import { MAX_PENDING_PER_CLIENT, NOTIFY_QUIET_MINUTES, REQUEST_DAYS } from "./management-api";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -21,6 +22,7 @@ const adminEmail = "ops@localtest.me";
 const personEmail = "person@localtest.me";
 const personPassword = "correct horse battery staple";
 const redirectUri = `${APP_ORIGIN}/app/callback`;
+const both = `${MANAGEMENT_SCOPES.read} ${MANAGEMENT_SCOPES.manage}`;
 
 const clients = [
   {
@@ -29,17 +31,15 @@ const clients = [
     scopes: [MANAGEMENT_SCOPES.read, MANAGEMENT_SCOPES.manage],
     resources: [management],
   },
-  { type: "machine", name: "Reader", scopes: [MANAGEMENT_SCOPES.read], resources: [management] },
-  { type: "machine", name: "CRM", scopes: ["crm"], resources: [api] },
-  // An app people sign in to, allowed the read scope: a person's token still can't manage.
   {
-    type: "web",
-    name: "App",
-    redirectUris: [redirectUri],
-    firstParty: true,
-    scopes: [MANAGEMENT_SCOPES.read],
+    type: "machine",
+    name: "Second console",
+    scopes: [MANAGEMENT_SCOPES.read, MANAGEMENT_SCOPES.manage],
     resources: [management],
   },
+  { type: "machine", name: "Reader", scopes: [MANAGEMENT_SCOPES.read], resources: [management] },
+  { type: "machine", name: "CRM", scopes: ["crm"], resources: [api] },
+  { type: "web", name: "App", redirectUris: [redirectUri], firstParty: true },
 ];
 
 function basic({ clientId, secret }: Credentials) {
@@ -91,7 +91,11 @@ describe("management API", () => {
     };
   }
 
+  const count = async (query: string, params: unknown[]) =>
+    ((await h.sql(query, params)).rows[0] as { n: number }).n;
+
   let operator: string;
+  let second: string;
   let reader: string;
 
   beforeAll(async () => {
@@ -125,15 +129,12 @@ describe("management API", () => {
       if (row.email === adminEmail) adminId = row.id;
     }
 
-    operator = await serviceToken(
-      "Operator console",
-      management,
-      `${MANAGEMENT_SCOPES.read} ${MANAGEMENT_SCOPES.manage}`,
-    );
+    operator = await serviceToken("Operator console", management, both);
+    second = await serviceToken("Second console", management, both);
     reader = await serviceToken("Reader", management, MANAGEMENT_SCOPES.read);
   });
 
-  it("finds a person by email or id, without anything secret", async () => {
+  it("finds a person by email or id at once, without anything secret", async () => {
     const byEmail = await call(
       "GET",
       `/users?email=${encodeURIComponent("Person@LocalTest.me")}`,
@@ -181,41 +182,51 @@ describe("management API", () => {
     expect(readOnly.challenge).toContain(`scope="${MANAGEMENT_SCOPES.manage}"`);
   });
 
-  it("refuses a person's token, even with the scope", async () => {
+  it("never lets a sign-in ask for its scopes or its API", async () => {
+    // An app allowed every scope the server offers, as one made without a scope list is.
+    await h.sql("update oauth_clients set scopes = null where client_id = $1", [
+      as("App").clientId,
+    ]);
     const person = h.browser("203.0.113.151");
     await person.request("POST", "/api/auth/sign-in/email", {
       json: { email: personEmail, password: personPassword },
     });
-    const app = as("App");
     const verifier = randomBytes(32).toString("base64url");
-    const authorize = await person.request(
-      "GET",
-      `/api/auth/oauth2/authorize?${new URLSearchParams({
+    const authorize = (extra: Record<string, string>) =>
+      person.request(
+        "GET",
+        `/api/auth/oauth2/authorize?${new URLSearchParams({
+          response_type: "code",
+          client_id: as("App").clientId,
+          redirect_uri: redirectUri,
+          scope: "openid",
+          state: "s",
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge_method: "S256",
+          ...extra,
+        })}`,
+      );
+    const scoped = await authorize({ scope: `openid ${MANAGEMENT_SCOPES.read}` });
+    expect(scoped.status).toBe(400);
+    expect(((await scoped.json()) as { error: string }).error).toBe("invalid_scope");
+    const targeted = await authorize({ resource: management });
+    expect(((await targeted.json()) as { error: string }).error).toBe("invalid_target");
+
+    const pushed = await h.browser("203.0.113.152").request("POST", "/api/auth/oauth2/par", {
+      form: {
         response_type: "code",
-        client_id: app.clientId,
+        client_id: as("App").clientId,
         redirect_uri: redirectUri,
-        scope: `openid ${MANAGEMENT_SCOPES.read}`,
-        state: "s",
+        scope: `openid ${MANAGEMENT_SCOPES.manage}`,
         code_challenge: createHash("sha256").update(verifier).digest("base64url"),
         code_challenge_method: "S256",
-        resource: management,
-      })}`,
-    );
-    const code = new URL(authorize.headers.get("location") ?? "").searchParams.get("code") ?? "";
-    const exchanged = await person.request("POST", "/api/auth/oauth2/token", {
-      form: {
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirectUri,
-        code_verifier: verifier,
-        resource: management,
       },
-      headers: { authorization: basic(app) },
+      headers: { authorization: basic(as("App")) },
     });
-    const token = String(((await exchanged.json()) as { access_token?: string }).access_token);
-    const refused = await call("GET", `/users?id=${personId}`, token);
-    expect(refused.status).toBe(403);
-    expect(refused.challenge).toContain('error="insufficient_scope"');
+    expect(pushed.status).toBe(400);
+
+    // A service's own token is still issued.
+    expect(await serviceToken("Reader", management, MANAGEMENT_SCOPES.read)).toBeTruthy();
   });
 
   it("leaves admin accounts alone", async () => {
@@ -228,93 +239,165 @@ describe("management API", () => {
     expect((await call("GET", `/users?id=${adminId}`, reader)).status).toBe(200);
   });
 
-  it("signs a person out everywhere, and logs it as the client's", async () => {
-    const browser = h.browser("203.0.113.152");
+  it("files a sign-out for an admin to decide, and does nothing until then", async () => {
+    const browser = h.browser("203.0.113.153");
     await browser.request("POST", "/api/auth/sign-in/email", {
       json: { email: personEmail, password: personPassword },
     });
-    const before = await h.sql("select count(*)::int as n from sessions where user_id = $1", [
-      personId,
-    ]);
-    expect((before.rows[0] as { n: number }).n).toBeGreaterThan(0);
+    const sessions = () =>
+      count("select count(*)::int as n from sessions where user_id = $1", [personId]);
+    const before = await sessions();
+    expect(before).toBeGreaterThan(0);
 
-    const done = await call("POST", "/users/sign-out", operator, { userId: personId });
-    expect(done.status).toBe(200);
-    const after = await h.sql("select count(*)::int as n from sessions where user_id = $1", [
-      personId,
-    ]);
-    expect((after.rows[0] as { n: number }).n).toBe(0);
-    const live = await h.sql(
-      "select count(*)::int as n from oauth_refresh_tokens where user_id = $1 and revoked is null",
-      [personId],
-    );
-    expect((live.rows[0] as { n: number }).n).toBe(0);
-
-    const { rows } = await h.sql(
-      "select action, actor_user_id, actor_client_id from admin_actions where target_user_id = $1 order by created_at desc limit 1",
-      [personId],
-    );
-    expect(rows[0]).toEqual({
+    const sent = h.emails.length;
+    const filed = await call("POST", "/users/sign-out", operator, { userId: personId });
+    expect(filed.status).toBe(202);
+    const request = filed.body.request as Record<string, unknown>;
+    expect(request).toMatchObject({
       action: "user.sign_out",
-      actor_user_id: null,
-      actor_client_id: as("Operator console").clientId,
+      userId: personId,
+      status: "pending",
+      until: null,
+      decidedAt: null,
     });
+    const days = (Date.parse(String(request.expiresAt)) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(REQUEST_DAYS - 0.01);
+    expect(await sessions()).toBe(before);
+    expect(
+      await count("select count(*)::int as n from admin_actions where target_user_id = $1", [
+        personId,
+      ]),
+    ).toBe(0);
+
+    // Asking again is the same request.
+    const again = await call("POST", "/users/sign-out", operator, { userId: personId });
+    expect((again.body.request as { id: string }).id).toBe(request.id);
+
+    // The admins hear of it once, and asking again tells them nothing new.
+    await h.settled();
+    const told = h.emails.slice(sent).filter((email) => email.to === adminEmail);
+    expect(told).toHaveLength(1);
+    expect(told[0]?.subject).toBe(`A service's request is waiting for an admin · ${h.env.appName}`);
+    expect(told[0]?.text).toContain(
+      `Operator console asked to sign Pat Person (${personEmail}) out everywhere.`,
+    );
+    expect(told[0]?.text.split(/\s+/)).toContain(`${BASE_URL}/admin/requests`);
+    expect(h.emails.slice(sent).map((email) => email.to)).not.toContain(personEmail);
+
+    const status = await call("GET", `/requests/${request.id}`, operator);
+    expect(status.status).toBe(200);
+    expect(status.body.request).toMatchObject({ id: request.id, status: "pending" });
+    // Another service, or a token without the manage scope, can't see it.
+    expect((await call("GET", `/requests/${request.id}`, second)).status).toBe(404);
+    expect((await call("GET", `/requests/${request.id}`, reader)).status).toBe(403);
+    expect((await call("GET", `/requests/${randomUUID()}`, operator)).status).toBe(404);
+    expect((await call("GET", "/requests/not-an-id", operator)).status).toBe(400);
   });
 
-  it("disables a person until a date, and enables them again, emailing them each time", async () => {
-    const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  it("files a disable with its end and reason, and checks them", async () => {
     const sent = h.emails.length;
-    const disabled = await call("POST", "/users/disable", operator, {
+    const until = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const filed = await call("POST", "/users/disable", operator, {
       userId: personId,
       until: until.toISOString(),
       reason: "Unpaid invoices",
     });
-    expect(disabled.status).toBe(200);
-    const found = await call("GET", `/users?id=${personId}`, reader);
-    expect(found.body.user).toMatchObject({
-      status: "disabled",
-      disabledUntil: until.toISOString(),
+    expect(filed.status).toBe(202);
+    expect(filed.body.request).toMatchObject({
+      action: "user.disable",
+      status: "pending",
+      until: until.toISOString(),
     });
-    // The reason is for the admins: not in what the API shows.
-    expect(JSON.stringify(found.body)).not.toContain("Unpaid");
-
-    const signIn = await h.browser("203.0.113.153").request("POST", "/api/auth/sign-in/email", {
-      json: { email: personEmail, password: personPassword },
-    });
-    expect(signIn.status).toBe(403);
+    // Filed within minutes of the sign-out: the admins' first email covers it.
     await h.settled();
-    expect(h.emails.slice(sent).map((email) => email.to)).toEqual([personEmail]);
-
-    expect((await call("POST", "/users/enable", operator, { userId: personId })).status).toBe(200);
+    expect(h.emails.slice(sent).filter((email) => email.to === adminEmail)).toEqual([]);
+    // The reason is for the admins: not in what the API shows.
+    expect(JSON.stringify(filed.body)).not.toContain("Unpaid");
     expect((await call("GET", `/users?id=${personId}`, reader)).body.user).toMatchObject({
       status: "active",
-      disabledUntil: null,
     });
-    await h.settled();
-    expect(h.emails.slice(sent).map((email) => email.to)).toEqual([personEmail, personEmail]);
 
-    const { rows } = await h.sql(
-      "select action, detail from admin_actions where target_user_id = $1 and actor_client_id is not null order by created_at",
-      [personId],
-    );
-    expect(rows).toEqual([
-      { action: "user.sign_out", detail: null },
-      { action: "user.disable", detail: until.toISOString() },
-      { action: "user.enable", detail: null },
-    ]);
-  });
-
-  it("refuses a disable that ends in the past or more than a year ahead", async () => {
-    for (const until of [
+    for (const bad of [
       new Date(Date.now() - 60_000).toISOString(),
       new Date(Date.now() + 400 * 24 * 60 * 60 * 1000).toISOString(),
       "tomorrow",
     ]) {
-      const refused = await call("POST", "/users/disable", operator, { userId: personId, until });
+      const refused = await call("POST", "/users/disable", operator, {
+        userId: personId,
+        until: bad,
+      });
       expect(refused.status).toBe(400);
     }
     expect((await call("POST", "/users/disable", operator, { userId: randomUUID() })).status).toBe(
       404,
+    );
+  });
+
+  it("only asks to enable an account a service's request disabled", async () => {
+    const active = await call("POST", "/users/enable", operator, { userId: personId });
+    expect(active.status).toBe(409);
+    expect(active.body.error).toBe("not_disabled");
+
+    // Disabled by an admin on the admin pages: it stays until an admin lifts it there.
+    await h.sql("update users set banned = true where id = $1", [personId]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, actor_user_id) values ('user.disable', $1, $2)",
+      [personId, adminId],
+    );
+    const byAdmin = await call("POST", "/users/enable", operator, { userId: personId });
+    expect(byAdmin.status).toBe(409);
+    expect(byAdmin.body.error).toBe("disabled_by_admin");
+
+    // Disabled by an approved request: a service may ask to lift it.
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, actor_user_id, actor_client_id) values ('user.disable', $1, $2, $3)",
+      [personId, adminId, as("Operator console").clientId],
+    );
+    expect((await call("POST", "/users/enable", operator, { userId: personId })).status).toBe(202);
+    await h.sql("update users set banned = false where id = $1", [personId]);
+  });
+
+  it(`emails the admins again once the service was quiet for ${NOTIFY_QUIET_MINUTES} minutes`, async () => {
+    await h.sql(
+      "update management_requests set created_at = created_at - interval '1 hour' where client_id = $1",
+      [as("Operator console").clientId],
+    );
+    await h.sql(
+      "insert into users (email, name, email_verified) values ('lin@localtest.me', 'Lin Quiet', true)",
+    );
+    const lookup = await call("GET", "/users?email=lin%40localtest.me", reader);
+    const linId = (lookup.body.user as { id: string }).id;
+    const sent = h.emails.length;
+    const filed = await call("POST", "/users/disable", operator, {
+      userId: linId,
+      reason: "Left the company",
+    });
+    expect(filed.status).toBe(202);
+    await h.settled();
+    const [told] = h.emails.slice(sent).filter((email) => email.to === adminEmail);
+    expect(told?.text).toContain(
+      "Operator console asked to disable Lin Quiet (lin@localtest.me), until an admin enables it.",
+    );
+    expect(told?.text).toContain("Their reason: Left the company");
+    expect(told?.text).toMatch(/\d+ requests are waiting for an administrator now/);
+  });
+
+  it(`keeps at most ${MAX_PENDING_PER_CLIENT} requests waiting per service`, async () => {
+    await h.sql(
+      "insert into users (email, name, email_verified) select 'bulk' || g || '@localtest.me', 'Bulk', true from generate_series(1, $1::int) g",
+      [MAX_PENDING_PER_CLIENT],
+    );
+    await h.sql(
+      `insert into management_requests (action, target_user_id, client_id, expires_at)
+       select 'user.sign_out', id, $1, now() + interval '1 day' from users where email like 'bulk%'`,
+      [as("Second console").clientId],
+    );
+    const refused = await call("POST", "/users/sign-out", second, { userId: personId });
+    expect(refused.status).toBe(429);
+    expect(refused.body.error).toBe("too_many_pending");
+    // Another service is unaffected.
+    expect((await call("POST", "/users/sign-out", operator, { userId: personId })).status).toBe(
+      202,
     );
   });
 });
