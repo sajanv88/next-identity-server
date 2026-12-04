@@ -17,6 +17,10 @@ import ExistingAccount, {
   existingAccountSubject,
 } from "./emails/existing-account";
 import MagicLink, { type MagicLinkProps, magicLinkSubject } from "./emails/magic-link";
+import ManagementRequest, {
+  type ManagementRequestProps,
+  managementRequestSubject,
+} from "./emails/management-request";
 import ResetPassword, {
   type ResetPasswordProps,
   resetPasswordSubject,
@@ -76,4 +80,8 @@ export function twoFactorResetTemplate(props: TwoFactorResetProps): Promise<Emai
 
 export function accountDeletedTemplate(props: AccountDeletedProps): Promise<EmailContent> {
   return renderEmail(accountDeletedSubject, props.appName, <AccountDeleted {...props} />);
+}
+
+export function managementRequestTemplate(props: ManagementRequestProps): Promise<EmailContent> {
+  return renderEmail(managementRequestSubject, props.appName, <ManagementRequest {...props} />);
 }
