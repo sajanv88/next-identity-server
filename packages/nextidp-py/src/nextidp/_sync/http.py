@@ -68,12 +68,20 @@ class Http:
     ) -> Answer:
         return self._send("POST", url, headers, form)
 
+    def post_json(
+        self, url: str, body: Mapping[str, object], headers: Mapping[str, str] | None = None
+    ) -> Answer:
+        """A JSON body, never retried, like the form posts."""
+        return self._send("POST", url, headers, json=body)
+
     def _send(
         self,
         method: str,
         url: str,
         headers: Mapping[str, str] | None,
         form: Mapping[str, str] | None = None,
+        *,
+        json: Mapping[str, object] | None = None,
     ) -> Answer:
         try:
             response = self._client.request(
@@ -81,6 +89,7 @@ class Http:
                 url,
                 headers={"Accept": "application/json", **(headers or {})},
                 data=dict(form) if form is not None else None,
+                json=dict(json) if json is not None else None,
                 follow_redirects=False,
             )
         except httpx.HTTPError as error:

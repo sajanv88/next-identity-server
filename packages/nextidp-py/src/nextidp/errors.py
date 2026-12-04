@@ -59,6 +59,8 @@ IdpErrorCode = Literal[
     "insufficient_scope",
     "service_token_failed",
     "token_exchange_failed",
+    "management_refused",
+    "management_unavailable",
 ]
 """Why something failed: a ``SignInErrorCode``, or one of these.
 
@@ -74,6 +76,8 @@ IdpErrorCode = Literal[
 - ``insufficient_scope``: the access token lacks a scope the route needs (403).
 - ``service_token_failed``: the token endpoint refused this service's client credentials.
 - ``token_exchange_failed``: the token endpoint refused a token exchange (RFC 8693).
+- ``management_refused``: the management API refused a call; ``ManagementError.refusal`` says why.
+- ``management_unavailable``: the management API didn't answer.
 """
 
 TOKEN_ERROR_CODES: frozenset[IdpErrorCode] = frozenset(
