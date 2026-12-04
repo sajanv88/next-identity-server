@@ -8,6 +8,7 @@ import { parseEnv } from "@/shared/config/env-schema";
 import { parseProvisionFile, provision } from "./provision-core";
 import {
   EXAMPLE_MCP_SCOPE,
+  exampleManagementClient,
   exampleMcpClient,
   exampleMcpResources,
   examplePyClient,
@@ -66,6 +67,30 @@ async function main(): Promise<void> {
   EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}
   EXAMPLE_PY_CLIENT_SECRET=${pyClient.clientSecret}`
         : `For apps/example-py: EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
+    );
+  }
+
+  // A service that manages accounts, when the management API is on (the E2E suite plays it).
+  const { managementResource } = parsed.env.oauth;
+  if (managementResource) {
+    const [operatorConsole] = await provision(auth, db, {
+      adminEmail: email,
+      file: parseProvisionFile({ clients: [exampleManagementClient(managementResource)] }),
+      oauth: parsed.env.oauth,
+    });
+    if (operatorConsole) {
+      say(`Example operator console (management API): ${operatorConsole.status}.`);
+      say(
+        operatorConsole.clientSecret
+          ? `For a service calling the management API (the secret is shown only now):
+  EXAMPLE_MANAGEMENT_CLIENT_ID=${operatorConsole.clientId}
+  EXAMPLE_MANAGEMENT_CLIENT_SECRET=${operatorConsole.clientSecret}`
+          : `For a service calling the management API: EXAMPLE_MANAGEMENT_CLIENT_ID=${operatorConsole.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
+      );
+    }
+  } else {
+    say(
+      "Example operator console: skipped. To try the management API, set MANAGEMENT_API=true and run the seed again.",
     );
   }
 

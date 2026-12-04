@@ -24,6 +24,8 @@ export type World = {
     accessToken?: string;
     toolResult?: unknown;
   };
+  /** A service's part on the management API: its token, and the request it filed. */
+  management?: { token: string; requestId?: string | undefined };
   /** Someone an admin manages in the scenario ("they"), and their own browser. */
   someone?: Person;
   theirDevice?: Page;

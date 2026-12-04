@@ -25,6 +25,8 @@ Each scenario creates its own accounts (`e2e-…@example.com`) and OIDC clients,
 DATABASE_URL=postgres://app:app@127.0.0.1:5432/auth-server pnpm test:e2e
 ```
 
+Some features need a setting and a client the seed prints: `08-mcp.feature` (`OAUTH_RESOURCES`, see apps/example-mcp), `09-python.feature` (`EXAMPLE_PY_CLIENT_*`) and `10-management.feature` (`MANAGEMENT_API=true`, then the `EXAMPLE_MANAGEMENT_CLIENT_*` that `pnpm db:seed` prints). Each is skipped without them.
+
 ## How it works
 
 - **Email.** The auth server runs with `EMAIL_PROVIDER=console` and prints each email. The

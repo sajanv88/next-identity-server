@@ -7,6 +7,7 @@ import {
 } from "@repo/db";
 import type { Auth } from "@/shared/auth/auth-config";
 import { oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
+import { MANAGEMENT_SCOPES } from "@/shared/config/management";
 
 // The local seed: an admin, and the example client's OIDC registration. Everything goes
 // through Better Auth as the app does it (sign-up, sign-in, the plugin's admin endpoint), except
@@ -128,6 +129,19 @@ export function examplePyClient(origin: string) {
     name: "Example Python app",
     redirectUris: [`${base}/auth/callback`],
     postLogoutRedirectUris: [`${base}/`],
+  };
+}
+
+/**
+ * A service that manages accounts through the management API (MANAGEMENT_API=true), as a
+ * product's operator console would: both scopes, the API, nothing else. The E2E suite plays it.
+ */
+export function exampleManagementClient(resource: string) {
+  return {
+    type: "machine" as const,
+    name: "Example operator console",
+    scopes: [MANAGEMENT_SCOPES.read, MANAGEMENT_SCOPES.manage],
+    resources: [resource],
   };
 }
 
