@@ -1,0 +1,6 @@
+@use "abstracts" as a;
+
+.sso-sign-in-screen {
+  display: grid;
+  gap: a.space(5);
+}

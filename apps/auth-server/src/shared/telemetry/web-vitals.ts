@@ -16,6 +16,7 @@ export const KNOWN_ROUTES = [
   "/forgot-password",
   "/reset-password",
   "/magic-link",
+  "/login/sso",
   "/two-factor",
   "/verify-email",
   "/consent",
@@ -24,6 +25,8 @@ export const KNOWN_ROUTES = [
   "/account/security/sessions",
   "/admin/clients",
   "/admin/requests",
+  "/admin/sso",
+  "/admin/sso/[providerId]",
   "/admin/users",
   "/admin/users/[id]",
 ] as const;
@@ -31,6 +34,7 @@ export const KNOWN_ROUTES = [
 /** The pages with a dynamic segment, and the paths that are one of them. */
 const DYNAMIC_ROUTES: { route: (typeof KNOWN_ROUTES)[number]; path: RegExp }[] = [
   { route: "/admin/users/[id]", path: /^\/admin\/users\/[0-9a-f-]{36}$/ },
+  { route: "/admin/sso/[providerId]", path: /^\/admin\/sso\/[a-z0-9][a-z0-9-]{0,62}$/ },
 ];
 
 const NAVIGATION_TYPES = [

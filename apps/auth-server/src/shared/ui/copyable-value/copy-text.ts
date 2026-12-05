@@ -1,6 +1,6 @@
 import { toast } from "@nuvui/react";
 
-// Copying a client ID or secret, for the client components that show them.
+// Copying a value someone pastes elsewhere: a client ID, a secret, an address for an IdP.
 
 function selectContents(element: HTMLElement): Selection | null {
   const selection = window.getSelection();

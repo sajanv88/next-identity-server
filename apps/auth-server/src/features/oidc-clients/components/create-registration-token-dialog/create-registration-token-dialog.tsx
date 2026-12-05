@@ -31,6 +31,7 @@ import {
 } from "@nuvui/react";
 import Form from "next/form";
 import { useActionState, useEffect, useRef } from "react";
+import { CopyableValue } from "@/shared/ui/copyable-value/copyable-value";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
 import { createRegistrationTokenAction } from "../../actions/registration-tokens";
@@ -40,7 +41,6 @@ import {
   TOKEN_LIFETIMES,
 } from "../../schemas/registration-token";
 import type { CreateRegistrationTokenState } from "../../types";
-import { CopyableValue } from "../copyable-value/copyable-value";
 import "./create-registration-token-dialog.scss";
 
 const FORM_ID = "create-registration-token-form";

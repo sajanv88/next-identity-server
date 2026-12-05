@@ -17,6 +17,7 @@ export const CAPTCHA_ENDPOINTS = [
   "/sign-up/email",
   "/sign-in/email",
   "/sign-in/magic-link",
+  "/sign-in/sso",
   "/request-password-reset",
   "/reset-password",
   "/send-verification-email",

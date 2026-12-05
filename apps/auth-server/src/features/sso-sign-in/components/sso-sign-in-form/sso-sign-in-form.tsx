@@ -1,0 +1,62 @@
+"use client";
+
+import {
+  Alert,
+  AlertDescription,
+  Field,
+  FieldControl,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+} from "@nuvui/react";
+import { useActionState } from "react";
+import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
+import { LeavingFor } from "@/shared/ui/leaving-for/leaving-for";
+import { Turnstile } from "@/shared/ui/turnstile/turnstile";
+import { ssoSignInAction } from "../../actions/sso-sign-in";
+import type { SsoSignInContext, SsoSignInState } from "../../types";
+
+const INITIAL: SsoSignInState = { status: "editing", attempt: 0, email: "" };
+
+/** The work email, then the company's own sign-in page. */
+export function SsoSignInForm({
+  oidcQuery,
+  returnTo,
+}: Pick<SsoSignInContext, "oidcQuery" | "returnTo">) {
+  const [state, action, pending] = useActionState(ssoSignInAction, INITIAL);
+
+  if (state.status === "leaving") {
+    return <LeavingFor url={state.url} title={`Taking you to ${state.providerName}`} />;
+  }
+
+  return (
+    <AuthForm key={state.attempt} action={action} focus={state.error ? "email" : undefined}>
+      <input type="hidden" name="oidcQuery" value={oidcQuery} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      {state.formError ? (
+        <Alert intent="danger">
+          <AlertDescription>{state.formError}</AlertDescription>
+        </Alert>
+      ) : null}
+      <Field required>
+        <FieldLabel>Work email</FieldLabel>
+        <FieldControl>
+          <Input
+            type="email"
+            name="email"
+            autoComplete="email"
+            inputMode="email"
+            defaultValue={state.email}
+          />
+        </FieldControl>
+        <FieldDescription>We'll send you to your company's sign-in page.</FieldDescription>
+        <FieldError>{state.error}</FieldError>
+      </Field>
+      <Turnstile />
+      <SubmitButton pending={pending} pendingLabel="Finding your company…">
+        Continue
+      </SubmitButton>
+    </AuthForm>
+  );
+}

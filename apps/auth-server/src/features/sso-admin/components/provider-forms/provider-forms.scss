@@ -1,0 +1,25 @@
+@use "abstracts" as a;
+
+.provider-forms {
+  &__form {
+    display: grid;
+    gap: a.space(5);
+  }
+
+  &__option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: a.space(3);
+    align-items: start;
+  }
+
+  &__label {
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__hint {
+    margin: a.space(1) 0 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+}
