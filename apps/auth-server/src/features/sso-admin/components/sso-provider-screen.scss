@@ -1,0 +1,55 @@
+@use "abstracts" as a;
+
+.sso-provider-screen {
+  display: grid;
+  gap: a.space(6);
+
+  &__stack {
+    display: grid;
+    gap: a.space(5);
+  }
+
+  &__facts {
+    display: grid;
+    gap: a.space(1) a.space(4);
+    margin: 0;
+
+    @include a.breakpoint("sm") {
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-items: center;
+    }
+  }
+
+  &__term {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  &__detail {
+    margin: 0;
+    min-inline-size: 0;
+  }
+
+  &__value {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__domain {
+    display: grid;
+    gap: a.space(3);
+  }
+
+  &__domain-name {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    align-items: center;
+    overflow-wrap: anywhere;
+  }
+
+  &__danger {
+    --nuv-card-border: var(--color-danger);
+  }
+}

@@ -36,6 +36,7 @@ export default async function SignedInLayout({ children }: { children: ReactNode
           { href: "/admin/users", label: "Users" },
           ...requests,
           { href: "/admin/clients", label: "OIDC clients" },
+          { href: "/admin/sso", label: "Single sign-on" },
         ] satisfies ShellLink[])
       : []),
   ];

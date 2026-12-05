@@ -1,0 +1,15 @@
+@use "abstracts" as a;
+
+.delete-provider-dialog {
+  &__form {
+    display: grid;
+    gap: a.space(4);
+    margin-block-start: a.space(4);
+  }
+
+  &__code {
+    font-family: var(--font-mono);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+  }
+}
