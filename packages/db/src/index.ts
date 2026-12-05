@@ -83,7 +83,27 @@ export {
   type SessionSummary,
 } from "./queries/sessions";
 export {
+  deleteSsoProvider,
+  emailInSsoDomains,
+  endSsoProviderSessions,
+  findSsoProviderForEmail,
+  getSsoProvider,
+  listSsoProviders,
+  markSsoProviderDomainsVerified,
+  type SsoProtocol,
+  type SsoProviderDetail,
+  type SsoProviderSummary,
+  setSsoProviderDomains,
+  setSsoProviderOidcConfig,
+  ssoDomains,
+  ssoProviderIdTaken,
+  ssoProvidersReady,
+  ssoProvidersWithDomains,
+  updateSsoProvider,
+} from "./queries/sso-providers";
+export {
   activeAdminEmails,
+  confirmUserEmail,
   getUserSecurityByEmail,
   type UserAccess,
   type UserSecurity,

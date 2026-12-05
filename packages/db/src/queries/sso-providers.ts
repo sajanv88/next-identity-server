@@ -1,0 +1,237 @@
+import { and, count, desc, eq, isNotNull } from "drizzle-orm";
+import type { Executor } from "../executor";
+import { accounts, sessions, ssoProviders } from "../schema";
+
+// Company identity providers (@better-auth/sso's rows), for the admin screen and the sign-in
+// policy. The plugin adds providers and signs people in through them; everything an admin
+// changes afterwards goes through these, because the plugin only lets the admin who added a
+// provider change it, and here every admin shares them.
+
+export type SsoProtocol = "oidc" | "saml";
+
+export type SsoProviderSummary = {
+  providerId: string;
+  name: string;
+  protocol: SsoProtocol;
+  issuer: string;
+  domains: string[];
+  domainVerified: boolean;
+  disabled: boolean;
+  enforced: boolean;
+  allowSignUp: boolean;
+  accounts: number;
+  createdAt: Date;
+};
+
+export type SsoProviderDetail = SsoProviderSummary & {
+  oidcConfig: string | null;
+  samlConfig: string | null;
+};
+
+/** The plugin keeps a provider's domains as one comma-separated string. */
+export function ssoDomains(domain: string): string[] {
+  return domain
+    .split(",")
+    .map((item) => item.trim().toLowerCase())
+    .filter((item) => item !== "");
+}
+
+/** Whether an address is at one of the domains or below one, as the plugin matches them. */
+export function emailInSsoDomains(email: string, domains: readonly string[]): boolean {
+  const at = email.lastIndexOf("@");
+  if (at < 0) return false;
+  const host = email.slice(at + 1).toLowerCase();
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+const columns = {
+  providerId: ssoProviders.providerId,
+  name: ssoProviders.name,
+  issuer: ssoProviders.issuer,
+  domain: ssoProviders.domain,
+  domainVerified: ssoProviders.domainVerified,
+  disabled: ssoProviders.disabled,
+  enforced: ssoProviders.enforced,
+  allowSignUp: ssoProviders.allowSignUp,
+  oidcConfig: ssoProviders.oidcConfig,
+  samlConfig: ssoProviders.samlConfig,
+  createdAt: ssoProviders.createdAt,
+  accounts: count(accounts.id),
+};
+
+type Row = Awaited<ReturnType<typeof selectProviders>>[number];
+
+function detail(row: Row): SsoProviderDetail {
+  const { domain, ...rest } = row;
+  return {
+    ...rest,
+    protocol: row.samlConfig ? "saml" : "oidc",
+    domains: ssoDomains(domain),
+    accounts: Number(row.accounts),
+  };
+}
+
+function summary(row: Row): SsoProviderSummary {
+  const { oidcConfig: _oidc, samlConfig: _saml, ...rest } = detail(row);
+  return rest;
+}
+
+function selectProviders(db: Executor) {
+  return db
+    .select(columns)
+    .from(ssoProviders)
+    .leftJoin(accounts, eq(accounts.providerId, ssoProviders.providerId))
+    .groupBy(ssoProviders.id);
+}
+
+/** Every provider, newest first, with how many accounts sign in through it. */
+export async function listSsoProviders(db: Executor): Promise<SsoProviderSummary[]> {
+  const rows = await selectProviders(db).orderBy(desc(ssoProviders.createdAt));
+  return rows.map(summary);
+}
+
+export async function getSsoProvider(
+  db: Executor,
+  providerId: string,
+): Promise<SsoProviderDetail | undefined> {
+  const [row] = await selectProviders(db).where(eq(ssoProviders.providerId, providerId));
+  return row ? detail(row) : undefined;
+}
+
+/** Whether any provider can sign people in: enabled, with its domains verified. */
+export async function ssoProvidersReady(db: Executor): Promise<boolean> {
+  const [row] = await db
+    .select({ id: ssoProviders.id })
+    .from(ssoProviders)
+    .where(and(eq(ssoProviders.disabled, false), eq(ssoProviders.domainVerified, true)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** The enabled provider with a verified domain this address is at, if any. */
+export async function findSsoProviderForEmail(
+  db: Executor,
+  email: string,
+): Promise<{ providerId: string; name: string; enforced: boolean } | undefined> {
+  const rows = await db
+    .select({
+      providerId: ssoProviders.providerId,
+      name: ssoProviders.name,
+      domain: ssoProviders.domain,
+      enforced: ssoProviders.enforced,
+    })
+    .from(ssoProviders)
+    .where(and(eq(ssoProviders.disabled, false), eq(ssoProviders.domainVerified, true)));
+  const found = rows.find((row) => emailInSsoDomains(email, ssoDomains(row.domain)));
+  return found && { providerId: found.providerId, name: found.name, enforced: found.enforced };
+}
+
+/** The providers, other than `except`, that already have one of these domains. */
+export async function ssoProvidersWithDomains(
+  db: Executor,
+  domains: readonly string[],
+  except?: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ providerId: ssoProviders.providerId, domain: ssoProviders.domain })
+    .from(ssoProviders);
+  return rows
+    .filter((row) => row.providerId !== except)
+    .filter((row) => ssoDomains(row.domain).some((domain) => domains.includes(domain)))
+    .map((row) => row.providerId);
+}
+
+export async function ssoProviderIdTaken(db: Executor, providerId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: ssoProviders.id })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.providerId, providerId));
+  return row !== undefined;
+}
+
+export async function updateSsoProvider(
+  db: Executor,
+  providerId: string,
+  changes: Partial<{ name: string; disabled: boolean; enforced: boolean; allowSignUp: boolean }>,
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set(changes)
+    .where(eq(ssoProviders.providerId, providerId))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** New domains are unverified until their DNS records are checked again. */
+export async function setSsoProviderDomains(
+  db: Executor,
+  providerId: string,
+  domains: readonly string[],
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ domain: domains.join(","), domainVerified: false })
+    .where(eq(ssoProviders.providerId, providerId))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Marks the domains verified, unless they changed since they were checked. */
+export async function markSsoProviderDomainsVerified(
+  db: Executor,
+  providerId: string,
+  domains: readonly string[],
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ domainVerified: true })
+    .where(and(eq(ssoProviders.providerId, providerId), eq(ssoProviders.domain, domains.join(","))))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+export async function setSsoProviderOidcConfig(
+  db: Executor,
+  providerId: string,
+  oidcConfig: string,
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ oidcConfig })
+    .where(and(eq(ssoProviders.providerId, providerId), isNotNull(ssoProviders.oidcConfig)))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Ends every session that came through the provider; returns whose they were. */
+export async function endSsoProviderSessions(db: Executor, providerId: string): Promise<string[]> {
+  const ended = await db
+    .delete(sessions)
+    .where(eq(sessions.ssoProviderId, providerId))
+    .returning({ userId: sessions.userId });
+  return [...new Set(ended.map((row) => row.userId))];
+}
+
+/**
+ * Deletes the provider, the accounts that sign in through it and the sessions that came
+ * through it, at once. Returns the people they belonged to, or undefined if there's no such
+ * provider. Their users stay: a password or another provider may still be theirs.
+ */
+export async function deleteSsoProvider(
+  db: Executor,
+  providerId: string,
+): Promise<string[] | undefined> {
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(ssoProviders)
+      .where(eq(ssoProviders.providerId, providerId))
+      .returning({ id: ssoProviders.id });
+    if (deleted.length === 0) return undefined;
+    const linked = await tx
+      .delete(accounts)
+      .where(eq(accounts.providerId, providerId))
+      .returning({ userId: accounts.userId });
+    const ended = await endSsoProviderSessions(tx, providerId);
+    return [...new Set([...linked.map((row) => row.userId), ...ended])];
+  });
+}
