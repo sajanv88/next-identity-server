@@ -16,6 +16,7 @@ export const KNOWN_ROUTES = [
   "/forgot-password",
   "/reset-password",
   "/magic-link",
+  "/login/sso",
   "/two-factor",
   "/verify-email",
   "/consent",

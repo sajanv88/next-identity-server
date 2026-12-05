@@ -24,6 +24,11 @@ export function LoginScreen({
           <p>
             <TextLink href={context.magicLinkHref}>Email me a sign-in link instead</TextLink>
           </p>
+          {context.ssoHref ? (
+            <p>
+              <TextLink href={context.ssoHref}>Sign in with single sign-on</TextLink>
+            </p>
+          ) : null}
           <p>
             New here? <TextLink href={context.signUpHref}>Create an account</TextLink>
           </p>

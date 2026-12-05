@@ -32,5 +32,7 @@ export type LoginContext = {
   restartUrl?: string | undefined;
   signUpHref: Route;
   magicLinkHref: Route;
+  /** /login/sso, when a company's identity provider can sign people in. */
+  ssoHref?: Route | undefined;
   forgotPasswordHref: Route;
 };

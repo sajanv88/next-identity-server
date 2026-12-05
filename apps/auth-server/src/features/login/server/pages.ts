@@ -1,4 +1,5 @@
 import "server-only";
+import { db, ssoProvidersReady } from "@repo/db";
 import { authPageHref } from "@/shared/auth/auth-pages";
 import {
   authorizeUrlFrom,
@@ -43,6 +44,7 @@ export async function loginPageContext(searchParams: SearchParams): Promise<Logi
     restartUrl,
     signUpHref: authPageHref("signup", oidcQuery),
     magicLinkHref: authPageHref("magicLink", carry),
+    ssoHref: (await ssoProvidersReady(db)) ? authPageHref("sso", carry) : undefined,
     forgotPasswordHref: authPageHref("forgotPassword", carry),
   };
 }

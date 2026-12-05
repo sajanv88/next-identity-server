@@ -7,6 +7,7 @@ export const AUTH_PAGES = {
   forgotPassword: "/forgot-password",
   resetPassword: "/reset-password",
   magicLink: "/magic-link",
+  sso: "/login/sso",
   twoFactor: "/two-factor",
   consent: "/consent",
 } as const;
