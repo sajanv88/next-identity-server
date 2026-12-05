@@ -29,6 +29,7 @@ export default function TwoFactorReset({
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={settingsUrl}
       preview={`An administrator turned off two-factor authentication for your ${appName} account.`}
       heading={twoFactorResetSubject}
     >

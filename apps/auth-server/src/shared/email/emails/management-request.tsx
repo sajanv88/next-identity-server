@@ -41,6 +41,7 @@ export default function ManagementRequest({
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={requestsUrl}
       preview={`${service} asked to ${asked}.`}
       heading={managementRequestSubject}
     >

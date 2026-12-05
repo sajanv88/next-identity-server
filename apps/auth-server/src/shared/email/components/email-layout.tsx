@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Body,
   Button,
+  Column,
   Container,
   Head,
   Heading,
@@ -10,6 +11,7 @@ import {
   Img,
   Link,
   Preview,
+  Row,
   Section,
   Text,
 } from "react-email";
@@ -17,10 +19,11 @@ import {
 // Email clients ignore stylesheets and CSS variables, so every style is inline, in hex: nuvui's
 // default light theme (Tailwind's palette), the colours of the sign-in pages.
 const color = {
-  background: "#f9fafb", // gray-50
+  background: "#f3f4f6", // gray-100
   surface: "#ffffff",
   foreground: "#030712", // gray-950
   muted: "#4a5565", // gray-600
+  subtle: "#6a7282", // gray-500
   border: "#e5e7eb", // gray-200
   primary: "#155dfc", // blue-600
   primaryForeground: "#ffffff",
@@ -51,59 +54,70 @@ function emailLogo(logoUrl: string | undefined): string | undefined {
   return new URL(logoUrl).pathname.toLowerCase().endsWith(".svg") ? undefined : logoUrl;
 }
 
+/** The logo and the name, side by side in a table row, the one layout every mail app centres. */
+function EmailHeader({ appName, logoUrl }: Brand) {
+  const logo = emailLogo(logoUrl);
+  const name = (
+    <span style={{ fontSize: 16, lineHeight: "24px", fontWeight: 600, color: color.foreground }}>
+      {appName}
+    </span>
+  );
+  return (
+    <Section data-skip-in-text="true" style={{ padding: "0 4px 20px" }}>
+      {logo ? (
+        <Row>
+          <Column style={{ width: 40, verticalAlign: "middle" }}>
+            <Img src={logo} alt="" width={32} height={32} style={{ display: "block" }} />
+          </Column>
+          <Column style={{ verticalAlign: "middle" }}>{name}</Column>
+        </Row>
+      ) : (
+        name
+      )}
+    </Section>
+  );
+}
+
 /**
- * Every email: the inbox preview line, the logo and name, a heading, the content, and the name
- * again as the sign-off. The header is left out of the plain-text part, which starts at the
- * heading.
+ * Every email: the inbox preview line, the logo and name, then a card with the heading and the
+ * content. Under the card, the address to paste when the button doesn't work (`fallbackUrl`,
+ * the action's address), and the name again as the sign-off. The plain-text part starts at the
+ * heading and leaves out the header and that address, which its link already is.
  */
 export function EmailLayout({
   appName,
   logoUrl,
   preview,
   heading,
+  fallbackUrl,
   children,
-}: Brand & { preview: string; heading: string; children: ReactNode }) {
-  const logo = emailLogo(logoUrl);
+}: Brand & {
+  preview: string;
+  heading: string;
+  fallbackUrl?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <Html lang="en" dir="ltr">
       <Head />
       <Preview>{preview}</Preview>
       <Body style={{ margin: 0, backgroundColor: color.background, fontFamily: font }}>
-        <Container style={{ maxWidth: 560, padding: "32px 16px" }}>
-          <Section data-skip-in-text="true" style={{ paddingBottom: 16 }}>
-            {logo ? (
-              <Img
-                src={logo}
-                alt=""
-                height={32}
-                style={{ display: "inline-block", height: 32, width: "auto", marginRight: 8 }}
-              />
-            ) : null}
-            <span
-              style={{
-                fontSize: 16,
-                fontWeight: 600,
-                color: color.foreground,
-                verticalAlign: "middle",
-              }}
-            >
-              {appName}
-            </span>
-          </Section>
+        <Container style={{ maxWidth: 560, padding: "40px 16px" }}>
+          <EmailHeader appName={appName} logoUrl={logoUrl} />
           <Section
             style={{
               backgroundColor: color.surface,
               border: `1px solid ${color.border}`,
-              borderRadius: 8,
-              padding: "32px 32px 16px",
+              borderRadius: 12,
+              padding: "36px 32px 20px",
             }}
           >
             <Heading
               as="h1"
               style={{
-                margin: "0 0 16px",
-                fontSize: 20,
-                lineHeight: "28px",
+                margin: "0 0 12px",
+                fontSize: 22,
+                lineHeight: "30px",
                 fontWeight: 600,
                 color: color.foreground,
               }}
@@ -112,11 +126,34 @@ export function EmailLayout({
             </Heading>
             {children}
           </Section>
-          <Text
-            style={{ margin: "16px 0 0", fontSize: 12, lineHeight: "16px", color: color.muted }}
-          >
-            {appName}
-          </Text>
+          <Section style={{ padding: "20px 4px 0" }}>
+            {fallbackUrl ? (
+              <Text
+                data-skip-in-text="true"
+                style={{
+                  margin: "0 0 12px",
+                  fontSize: 12,
+                  lineHeight: "18px",
+                  color: color.subtle,
+                }}
+              >
+                Button not working? Paste this address into your browser:{" "}
+                <Link
+                  href={fallbackUrl}
+                  style={{
+                    color: color.subtle,
+                    textDecoration: "none",
+                    wordBreak: "break-all",
+                  }}
+                >
+                  {fallbackUrl}
+                </Link>
+              </Text>
+            ) : null}
+            <Text style={{ margin: 0, fontSize: 12, lineHeight: "18px", color: color.subtle }}>
+              {appName}
+            </Text>
+          </Section>
         </Container>
       </Body>
     </Html>
@@ -126,7 +163,7 @@ export function EmailLayout({
 /** A paragraph of the email's body. */
 export function EmailText({ children }: { children: ReactNode }) {
   return (
-    <Text style={{ margin: "0 0 16px", fontSize: 14, lineHeight: "20px", color: color.foreground }}>
+    <Text style={{ margin: "0 0 16px", fontSize: 15, lineHeight: "24px", color: color.foreground }}>
       {children}
     </Text>
   );
@@ -135,15 +172,15 @@ export function EmailText({ children }: { children: ReactNode }) {
 /** The small print under the action: how long the link works, what to do if it wasn't you. */
 export function EmailNote({ children }: { children: ReactNode }) {
   return (
-    <Text style={{ margin: "0 0 16px", fontSize: 12, lineHeight: "16px", color: color.muted }}>
+    <Text style={{ margin: "0 0 16px", fontSize: 13, lineHeight: "20px", color: color.muted }}>
       {children}
     </Text>
   );
 }
 
 /**
- * The one thing to do: a button, and the address to copy for when the button doesn't work. The
- * plain-text part keeps the button's label and address ("Sign in https://…"), not the copy.
+ * The one thing to do, as a button. Pass the same address to `EmailLayout`'s `fallbackUrl` for
+ * the copy under the card. The plain-text part keeps the label and address ("Sign in https://…").
  */
 export function EmailAction({ href, children }: { href: string; children: string }) {
   return (
@@ -154,9 +191,10 @@ export function EmailAction({ href, children }: { href: string; children: string
           style={{
             backgroundColor: color.primary,
             color: color.primaryForeground,
-            borderRadius: 6,
-            padding: "10px 16px",
-            fontSize: 14,
+            borderRadius: 8,
+            padding: "12px 24px",
+            fontSize: 15,
+            lineHeight: "20px",
             fontWeight: 600,
             textDecoration: "none",
           }}
@@ -164,16 +202,6 @@ export function EmailAction({ href, children }: { href: string; children: string
           {children}
         </Button>
       </Section>
-      <Text
-        data-skip-in-text="true"
-        style={{ margin: "0 0 16px", fontSize: 12, lineHeight: "16px", color: color.muted }}
-      >
-        Or copy this address into your browser:
-        <br />
-        <Link href={href} style={{ color: color.primary, wordBreak: "break-all" }}>
-          {href}
-        </Link>
-      </Text>
       <Hr
         data-skip-in-text="true"
         style={{ borderTop: `1px solid ${color.border}`, margin: "0 0 16px" }}

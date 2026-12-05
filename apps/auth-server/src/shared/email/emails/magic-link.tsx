@@ -17,6 +17,7 @@ export default function MagicLink({ appName, logoUrl, url, expiresInMinutes }: M
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={url}
       preview={`Use this link to sign in to ${appName}.`}
       heading={magicLinkSubject}
     >
