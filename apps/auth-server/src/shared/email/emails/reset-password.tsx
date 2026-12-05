@@ -22,6 +22,7 @@ export default function ResetPassword({
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={url}
       preview={`Someone asked to reset the password for your ${appName} account.`}
       heading={resetPasswordSubject}
     >

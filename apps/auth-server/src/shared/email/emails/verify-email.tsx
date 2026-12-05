@@ -17,6 +17,7 @@ export default function VerifyEmail({ appName, logoUrl, url, expiresInMinutes }:
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={url}
       preview={`Confirm your email address to finish creating your ${appName} account.`}
       heading={verifyEmailSubject}
     >

@@ -16,6 +16,7 @@ export default function AccountEnabled({ appName, logoUrl, loginUrl }: AccountEn
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={loginUrl}
       preview={`You can sign in to ${appName} again.`}
       heading={accountEnabledSubject}
     >

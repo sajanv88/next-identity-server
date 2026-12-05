@@ -22,6 +22,7 @@ export default function ExistingAccount({
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      fallbackUrl={loginUrl}
       preview={`Someone tried to create a ${appName} account with this email address.`}
       heading={existingAccountSubject}
     >
