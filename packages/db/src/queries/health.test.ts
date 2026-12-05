@@ -65,13 +65,23 @@ describe("pingDatabase", () => {
   });
 
   it("shares a query that never settles for a while only, then asks again", async () => {
-    const execute = vi.fn(() => new Promise(() => {}));
-    const stuck = executor(execute);
-    expect(await pingDatabase(stuck, 10, 50)).toEqual({ ok: false, reason: "timeout" });
-    expect(await pingDatabase(stuck, 10, 50)).toEqual({ ok: false, reason: "timeout" });
-    expect(execute).toHaveBeenCalledTimes(1);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(await pingDatabase(stuck, 10, 50)).toEqual({ ok: false, reason: "timeout" });
-    expect(execute).toHaveBeenCalledTimes(2);
+    vi.useFakeTimers();
+    try {
+      const execute = vi.fn(() => new Promise(() => {}));
+      const stuck = executor(execute);
+      const ping = async () => {
+        const answer = pingDatabase(stuck, 10, 50);
+        await vi.advanceTimersByTimeAsync(10);
+        return answer;
+      };
+      expect(await ping()).toEqual({ ok: false, reason: "timeout" });
+      expect(await ping()).toEqual({ ok: false, reason: "timeout" });
+      expect(execute).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(await ping()).toEqual({ ok: false, reason: "timeout" });
+      expect(execute).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
