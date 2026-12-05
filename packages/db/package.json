@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@better-auth/oauth-provider": "catalog:",
+    "@better-auth/sso": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "@repo/tsconfig": "workspace:*",
     "@types/node": "catalog:",
