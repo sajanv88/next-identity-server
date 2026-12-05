@@ -19,6 +19,15 @@ export const CAPTCHA_MESSAGE = "Complete the security check, then try again.";
 export const DISABLED_ACCOUNT_TEXT =
   "This account is disabled. If you think that's a mistake, ask your administrator.";
 
+/**
+ * Someone at a company that requires single sign-on, signing in another way. Refused when the
+ * session would start, after the password or code was right, so it tells only them.
+ */
+export const SSO_REQUIRED = "SSO_REQUIRED";
+
+export const SSO_REQUIRED_TEXT =
+  "Your company signs you in here. Use Sign in with single sign-on instead.";
+
 /** Whether Better Auth refused to sign a disabled account in. */
 export function isDisabledAccount(error: AuthClientError): boolean {
   return error.code === "BANNED_USER";
@@ -39,5 +48,6 @@ export function isCaptchaRefusal(error: AuthClientError): boolean {
 export function authErrorMessage(error: AuthClientError, fallback: string): string {
   if (error.status === 429) return RATE_LIMITED_MESSAGE;
   if (isCaptchaRefusal(error)) return CAPTCHA_MESSAGE;
+  if (error.code === SSO_REQUIRED) return SSO_REQUIRED_TEXT;
   return fallback;
 }

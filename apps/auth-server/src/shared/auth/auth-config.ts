@@ -27,7 +27,7 @@ import {
 } from "./constants";
 import { managementApi } from "./management-api";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
-import { singleSignOn } from "./single-sign-on";
+import { SSO_UNUSED_PATHS, singleSignOn, ssoSessionPolicy } from "./single-sign-on";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
 import { tokenExchange } from "./token-exchange";
@@ -193,6 +193,9 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       // The company identity provider a session came through (single-sign-on.ts).
       additionalFields: { ssoProviderId: { type: "string", input: false, required: false } },
     },
+    databaseHooks: {
+      session: { create: { before: ssoSessionPolicy } },
+    },
 
     emailAndPassword: {
       enabled: true,
@@ -263,7 +266,7 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
     },
 
     // Better Auth's own /token (a JWT for the session) isn't needed: clients use /oauth2/token.
-    disabledPaths: ["/token", ...DISABLED_ADMIN_PATHS],
+    disabledPaths: ["/token", ...DISABLED_ADMIN_PATHS, ...SSO_UNUSED_PATHS],
 
     advanced: {
       database: { generateId: "uuid" },
@@ -320,7 +323,7 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       // The SSO_* OpenID Connect provider, when it's configured.
       ...(ssoProviders.length > 0 ? [genericOAuth({ config: ssoProviders })] : []),
       // Company identity providers that admins add, over SAML or OpenID Connect.
-      singleSignOn(isAdmin),
+      singleSignOn({ database, isAdmin }),
 
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),
@@ -342,7 +345,7 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
         // continues the flow (/oauth2/continue), which asks again.
         postLogin: {
           page: SECURITY_PAGES.twoFactor,
-          shouldRedirect: ({ user }) => mustSetUpTwoFactor(user, twoFactorPolicy),
+          shouldRedirect: ({ user, session }) => mustSetUpTwoFactor(user, twoFactorPolicy, session),
           consentReferenceId: () => undefined,
         },
         scopes: offeredScopes(env.oauth),

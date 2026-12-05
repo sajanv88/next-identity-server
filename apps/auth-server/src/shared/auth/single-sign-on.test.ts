@@ -1,7 +1,12 @@
-// Company identity providers through the real createAuth() configuration: who may add one, and
-// that a provider signs nobody in before its domain is verified.
-import { beforeAll, describe, expect, it } from "vitest";
-import { createHarness } from "./test-harness";
+// Company identity providers through the real createAuth() configuration: who may add one, who
+// signs in through one, and what it changes for everyone at its domain. The provider is played
+// by a fake behind a stubbed fetch that signs real RS256 ID tokens.
+import { createHash, randomBytes } from "node:crypto";
+import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { SSO_REQUIRED } from "./auth-errors";
+import { SSO_REFUSALS } from "./single-sign-on";
+import { APP_ORIGIN, BASE_URL, createHarness } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 type Browser = ReturnType<Harness["browser"]>;
@@ -9,6 +14,11 @@ type Browser = ReturnType<Harness["browser"]>;
 const password = "correct horse battery staple";
 const adminEmail = "admin@localtest.me";
 const personEmail = "pat@localtest.me";
+
+const IDP = "https://idp.acme.example";
+
+/** Who the provider says signs in next. */
+type Person = { sub: string; email: string; email_verified: boolean; name: string };
 
 const oidcProvider = {
   providerId: "acme",
@@ -26,9 +36,72 @@ const oidcProvider = {
 };
 
 describe("single sign-on providers", () => {
+  const realFetch = globalThis.fetch;
   let h: Harness;
   let admin: Browser;
   let person: Browser;
+  let signingKey: CryptoKey;
+  let publicJwk: JWK;
+  let next: Person;
+  let nextIp = 70;
+
+  beforeEach(() => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const { origin, pathname } = new URL(url);
+      if (origin !== IDP) return realFetch(input, init);
+      if (pathname === "/jwks") return Response.json({ keys: [publicJwk] });
+      if (pathname === "/token") {
+        const idToken = await new SignJWT({ ...next })
+          .setProtectedHeader({ alg: "RS256", kid: "key-1" })
+          .setIssuer(IDP)
+          .setAudience("acme-client")
+          .setSubject(next.sub)
+          .setIssuedAt()
+          .setExpirationTime("5m")
+          .sign(signingKey);
+        return Response.json({
+          access_token: "idp-access-token",
+          token_type: "Bearer",
+          expires_in: 3600,
+          id_token: idToken,
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** The login page's action, then the provider sending the browser back with a code. */
+  async function signInThroughAcme(
+    who: Person,
+    browser = h.browser(`198.51.100.${nextIp++}`),
+    oauthQuery?: string,
+  ) {
+    next = who;
+    const start = await browser.caller()({
+      path: "/sign-in/sso",
+      body: { email: who.email, callbackURL: "/account/security", errorCallbackURL: "/login" },
+      oauthQuery,
+    });
+    expect(start.ok).toBe(true);
+    const state = new URL(String(start.ok && start.data.url)).searchParams.get("state") ?? "";
+    const callback = await browser.request(
+      "GET",
+      `/api/auth/sso/callback/acme?code=idp-code&state=${encodeURIComponent(state)}`,
+      { headers: { "sec-fetch-mode": "navigate", accept: "text/html" } },
+    );
+    return { browser, location: callback.headers.get("location") ?? "" };
+  }
+
+  async function passwordSignIn(email: string) {
+    return h.browser(`198.51.100.${nextIp++}`).request("POST", "/api/auth/sign-in/email", {
+      json: { email, password },
+    });
+  }
 
   async function signedIn(email: string, clientIp: string): Promise<Browser> {
     await h.auth.api.signUpEmail({ body: { email, password, name: email.split("@")[0] ?? "" } });
@@ -42,6 +115,9 @@ describe("single sign-on providers", () => {
   }
 
   beforeAll(async () => {
+    const keys = await generateKeyPair("RS256", { extractable: true });
+    signingKey = keys.privateKey;
+    publicJwk = { ...(await exportJWK(keys.publicKey)), kid: "key-1", alg: "RS256", use: "sig" };
     h = await createHarness();
     person = await signedIn(personEmail, "203.0.113.60");
     await h.auth.api.signUpEmail({ body: { email: adminEmail, password, name: "Admin" } });
@@ -96,5 +172,108 @@ describe("single sign-on providers", () => {
     expect(response.status).toBe(400);
     const { rows } = await h.sql("select provider_id from sso_providers order by provider_id");
     expect(rows).toEqual([{ provider_id: "acme" }]);
+  });
+
+  const ada: Person = {
+    sub: "ada-at-acme",
+    email: "ada@acme.example",
+    email_verified: false,
+    name: "Ada Lovelace",
+  };
+
+  it("signs a new person in once the domain is verified, their email confirmed", async () => {
+    await h.sql("update sso_providers set domain_verified = true where provider_id = 'acme'");
+    const { browser, location } = await signInThroughAcme(ada);
+    expect(location).toBe("/account/security");
+
+    const { rows } = await h.sql(
+      "select u.email_verified, s.sso_provider_id from users u join sessions s on s.user_id = u.id where u.email = $1",
+      [ada.email],
+    );
+    expect(rows).toEqual([{ email_verified: true, sso_provider_id: "acme" }]);
+    const session = await browser.request("GET", "/api/auth/get-session");
+    expect(await session.json()).toMatchObject({ session: { ssoProviderId: "acme" } });
+  });
+
+  it("creates no account when the provider may not, and signs nobody in while it's disabled", async () => {
+    await h.sql("update sso_providers set allow_sign_up = false where provider_id = 'acme'");
+    const newcomer = { ...ada, sub: "new-at-acme", email: "new@acme.example" };
+    const refused = await signInThroughAcme(newcomer);
+    expect(new URL(refused.location, "http://x").searchParams.get("error")).toBe(
+      SSO_REFUSALS.notProvisioned,
+    );
+    const { rows } = await h.sql("select id from users where email = $1", [newcomer.email]);
+    expect(rows).toEqual([]);
+    expect((await signInThroughAcme(ada)).location).toBe("/account/security");
+
+    await h.sql("update sso_providers set disabled = true where provider_id = 'acme'");
+    const disabled = await signInThroughAcme(ada);
+    expect(new URL(disabled.location, "http://x").searchParams.get("error")).toBe(
+      SSO_REFUSALS.disabled,
+    );
+    await h.sql(
+      "update sso_providers set disabled = false, allow_sign_up = true where provider_id = 'acme'",
+    );
+  });
+
+  it("refuses every other way in at an enforced provider's domain, but not an admin's", async () => {
+    const pat = "pat@acme.example";
+    const operator = "it@acme.example";
+    for (const email of [pat, operator]) {
+      await h.auth.api.signUpEmail({ body: { email, password, name: "Someone" } });
+      await h.sql("update users set email_verified = true where email = $1", [email]);
+    }
+    await h.sql("update users set role = 'admin' where email = $1", [operator]);
+    expect((await passwordSignIn(pat)).status).toBe(200);
+
+    await h.sql("update sso_providers set enforced = true where provider_id = 'acme'");
+    const refused = await passwordSignIn(pat);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ code: SSO_REQUIRED });
+    expect((await passwordSignIn(operator)).status).toBe(200);
+    expect((await passwordSignIn(personEmail)).status).toBe(200);
+    expect((await signInThroughAcme(ada)).location).toBe("/account/security");
+    await h.sql("update sso_providers set enforced = false where provider_id = 'acme'");
+  });
+
+  it("lets the provider own the second factor", async () => {
+    await h.sql("update users set two_factor_required = true where email = $1", [ada.email]);
+    const { browser } = await signInThroughAcme(ada);
+    const session = await browser.request("GET", "/api/auth/get-session");
+    expect(await session.json()).toMatchObject({ user: { email: ada.email } });
+  });
+
+  it("goes on with an app's sign-in after the company's", async () => {
+    const cookie = [...admin.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const redirectUri = `${APP_ORIGIN}/oidc/callback`;
+    const client = await h.auth.api.adminCreateOAuthClient({
+      body: {
+        client_name: "Example app",
+        redirect_uris: [redirectUri],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        require_pkce: true,
+      },
+      headers: new Headers({ cookie }),
+    });
+    const browser = h.browser(`198.51.100.${nextIp++}`);
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: client.client_id,
+      redirect_uri: redirectUri,
+      scope: "openid email",
+      state: "app-state",
+      code_challenge: createHash("sha256")
+        .update(randomBytes(32).toString("base64url"))
+        .digest("base64url"),
+      code_challenge_method: "S256",
+    });
+    const authorize = await browser.request("GET", `/api/auth/oauth2/authorize?${query}`);
+    const login = new URL(authorize.headers.get("location") ?? "", BASE_URL);
+    expect(login.pathname).toBe("/login");
+
+    const { location } = await signInThroughAcme(ada, browser, login.search.slice(1));
+    expect(new URL(location, BASE_URL).pathname).toBe("/consent");
   });
 });
