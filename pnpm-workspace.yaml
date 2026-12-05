@@ -39,6 +39,7 @@ catalog:
   # Auth server
   "@better-auth/cimd": 1.7.29
   "@better-auth/oauth-provider": 1.7.29
+  "@better-auth/sso": 1.7.29
   "@nuvui/backgrounds": 0.1.2
   "@nuvui/barcodes": 0.1.6
   "@nuvui/icons": 0.1.0

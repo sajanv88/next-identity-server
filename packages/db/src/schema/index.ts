@@ -16,6 +16,7 @@ export * from "./oauth-refresh-tokens";
 export * from "./oauth-resources";
 export * from "./rate-limits";
 export * from "./sessions";
+export * from "./sso-providers";
 export * from "./two-factors";
 export * from "./users";
 export * from "./verifications";

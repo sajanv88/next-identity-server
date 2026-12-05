@@ -97,4 +97,5 @@ export type {
 } from "./schema/management-requests";
 export type { OAuthClient } from "./schema/oauth-clients";
 export type { Session } from "./schema/sessions";
+export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";

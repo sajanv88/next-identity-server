@@ -3,6 +3,7 @@
 // Better Auth or a plugin writes, these fail here instead of on the first request in the app.
 
 import { oauthProvider } from "@better-auth/oauth-provider";
+import { sso } from "@better-auth/sso";
 import { betterAuth } from "better-auth";
 import { admin, jwt, magicLink, twoFactor } from "better-auth/plugins";
 import { eq } from "drizzle-orm";
@@ -10,7 +11,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { createAuthAdapter } from "./auth-adapter";
 import { getOAuthClientPublicInfo, listOAuthClients } from "./queries/oauth-clients";
 import { getUserSecurityByEmail } from "./queries/users";
-import { jwks, oauthClients, rateLimits, twoFactors, users, verifications } from "./schema";
+import {
+  jwks,
+  oauthClients,
+  rateLimits,
+  ssoProviders,
+  twoFactors,
+  users,
+  verifications,
+} from "./schema";
 import { createTestDb } from "./testing/pglite";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -38,6 +47,9 @@ function createAuth(db: TestDb, sentLinks: string[]) {
         },
       },
     },
+    session: {
+      additionalFields: { ssoProviderId: { type: "string", input: false, required: false } },
+    },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
     disabledPaths: ["/token"],
     plugins: [
@@ -56,6 +68,20 @@ function createAuth(db: TestDb, sentLinks: string[]) {
         clientPrivileges: ({ user }) => (user as { role?: string }).role === "admin",
         // As in local dev: plain http redirects only for the *.localtest.me demo hosts.
         allowInsecureRedirectUri: (url) => url.hostname.endsWith(".localtest.me"),
+      }),
+      sso({
+        providersLimit: (user) => ((user as { role?: string }).role === "admin" ? 100 : 0),
+        domainVerification: { enabled: true },
+        schema: {
+          ssoProvider: {
+            additionalFields: {
+              name: { type: "string", required: true },
+              disabled: { type: "boolean", required: false, defaultValue: false },
+              enforced: { type: "boolean", required: false, defaultValue: false },
+              allowSignUp: { type: "boolean", required: false, defaultValue: true },
+            },
+          },
+        },
       }),
     ],
   });
@@ -106,6 +132,7 @@ describe("Better Auth on the @repo/db schema", () => {
 
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
     expect(session?.session.id).toMatch(uuid);
+    expect(session?.session.ssoProviderId).toBeFalsy();
     expect(await db.select().from(rateLimits)).not.toHaveLength(0);
   });
 
@@ -147,6 +174,28 @@ describe("Better Auth on the @repo/db schema", () => {
     ).rejects.toMatchObject({ statusCode: 401 });
   });
 
+  const providerBody = {
+    providerId: "acme",
+    issuer: "https://idp.acme.example",
+    domain: "acme.example",
+    name: "Acme",
+    oidcConfig: {
+      clientId: "acme-client",
+      clientSecret: "acme-secret",
+      skipDiscovery: true,
+      authorizationEndpoint: "https://idp.acme.example/authorize",
+      tokenEndpoint: "https://idp.acme.example/token",
+      jwksEndpoint: "https://idp.acme.example/jwks",
+    },
+  };
+
+  it("refuses to register an SSO provider for a non-admin session", async () => {
+    await expect(
+      auth.api.registerSSOProvider({ body: providerBody, headers: new Headers({ cookie }) }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(await db.select().from(ssoProviders)).toHaveLength(0);
+  });
+
   it("creates an OAuth client for an admin, with a hashed secret, visible to the queries", async () => {
     await db.update(users).set({ role: "admin" }).where(eq(users.email, email));
     const created = await auth.api.adminCreateOAuthClient({
@@ -168,6 +217,30 @@ describe("Better Auth on the @repo/db schema", () => {
       name: "Example client",
       disabled: false,
     });
+  });
+
+  it("registers an SSO provider for an admin into sso_providers, its domain unverified", async () => {
+    const registered = await auth.api.registerSSOProvider({
+      body: providerBody,
+      headers: new Headers({ cookie }),
+    });
+    expect(registered).toMatchObject({ providerId: "acme", domainVerified: false });
+    expect(registered.domainVerificationToken).toBeTruthy();
+
+    const [row] = await db.select().from(ssoProviders);
+    expect(row).toMatchObject({
+      providerId: "acme",
+      issuer: "https://idp.acme.example",
+      domain: "acme.example",
+      domainVerified: false,
+      name: "Acme",
+      disabled: false,
+      enforced: false,
+      allowSignUp: true,
+    });
+    expect(row?.id).toMatch(uuid);
+    expect(JSON.parse(row?.oidcConfig ?? "{}")).toMatchObject({ clientId: "acme-client" });
+    expect(await db.select().from(verifications)).not.toHaveLength(0);
   });
 
   describe("the admin plugin", () => {
