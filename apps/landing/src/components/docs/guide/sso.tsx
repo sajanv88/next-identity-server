@@ -145,6 +145,13 @@ export function SingleSignOn() {
           doesn't ask for this server's code, even for someone who must have two-factor.
         </li>
       </ul>
+      <p className="article__text">
+        An app that already knows who is signing in can skip that step: it adds{" "}
+        <C>login_hint=ada@acme.com</C> to its authorization request (with nextidp,{" "}
+        <C>/auth/login?login_hint=…</C>), and someone at a verified provider's domain goes straight
+        to their company's sign-in page. With Turnstile on, they see the work email page first,
+        filled in, since a redirect can't pass the security check.
+      </p>
 
       <Subheading id="sso-saml">SAML in particular</Subheading>
       <ul className="article__list">

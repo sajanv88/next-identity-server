@@ -289,12 +289,14 @@ class Idp:
         *,
         prompt: str | None = None,
         reauthenticate: bool = True,
+        login_hint: str | None = None,
     ) -> str:
         """The path that starts a sign-in, returning to ``return_to`` (a path of this app).
-        ``prompt`` may be ``login``, ``consent`` or ``select_account``.
+        ``prompt`` may be ``login``, ``consent`` or ``select_account``; ``login_hint`` names who
+        is signing in, usually their email.
         """
         return self._signing_in().sign_in_path(
-            return_to, prompt=prompt, reauthenticate=reauthenticate
+            return_to, prompt=prompt, reauthenticate=reauthenticate, login_hint=login_hint
         )
 
     def _signing_in(self) -> SignIn:

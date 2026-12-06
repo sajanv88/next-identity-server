@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { SSO_REFUSALS } from "@/shared/auth/single-sign-on";
 import { createHarness } from "@/shared/auth/test-harness";
+import { companySignInChoice, loginHintOf } from "./server/pages";
 import { ssoProblem } from "./server/problems";
 import { ssoTargets, startSsoSignIn } from "./server/sso-sign-in";
 
@@ -81,6 +82,21 @@ describe("signing in through a company", () => {
         ),
       ).toEqual({ kind: "no-provider" });
     }
+  });
+
+  it("reads an app's login_hint only when it's an email address", () => {
+    expect(loginHintOf("client_id=x&login_hint=Ada%40Acme.example&sig=y")).toBe("ada@acme.example");
+    for (const query of ["client_id=x&sig=y", "login_hint=ada", "login_hint=%20"]) {
+      expect(loginHintOf(query)).toBeUndefined();
+    }
+  });
+
+  it("takes the choice of a password off /login's query, before the signature is read", () => {
+    expect(companySignInChoice({ client_id: "x", sig: "y", sso: "skip" })).toEqual({
+      query: { client_id: "x", sig: "y" },
+      passwordChosen: true,
+    });
+    expect(companySignInChoice({ sso: "other" }).passwordChosen).toBe(false);
   });
 
   it("explains only the refusals it knows", () => {

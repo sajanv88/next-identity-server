@@ -66,7 +66,7 @@ describe("pushedAuthorization: true", () => {
     const { response, authorize } = await login(
       client({ pushedAuthorization: true, resource: "https://api.example.test" }),
       new Browser(),
-      "?prompt=login",
+      "?prompt=login&login_hint=ada%40acme.test",
     );
     expect(response.status).toBe(302);
     expect(`${authorize?.origin}${authorize?.pathname}`).toBe(`${ISSUER}/authorize`);
@@ -86,6 +86,7 @@ describe("pushedAuthorization: true", () => {
       code_challenge_method: "S256",
       resource: "https://api.example.test",
       prompt: "login",
+      login_hint: "ada@acme.test",
     });
     expect(push.form.state).toMatch(/^[\w-]{43}$/);
     expect(push.form.nonce).toMatch(/^[\w-]{43}$/);

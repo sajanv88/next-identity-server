@@ -10,6 +10,8 @@ export type SsoSignInContext = {
   /** Where to land after the company's sign-in, outside an app's flow (already made safe). */
   returnTo: string;
   loginHref: Route;
+  /** The app's `login_hint`, to start the email field with. */
+  email: string;
   /** Better Auth sent the browser back here with ?error=. */
   problem?: SsoProblem | undefined;
 };

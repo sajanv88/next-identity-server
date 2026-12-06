@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from urllib.parse import quote, urljoin, urlsplit
 
 _PLACEHOLDER = "http://nextidp.invalid"
@@ -26,6 +27,18 @@ def safe_path(value: object) -> str | None:
     query = f"?{url.query}" if url.query else ""
     fragment = f"#{url.fragment}" if url.fragment else ""
     return f"{path}{query}{fragment}"
+
+
+_LOGIN_HINT_MAX = 254
+"""The longest an email address may be (RFC 5321)."""
+
+
+def login_hint_from(value: str | None) -> str | None:
+    """``login_hint`` as an app may pass it on: one line, no longer than an email address."""
+    hint = (value or "").strip()
+    if not hint or len(hint) > _LOGIN_HINT_MAX:
+        return None
+    return None if any(unicodedata.category(c) == "Cc" for c in hint) else hint
 
 
 def prompt_from(value: str | None) -> str | None:

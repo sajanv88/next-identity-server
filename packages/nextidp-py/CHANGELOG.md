@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- `GET <base_path>/login?login_hint=…` passes the hint on to the auth server (OIDC Core 3.1.2.1), and pushes it with PAR. Next-Identity Server sends someone whose company signs them in straight to the company's sign-in page. It's trimmed; one past 254 characters or with a control character is left out.
+- `sign_in_path(return_to, login_hint=…)` adds it to a sign-in link.
+
 ## 0.2.0
 
 - `nextidp.management.Management` (and `nextidp.aio.Management` for asyncio): a service's side of Next-Identity Server's management API (on with `MANAGEMENT_API=true` there). `find_user` answers at once; `sign_out`, `disable` and `enable` file a request that waits for an admin; `request` and `requests(status=, user_id=, since=, page=)` check on them. Results are frozen dataclasses with aware `datetime`s.

@@ -19,7 +19,7 @@ from nextidp._cookies import (
 )
 from nextidp._pkce import challenge_for, random_token
 from nextidp._protocol import Client, Discovery, TokenResponse
-from nextidp._return_path import prompt_from, safe_path
+from nextidp._return_path import login_hint_from, prompt_from, safe_path
 from nextidp._sealed import Sealer
 from nextidp._session import (
     FLOW_MAX_AGE,
@@ -210,18 +210,23 @@ class SignIn:
         *,
         prompt: str | None = None,
         reauthenticate: bool = True,
+        login_hint: str | None = None,
     ) -> str:
         """The path that starts a sign-in and returns to ``return_to`` (a path of this app).
         ``reauthenticate=False`` is for a "Create account" link, which mustn't ask for a
-        password again after a sign-out.
+        password again after a sign-out. ``login_hint`` names who is signing in, usually their
+        email: Next-Identity Server sends someone whose company signs them in straight there.
         """
         query: dict[str, str] = {}
         safe = safe_path(return_to)
         allowed = prompt_from(prompt)
+        hint = login_hint_from(login_hint)
         if safe:
             query["returnTo"] = safe
         if allowed:
             query["prompt"] = allowed
+        if hint:
+            query["login_hint"] = hint
         if not reauthenticate:
             query["reauthenticate"] = "false"
         login = f"{self.config.base_path}/login"
@@ -284,6 +289,9 @@ class SignIn:
             parameters["resource"] = self.config.resource
         if prompt:
             parameters["prompt"] = prompt
+        hint = login_hint_from(query.get("login_hint"))
+        if hint:
+            parameters["login_hint"] = hint
         authorize = discovery.authorization_endpoint
         setting = self.config.pushed_authorization
         push = discovery.pushed_authorization_request_endpoint if setting is not False else None
