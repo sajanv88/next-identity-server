@@ -1,9 +1,14 @@
 import type { IdpDocumentProblem } from "@/shared/auth/idp-documents";
 import type { FieldErrors } from "@/shared/validation/field-errors";
-import type { ADD_OIDC_PROVIDER_FIELDS } from "./schemas/sso-provider";
+import type { ADD_OIDC_PROVIDER_FIELDS, ADD_SAML_PROVIDER_FIELDS } from "./schemas/sso-provider";
+import type { SamlMetadataProblem } from "./server/saml-metadata";
 
 export type SsoProblem =
   | `issuer-${IdpDocumentProblem}`
+  | `metadata-${IdpDocumentProblem}`
+  | SamlMetadataProblem
+  | "metadata-missing"
+  | "metadata-other-idp"
   | "domain-taken"
   | "not-found"
   | "changed"
@@ -19,10 +24,20 @@ export type SsoProviderView = {
   providerId: string;
   name: string;
   protocol: "oidc" | "saml";
-  issuer: string;
-  clientId: string | undefined;
-  /** Where the IdP sends people back: it goes in the IdP's app settings. */
-  redirectUri: string;
+  /** What the IdP's app needs, and what we know of it: one of the two, by protocol. */
+  oidc?: { issuer: string; clientId: string | undefined; redirectUri: string } | undefined;
+  saml?:
+    | {
+        acsUrl: string;
+        /** Ours, when the IdP asks for signed requests: in our metadata, or to upload there. */
+        requestSigningCertificate: string | undefined;
+        entityId: string;
+        metadataUrl: string;
+        idpEntityId: string | undefined;
+        certificatesExpire: string[];
+        certificateWarning: "expired" | "soon" | undefined;
+      }
+    | undefined;
   domains: { domain: string; record: { name: string; value: string } }[];
   domainVerified: boolean;
   disabled: boolean;
@@ -31,10 +46,12 @@ export type SsoProviderView = {
   accounts: number;
 };
 
-type AddField = (typeof ADD_OIDC_PROVIDER_FIELDS)[number];
+type AddField =
+  | (typeof ADD_OIDC_PROVIDER_FIELDS)[number]
+  | (typeof ADD_SAML_PROVIDER_FIELDS)[number];
 
 /** What was typed, to fill the form again after a refusal. Not the secret. */
-export type AddProviderValues = Record<Exclude<AddField, "clientSecret">, string>;
+export type AddProviderValues = Record<Exclude<AddField, "clientSecret"> | "protocol", string>;
 
 export type AddProviderState =
   | {

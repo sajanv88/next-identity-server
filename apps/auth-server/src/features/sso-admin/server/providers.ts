@@ -13,15 +13,24 @@ import {
   type SsoProviderSummary,
   setSsoProviderDomains,
   setSsoProviderOidcConfig,
+  setSsoProviderSamlConfig,
   ssoProviderIdTaken,
   ssoProvidersWithDomains,
   updateSsoProvider,
 } from "@repo/db";
+import * as samlify from "samlify";
 import type { AuthCaller } from "@/shared/auth/endpoint";
-import { discoverOidcIdp, type IdpFetch } from "@/shared/auth/idp-documents";
+import { discoverOidcIdp, fetchSamlMetadata, type IdpFetch } from "@/shared/auth/idp-documents";
+import { selfSignedSigningKey } from "@/shared/auth/saml-signing";
 import { env, type ServerEnv } from "@/shared/config/env";
-import type { AddOidcProviderInput, ProviderSettingsInput } from "../schemas/sso-provider";
+import type {
+  AddOidcProviderInput,
+  AddSamlProviderInput,
+  MetadataSource,
+  ProviderSettingsInput,
+} from "../schemas/sso-provider";
 import type { SsoProviderView, SsoResult } from "../types";
+import { certificateWarning, readSamlMetadata, type SamlIdp } from "./saml-metadata";
 
 export const SSO_PATH = "/admin/sso";
 
@@ -78,8 +87,56 @@ function resolveTxt(name: string): Promise<string[][]> {
   return new Resolver({ timeout: 3_000, tries: 2 }).resolveTxt(name);
 }
 
+/** The NameID asked of a SAML provider: the email address, which every IdP can send. */
+export const EMAIL_NAME_ID = "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
+
 function redirectUri(baseUrl: string, providerId: string): string {
   return `${baseUrl}/api/auth/sso/callback/${providerId}`;
+}
+
+/** Our SAML metadata's address, which is also our entity ID: the plugin serves it. */
+function samlEntityId(baseUrl: string, providerId: string): string {
+  return `${baseUrl}/api/auth/sso/saml2/sp/metadata?providerId=${providerId}`;
+}
+
+function samlAcsUrl(baseUrl: string, providerId: string): string {
+  return `${baseUrl}/api/auth/sso/saml2/sp/acs/${providerId}`;
+}
+
+/**
+ * For an IdP that asks for signed sign-in requests: a key of this provider's own, kept in its
+ * row as the plugin reads it, and our metadata with its certificate, for the IdP to check
+ * them with.
+ */
+async function requestSigning(baseUrl: string, providerId: string, name: string) {
+  const key = await selfSignedSigningKey(`${name} SAML sign-in requests`);
+  const metadata = samlify
+    .SPMetadata({
+      entityID: samlEntityId(baseUrl, providerId),
+      assertionConsumerService: [
+        {
+          Binding: samlify.Constants.namespace.binding.post,
+          Location: samlAcsUrl(baseUrl, providerId),
+        },
+      ],
+      wantAssertionsSigned: true,
+      authnRequestsSigned: true,
+      nameIDFormat: [EMAIL_NAME_ID],
+      signingCert: key.certificate,
+    })
+    .getMetadata();
+  return { authnRequestsSigned: true, privateKey: key.privateKey, spMetadata: { metadata } };
+}
+
+/** The certificate our metadata gives the IdP for checking our requests, when we sign them. */
+function requestSigningCertificate(config: Record<string, unknown>): string | undefined {
+  const metadata = (config.spMetadata as { metadata?: unknown } | undefined)?.metadata;
+  if (config.authnRequestsSigned !== true || typeof metadata !== "string") return undefined;
+  const certificate = samlify.SPMetadata(metadata).getX509Certificate("signing");
+  const base64 = Array.isArray(certificate) ? certificate[0] : certificate;
+  if (typeof base64 !== "string") return undefined;
+  const lines = base64.replace(/\s+/g, "").match(/.{1,64}/g) ?? [];
+  return `-----BEGIN CERTIFICATE-----\n${lines.join("\n")}\n-----END CERTIFICATE-----`;
 }
 
 function parsedConfig(json: string | null): Record<string, unknown> | undefined {
@@ -142,6 +199,99 @@ export async function addOidcProvider(
     },
   });
   return registered.ok ? { ok: true, providerId } : { ok: false, problem: "failed" };
+}
+
+/** The IdP's metadata, from the XML pasted, else from its address. */
+async function samlMetadata(
+  deps: Pick<SsoAdminDeps, "env" | "fetchIdp">,
+  source: MetadataSource,
+): Promise<SsoResult<{ xml: string; idp: SamlIdp }>> {
+  let xml = source.metadataXml;
+  if (!xml && source.metadataUrl) {
+    const fetched = await fetchSamlMetadata(source.metadataUrl, {
+      env: deps.env,
+      ...(deps.fetchIdp ? { fetchIdp: deps.fetchIdp } : {}),
+    });
+    if (!fetched.ok) return { ok: false, problem: `metadata-${fetched.problem}` };
+    xml = fetched.value;
+  }
+  if (!xml) return { ok: false, problem: "metadata-missing" };
+  const read = readSamlMetadata(xml);
+  return read.ok ? { ok: true, xml, idp: read.value } : read;
+}
+
+export async function addSamlProvider(
+  deps: SsoAdminDeps,
+  input: AddSamlProviderInput,
+): Promise<SsoResult<{ providerId: string }>> {
+  const metadata = await samlMetadata(deps, input);
+  if (!metadata.ok) return metadata;
+  if ((await ssoProvidersWithDomains(deps.db, input.domains)).length > 0) {
+    return { ok: false, problem: "domain-taken" };
+  }
+
+  const providerId = await newProviderId(deps.db, input.name);
+  const registered = await deps.call({
+    path: "/sso/register",
+    body: {
+      providerId,
+      issuer: samlEntityId(deps.env.betterAuthUrl, providerId),
+      domain: input.domains.join(","),
+      name: input.name,
+      samlConfig: {
+        entryPoint: metadata.idp.ssoUrl,
+        idpMetadata: { metadata: metadata.xml },
+        wantAssertionsSigned: true,
+        identifierFormat: EMAIL_NAME_ID,
+        ...(metadata.idp.wantsSignedRequests
+          ? await requestSigning(deps.env.betterAuthUrl, providerId, input.name)
+          : {}),
+      },
+    },
+  });
+  return registered.ok ? { ok: true, providerId } : { ok: false, problem: "failed" };
+}
+
+/**
+ * New metadata from the same IdP, as when it rotates its signing certificate. Another IdP's is
+ * refused: the accounts linked to this provider are that IdP's people.
+ */
+export async function replaceSamlMetadata(
+  deps: Pick<SsoAdminDeps, "db" | "env" | "fetchIdp">,
+  providerId: string,
+  source: MetadataSource,
+): Promise<SsoResult> {
+  const provider = await getSsoProvider(deps.db, providerId);
+  const config = parsedConfig(provider?.samlConfig ?? null);
+  if (!config) return { ok: false, problem: "not-found" };
+  const metadata = await samlMetadata(deps, source);
+  if (!metadata.ok) return metadata;
+  if (metadata.idp.entityId !== storedIdp(config)?.entityId) {
+    return { ok: false, problem: "metadata-other-idp" };
+  }
+  const idpMetadata = (config.idpMetadata ?? {}) as Record<string, unknown>;
+  const signing =
+    metadata.idp.wantsSignedRequests && config.authnRequestsSigned !== true && provider
+      ? await requestSigning(deps.env.betterAuthUrl, providerId, provider.name)
+      : {};
+  const saved = await setSsoProviderSamlConfig(
+    deps.db,
+    providerId,
+    JSON.stringify({
+      ...config,
+      ...signing,
+      entryPoint: metadata.idp.ssoUrl,
+      idpMetadata: { ...idpMetadata, metadata: metadata.xml },
+    }),
+  );
+  return saved ? { ok: true } : { ok: false, problem: "not-found" };
+}
+
+function storedIdp(config: Record<string, unknown>): SamlIdp | undefined {
+  const xml = (config.idpMetadata as { metadata?: unknown } | undefined)?.metadata;
+  if (typeof xml !== "string") return undefined;
+  const read = readSamlMetadata(xml);
+  return read.ok ? read.value : undefined;
 }
 
 export async function verifyProviderDomains(
@@ -230,14 +380,32 @@ export function providerView(
   deps: Pick<SsoAdminDeps, "env">,
   provider: NonNullable<Awaited<ReturnType<typeof getSsoProvider>>>,
 ): SsoProviderView {
+  const base = deps.env.betterAuthUrl;
   const oidc = parsedConfig(provider.oidcConfig);
+  const saml = parsedConfig(provider.samlConfig);
+  const idp = saml ? storedIdp(saml) : undefined;
   return {
     providerId: provider.providerId,
     name: provider.name,
     protocol: provider.protocol,
-    issuer: provider.issuer,
-    clientId: typeof oidc?.clientId === "string" ? oidc.clientId : undefined,
-    redirectUri: redirectUri(deps.env.betterAuthUrl, provider.providerId),
+    oidc: oidc
+      ? {
+          issuer: provider.issuer,
+          clientId: typeof oidc.clientId === "string" ? oidc.clientId : undefined,
+          redirectUri: redirectUri(base, provider.providerId),
+        }
+      : undefined,
+    saml: saml
+      ? {
+          acsUrl: samlAcsUrl(base, provider.providerId),
+          requestSigningCertificate: requestSigningCertificate(saml),
+          entityId: provider.issuer,
+          metadataUrl: samlEntityId(base, provider.providerId),
+          idpEntityId: idp?.entityId,
+          certificatesExpire: (idp?.certificatesExpire ?? []).map((date) => date.toISOString()),
+          certificateWarning: idp ? certificateWarning(idp.certificatesExpire) : undefined,
+        }
+      : undefined,
     domains: provider.domains.map((domain) => ({
       domain,
       record: domainRecord(deps.env.betterAuthSecret, provider.providerId, domain),

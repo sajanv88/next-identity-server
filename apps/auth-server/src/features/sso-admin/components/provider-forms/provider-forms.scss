@@ -22,4 +22,9 @@
     color: var(--color-muted-foreground);
     font-size: var(--text-sm);
   }
+
+  &__xml {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
 }

@@ -41,6 +41,7 @@ catalog:
   "@better-auth/core": 1.7.29
   "@better-auth/oauth-provider": 1.7.29
   "@better-auth/sso": 1.7.29
+  "@peculiar/x509": 3.1.0
   "@nuvui/backgrounds": 0.1.2
   "@nuvui/barcodes": 0.1.6
   "@nuvui/icons": 0.1.0
@@ -49,6 +50,7 @@ catalog:
   better-auth: 1.7.29
   jose: 6.2.18
   nodemailer: 10.6.1
+  samlify: 2.15.1
   react-email: 6.11.16
   "@react-email/ui": 6.11.16
   # End-to-end suite (apps/tests)

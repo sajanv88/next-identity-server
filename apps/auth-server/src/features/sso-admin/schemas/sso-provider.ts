@@ -93,6 +93,26 @@ const ClientSecretSchema = v.pipe(
   v.maxLength(1000, "That client secret is too long."),
 );
 
+const MAX_METADATA_BYTES = 100 * 1024;
+
+const MetadataUrlSchema = v.pipe(
+  v.optional(v.string(), ""),
+  v.trim(),
+  v.check(
+    (value) => value === "" || URL.canParse(value),
+    "Write the address in full, with https://.",
+  ),
+);
+
+const MetadataXmlSchema = v.pipe(
+  v.optional(v.string(), ""),
+  v.trim(),
+  v.check(
+    (value) => new TextEncoder().encode(value).length <= MAX_METADATA_BYTES,
+    "That metadata is too large.",
+  ),
+);
+
 export const ProviderIdSchema = v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/));
 
 export const AddOidcProviderSchema = v.object({
@@ -112,6 +132,26 @@ export const ADD_OIDC_PROVIDER_FIELDS = [
 ] as const;
 
 export type AddOidcProviderInput = v.InferOutput<typeof AddOidcProviderSchema>;
+
+export const AddSamlProviderSchema = v.object({
+  name: NameSchema,
+  metadataUrl: MetadataUrlSchema,
+  metadataXml: MetadataXmlSchema,
+  domains: DomainsSchema,
+});
+
+export const ADD_SAML_PROVIDER_FIELDS = ["name", "metadataUrl", "metadataXml", "domains"] as const;
+
+export type AddSamlProviderInput = v.InferOutput<typeof AddSamlProviderSchema>;
+
+/** Where a SAML provider's metadata comes from: an address to fetch, or the XML itself. */
+export type MetadataSource = { metadataUrl: string; metadataXml: string };
+
+export const ProviderMetadataSchema = v.object({
+  providerId: ProviderIdSchema,
+  metadataUrl: MetadataUrlSchema,
+  metadataXml: MetadataXmlSchema,
+});
 
 const Checked = v.pipe(
   v.optional(v.string(), ""),
