@@ -482,6 +482,30 @@ class TestPrompt:
         assert "Secure" not in cookie
 
 
+class TestLoginHint:
+    async def test_passes_on_who_is_signing_in_trimmed(self) -> None:
+        signed = await start(app(), Browser(), "/auth/login?login_hint=+ada%40acme.test+")
+        assert query(location(signed))["login_hint"] == "ada@acme.test"
+
+    @pytest.mark.parametrize("value", ["", "%20", "a%0Ab", "x" * 255])
+    async def test_leaves_out_what_isnt_one(self, value: str) -> None:
+        refused = await start(app(), Browser(), f"/auth/login?login_hint={value}")
+        assert "login_hint" not in query(location(refused))
+
+    async def test_is_pushed_with_the_rest(self, issuer: FakeIssuer) -> None:
+        await start(
+            app(pushed_authorization=True), Browser(), "/auth/login?login_hint=ada%40acme.test"
+        )
+        assert form_of(issuer.calls("par")[0])["login_hint"] == "ada@acme.test"
+
+    def test_sign_in_path_carries_it(self) -> None:
+        idp = app()
+        assert idp.sign_in_path("/a", login_hint="ada@acme.test") == (
+            "/auth/login?returnTo=%2Fa&login_hint=ada%40acme.test"
+        )
+        assert idp.sign_in_path(login_hint="a\x00b") == "/auth/login"
+
+
 class TestUserinfo:
     async def test_is_off_by_default(self, issuer: FakeIssuer) -> None:
         await signed_in(app(), issuer, Browser())
