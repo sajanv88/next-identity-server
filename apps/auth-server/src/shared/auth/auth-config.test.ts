@@ -1104,6 +1104,24 @@ describe("pushed authorization requests (RFC 9126)", () => {
     expect(location.searchParams.has("request_uri")).toBe(false);
   });
 
+  it("carries login_hint to /login, signed, whether it was pushed or not", async () => {
+    const hint = { login_hint: "ada@acme.example" };
+    const { requestUri } = await push(app, hint);
+    const queries = [
+      new URLSearchParams({ client_id: app.client_id, request_uri: requestUri }),
+      new URLSearchParams(parameters(app.client_id, hint).form),
+    ];
+    for (const query of queries) {
+      const response = await h
+        .browser("203.0.113.73")
+        .request("GET", `/api/auth/oauth2/authorize?${query}`);
+      const location = new URL(response.headers.get("location") ?? "", BASE_URL);
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("login_hint")).toBe(hint.login_hint);
+      expect(location.searchParams.get("sig")).toBeTruthy();
+    }
+  });
+
   it("signs the user in from a request_uri, and the code works with the pushed PKCE", async () => {
     const { requestUri, verifier, body, response } = await push(app);
     expect(requestUri).toMatch(/^urn:ietf:params:oauth:request_uri:[\w-]{43}$/);

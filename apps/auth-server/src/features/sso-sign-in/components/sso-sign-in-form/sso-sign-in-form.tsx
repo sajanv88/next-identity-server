@@ -17,14 +17,17 @@ import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { ssoSignInAction } from "../../actions/sso-sign-in";
 import type { SsoSignInContext, SsoSignInState } from "../../types";
 
-const INITIAL: SsoSignInState = { status: "editing", attempt: 0, email: "" };
-
 /** The work email, then the company's own sign-in page. */
 export function SsoSignInForm({
+  email,
   oidcQuery,
   returnTo,
-}: Pick<SsoSignInContext, "oidcQuery" | "returnTo">) {
-  const [state, action, pending] = useActionState(ssoSignInAction, INITIAL);
+}: Pick<SsoSignInContext, "email" | "oidcQuery" | "returnTo">) {
+  const [state, action, pending] = useActionState(ssoSignInAction, {
+    status: "editing",
+    attempt: 0,
+    email,
+  } satisfies SsoSignInState);
 
   if (state.status === "leaving") {
     return <LeavingFor url={state.url} title={`Taking you to ${state.providerName}`} />;

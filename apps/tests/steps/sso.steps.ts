@@ -69,6 +69,14 @@ async function signInThroughCompany(page: Page, email: string): Promise<void> {
   await page.locator("#kc-login").click();
 }
 
+/** Back from the company, into the example app: through consent, the first time. */
+async function backToTheApp(page: Page): Promise<void> {
+  await page.waitForURL((url) => url.pathname === "/consent" || url.origin === APP_URL);
+  if (new URL(page.url()).pathname === "/consent") {
+    await page.getByRole("button", { name: "Allow" }).click();
+  }
+}
+
 /** Keycloak's admin API, as the company's IdP admin uses it: its bootstrap admin, from e2e.yaml. */
 async function keycloakAdmin(): Promise<APIRequestContext> {
   const origin = new URL(SSO_IDP_URL).origin;
@@ -216,10 +224,27 @@ When("Ada signs in to the example app with single sign-on", async ({ page }) => 
   await page.getByRole("link", { name: "Sign in with OIDC" }).click();
   await expect(page).toHaveURL(new RegExp(`^${AUTH_URL}/login`));
   await signInThroughCompany(page, PEOPLE.Ada);
-  await page.waitForURL((url) => url.pathname === "/consent" || url.origin === APP_URL);
-  if (new URL(page.url()).pathname === "/consent") {
-    await page.getByRole("button", { name: "Allow" }).click();
-  }
+  await backToTheApp(page);
+});
+
+When("the example app signs Ada in with her email as the login hint", async ({ page, world }) => {
+  world.shown = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) world.shown?.push(frame.url());
+  });
+  await page.goto(`${APP_URL}/oidc/login?login_hint=${encodeURIComponent(PEOPLE.Ada)}`);
+});
+
+Then("Ada goes straight to Acme's sign-in page, without this server's", async ({ page, world }) => {
+  await page.waitForURL((url) => url.href.startsWith(new URL(SSO_IDP_URL).origin));
+  await expect(page.locator("#username")).toHaveValue(PEOPLE.Ada);
+  expect(world.shown?.filter((url) => url.startsWith(AUTH_URL))).toEqual([]);
+});
+
+When("Ada enters her company password", async ({ page }) => {
+  await page.locator("#password").fill(IDP_PASSWORD);
+  await page.locator("#kc-login").click();
+  await backToTheApp(page);
 });
 
 Then("the example app has signed Ada in", async ({ page }) => {

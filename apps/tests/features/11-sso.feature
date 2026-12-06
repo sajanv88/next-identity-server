@@ -26,6 +26,13 @@ Feature: Signing in through a company's identity provider
     When Ada signs in to the example app with single sign-on
     Then the example app has signed Ada in
 
+  Scenario: An app that knows who is signing in sends them straight to their company
+    Given Acme's domain is verified
+    When the example app signs Ada in with her email as the login hint
+    Then Ada goes straight to Acme's sign-in page, without this server's
+    When Ada enters her company password
+    Then the example app has signed Ada in
+
   Scenario: An admin adds a company's SAML provider from its metadata URL
     Given I am signed in as an admin
     When I add Globex's SAML provider from its metadata URL
