@@ -95,6 +95,7 @@ export {
   type SsoProviderSummary,
   setSsoProviderDomains,
   setSsoProviderOidcConfig,
+  setSsoProviderSamlConfig,
   ssoDomains,
   ssoProviderIdTaken,
   ssoProvidersReady,

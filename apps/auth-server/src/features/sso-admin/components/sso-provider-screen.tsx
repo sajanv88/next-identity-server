@@ -32,6 +32,7 @@ import type { SsoProviderView } from "../types";
 import { DeleteProviderDialog } from "./delete-provider-dialog/delete-provider-dialog";
 import {
   DomainsForm,
+  MetadataForm,
   SecretForm,
   SettingsForm,
   VerifyDomainsForm,
@@ -39,7 +40,17 @@ import {
 import { ProviderStatus } from "./sso-providers-screen";
 import "./sso-provider-screen.scss";
 
-function Setup({ provider }: { provider: SsoProviderView }) {
+const dayFormat = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+
+function OidcSetup({
+  name,
+  providerId,
+  oidc,
+}: {
+  name: string;
+  providerId: string;
+  oidc: NonNullable<SsoProviderView["oidc"]>;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -47,30 +58,107 @@ function Setup({ provider }: { provider: SsoProviderView }) {
           <h2>In the identity provider</h2>
         </CardTitle>
         <CardDescription>
-          The app for this server in {provider.name}'s identity provider needs this redirect
-          address, and the email, profile and openid scopes.
+          The app for this server in {name}'s identity provider needs this redirect address, and the
+          openid, email and profile scopes.
         </CardDescription>
       </CardHeader>
       <CardContent className="sso-provider-screen__stack">
         <dl className="sso-provider-screen__facts">
           <dt className="sso-provider-screen__term">Redirect URI</dt>
           <dd className="sso-provider-screen__detail">
-            <CopyableValue value={provider.redirectUri} label="Redirect URI" />
+            <CopyableValue value={oidc.redirectUri} label="Redirect URI" />
           </dd>
           <dt className="sso-provider-screen__term">Issuer</dt>
-          <dd className="sso-provider-screen__detail sso-provider-screen__value">
-            {provider.issuer}
-          </dd>
-          {provider.clientId ? (
+          <dd className="sso-provider-screen__detail sso-provider-screen__value">{oidc.issuer}</dd>
+          {oidc.clientId ? (
             <>
               <dt className="sso-provider-screen__term">Client ID</dt>
               <dd className="sso-provider-screen__detail sso-provider-screen__value">
-                {provider.clientId}
+                {oidc.clientId}
               </dd>
             </>
           ) : null}
         </dl>
-        <SecretForm providerId={provider.providerId} />
+        <SecretForm providerId={providerId} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function CertificateNotice({ saml }: { saml: NonNullable<SsoProviderView["saml"]> }) {
+  if (!saml.certificateWarning) return null;
+  return (
+    <Alert intent={saml.certificateWarning === "expired" ? "danger" : "warning"}>
+      <AlertTitle>
+        {saml.certificateWarning === "expired"
+          ? "The signing certificate has expired"
+          : "The signing certificate expires soon"}
+      </AlertTitle>
+      <AlertDescription>
+        Sign-ins stop working when it does. Once the identity provider has a new one, replace the
+        metadata below.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function SamlSetup({
+  name,
+  providerId,
+  saml,
+}: {
+  name: string;
+  providerId: string;
+  saml: NonNullable<SsoProviderView["saml"]>;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle asChild>
+          <h2>In the identity provider</h2>
+        </CardTitle>
+        <CardDescription>
+          The SAML app for this server in {name}'s identity provider needs these, or our metadata
+          from its address. It sends the email address as the NameID, and signs its assertions.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="sso-provider-screen__stack">
+        <CertificateNotice saml={saml} />
+        <dl className="sso-provider-screen__facts">
+          <dt className="sso-provider-screen__term">ACS URL</dt>
+          <dd className="sso-provider-screen__detail">
+            <CopyableValue value={saml.acsUrl} label="ACS URL" />
+          </dd>
+          <dt className="sso-provider-screen__term">Entity ID</dt>
+          <dd className="sso-provider-screen__detail">
+            <CopyableValue value={saml.entityId} label="Entity ID" />
+          </dd>
+          <dt className="sso-provider-screen__term">Our metadata</dt>
+          <dd className="sso-provider-screen__detail">
+            <CopyableValue value={saml.metadataUrl} label="Metadata URL" />
+          </dd>
+          {saml.requestSigningCertificate ? (
+            <>
+              <dt className="sso-provider-screen__term">Our signing certificate</dt>
+              <dd className="sso-provider-screen__detail">
+                <CopyableValue value={saml.requestSigningCertificate} label="Signing certificate" />
+              </dd>
+            </>
+          ) : null}
+          {saml.idpEntityId ? (
+            <>
+              <dt className="sso-provider-screen__term">Their entity ID</dt>
+              <dd className="sso-provider-screen__detail sso-provider-screen__value">
+                {saml.idpEntityId}
+              </dd>
+            </>
+          ) : null}
+          <dt className="sso-provider-screen__term">Certificate expires</dt>
+          <dd className="sso-provider-screen__detail">
+            {saml.certificatesExpire.map((date) => dayFormat.format(new Date(date))).join(", ")}
+          </dd>
+        </dl>
+        <MetadataForm providerId={providerId} />
       </CardContent>
     </Card>
   );
@@ -201,7 +289,12 @@ export async function SsoProviderScreen({ providerId }: { providerId: string }) 
             <SettingsForm provider={provider} />
           </CardContent>
         </Card>
-        <Setup provider={provider} />
+        {provider.oidc ? (
+          <OidcSetup name={provider.name} providerId={provider.providerId} oidc={provider.oidc} />
+        ) : null}
+        {provider.saml ? (
+          <SamlSetup name={provider.name} providerId={provider.providerId} saml={provider.saml} />
+        ) : null}
         <DangerZone provider={provider} />
       </div>
     </>

@@ -2,7 +2,6 @@ import { BuildingIcon, ChevronRightIcon } from "@nuvui/icons";
 import {
   Badge,
   Empty,
-  EmptyActions,
   EmptyDescription,
   EmptyMedia,
   EmptyTitle,
@@ -48,7 +47,9 @@ export async function SsoProvidersScreen() {
       <PageHeader
         title="Single sign-on"
         description="Companies whose people sign in through their own identity provider."
-        action={providers.length > 0 ? <AddProviderDialog /> : undefined}
+        // Always here, never in the empty state: adding the first provider refreshes the page
+        // into the list, and a dialog in the empty state would go with it, its answer unseen.
+        action={<AddProviderDialog />}
       />
       {providers.length > 0 ? (
         <ItemGroup variant="outline" aria-label="Identity providers">
@@ -79,12 +80,9 @@ export async function SsoProvidersScreen() {
             <h2>No identity providers yet</h2>
           </EmptyTitle>
           <EmptyDescription>
-            Add a company's identity provider, and people with its email domains sign in through it
-            instead of with a password.
+            Add a company's identity provider with New provider, and people with its email domains
+            sign in through it instead of with a password.
           </EmptyDescription>
-          <EmptyActions>
-            <AddProviderDialog />
-          </EmptyActions>
         </Empty>
       )}
     </>

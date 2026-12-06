@@ -18,6 +18,7 @@ import Form from "next/form";
 import { useActionState, useEffect, useRef } from "react";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import {
+  replaceMetadataAction,
   rotateSecretAction,
   saveDomainsAction,
   saveSettingsAction,
@@ -197,6 +198,46 @@ export function SecretForm({ providerId }: { providerId: string }) {
       <div>
         <Button type="submit" intent="secondary" disabled={pending}>
           {pending ? "Saving…" : "Replace the secret"}
+        </Button>
+      </div>
+    </Form>
+  );
+}
+
+export function MetadataForm({ providerId }: { providerId: string }) {
+  const [state, action, pending] = useActionState(replaceMetadataAction, INITIAL);
+  useSaved(state, "Metadata replaced");
+  return (
+    <Form key={state.attempt} action={action} className="provider-forms__form" noValidate>
+      <input type="hidden" name="providerId" value={providerId} />
+      <FormError state={state} />
+      <Field>
+        <FieldLabel>New metadata URL</FieldLabel>
+        <FieldControl>
+          <Input name="metadataUrl" type="url" autoComplete="off" spellCheck={false} />
+        </FieldControl>
+        <FieldError>{state.errors?.metadataUrl}</FieldError>
+      </Field>
+      <Field>
+        <FieldLabel>Or the metadata XML</FieldLabel>
+        <FieldControl>
+          <Textarea
+            name="metadataXml"
+            rows={4}
+            spellCheck={false}
+            autoCapitalize="none"
+            className="provider-forms__xml"
+          />
+        </FieldControl>
+        <FieldDescription>
+          When the identity provider changes its signing certificate. It must be the same provider.
+        </FieldDescription>
+        <FieldError>{state.errors?.metadataXml}</FieldError>
+      </Field>
+      <Turnstile />
+      <div>
+        <Button type="submit" intent="secondary" disabled={pending}>
+          {pending ? "Saving…" : "Replace the metadata"}
         </Button>
       </div>
     </Form>

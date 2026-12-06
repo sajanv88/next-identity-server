@@ -13,6 +13,8 @@
     "@playwright/test": "catalog:",
     "@repo/tsconfig": "workspace:*",
     "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "pg": "catalog:",
     "playwright-bdd": "catalog:",
     "typescript": "catalog:"
   }

@@ -203,6 +203,19 @@ export async function setSsoProviderOidcConfig(
   return updated.length > 0;
 }
 
+export async function setSsoProviderSamlConfig(
+  db: Executor,
+  providerId: string,
+  samlConfig: string,
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ samlConfig })
+    .where(and(eq(ssoProviders.providerId, providerId), isNotNull(ssoProviders.samlConfig)))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
 /** Ends every session that came through the provider; returns whose they were. */
 export async function endSsoProviderSessions(db: Executor, providerId: string): Promise<string[]> {
   const ended = await db

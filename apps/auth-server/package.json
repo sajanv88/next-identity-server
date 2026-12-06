@@ -33,6 +33,7 @@
     "@opentelemetry/sdk-logs": "catalog:",
     "@opentelemetry/sdk-metrics": "catalog:",
     "@opentelemetry/sdk-trace-base": "catalog:",
+    "@peculiar/x509": "catalog:",
     "@repo/db": "workspace:*",
     "@tanstack/react-table": "catalog:",
     "@vercel/otel": "catalog:",
@@ -42,6 +43,8 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-email": "catalog:",
+    "reflect-metadata": "catalog:",
+    "samlify": "catalog:",
     "server-only": "catalog:",
     "valibot": "catalog:"
   },

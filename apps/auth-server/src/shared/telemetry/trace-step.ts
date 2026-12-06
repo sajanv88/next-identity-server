@@ -45,6 +45,7 @@ export type AuthFlow =
   | "admin.sso_provider.update"
   | "admin.sso_provider.update_domains"
   | "admin.sso_provider.rotate_secret"
+  | "admin.sso_provider.replace_metadata"
   | "admin.sso_provider.delete"
   | "admin.user.disable"
   | "admin.user.enable"

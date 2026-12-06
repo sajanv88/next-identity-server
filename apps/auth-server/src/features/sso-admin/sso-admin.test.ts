@@ -1,20 +1,27 @@
 // The single sign-on admin screen's rules and server functions, against the real auth
 // configuration (PGlite). The issuer and DNS are played by stubs.
+
+import { getSsoProvider } from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { IdpFetch } from "@/shared/auth/idp-documents";
 import { createHarness } from "@/shared/auth/test-harness";
+import { createSamlIdp } from "@/shared/auth/test-saml-idp";
 import { parseForm } from "@/shared/validation/field-errors";
 import { AddOidcProviderSchema, domainList, ProviderSettingsSchema } from "./schemas/sso-provider";
 import {
   addOidcProvider,
+  addSamlProvider,
   deleteProvider,
   domainRecord,
+  providerView,
+  replaceSamlMetadata,
   rotateProviderSecret,
   type SsoAdminDeps,
   updateProviderDomains,
   updateProviderSettings,
   verifyProviderDomains,
 } from "./server/providers";
+import { certificateWarning, readSamlMetadata } from "./server/saml-metadata";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -215,5 +222,130 @@ describe("managing providers", () => {
     });
     const { rows } = await h.sql("select provider_id from sso_providers");
     expect(rows).toEqual([{ provider_id: "acme-2" }]);
+  });
+});
+
+describe("SAML providers", () => {
+  let h: Harness;
+  let deps: SsoAdminDeps;
+  const IDP = "https://idp.globex.example";
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const email = "admin@localtest.me";
+    await h.auth.api.signUpEmail({ body: { email, password, name: "Admin" } });
+    await h.sql("update users set role = 'admin', email_verified = true where email = $1", [email]);
+    const admin = h.browser("203.0.113.91");
+    await admin.request("POST", "/api/auth/sign-in/email", { json: { email, password } });
+    deps = { call: admin.caller(), db: h.database, env: h.env };
+  });
+
+  it("reads an identity provider's metadata, and refuses what isn't usable", async () => {
+    const { metadata } = await createSamlIdp({ entityId: IDP, ssoUrl: `${IDP}/sso` });
+    const read = readSamlMetadata(metadata);
+    expect(read).toMatchObject({ ok: true, value: { entityId: IDP, ssoUrl: `${IDP}/sso` } });
+    expect(readSamlMetadata("<html>not metadata</html>")).toEqual({
+      ok: false,
+      problem: "metadata-unreadable",
+    });
+    expect(
+      readSamlMetadata(
+        metadata.replace(
+          "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect",
+          "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST",
+        ),
+      ),
+    ).toEqual({ ok: false, problem: "metadata-no-redirect" });
+  });
+
+  it("warns as the newest certificate nears its end", () => {
+    const now = new Date("2027-01-01T00:00:00Z");
+    const days = (n: number) => new Date(now.getTime() + n * 86_400_000);
+    expect(certificateWarning([days(90)], now)).toBeUndefined();
+    expect(certificateWarning([days(-5), days(20)], now)).toBe("soon");
+    expect(certificateWarning([days(-5), days(90)], now)).toBeUndefined();
+    expect(certificateWarning([days(-1)], now)).toBe("expired");
+  });
+
+  it("adds a provider from its metadata URL, and shows what its IdP needs", async () => {
+    const { metadata } = await createSamlIdp({ entityId: IDP, ssoUrl: `${IDP}/sso` });
+    const fetched: string[] = [];
+    const fromUrl: SsoAdminDeps = {
+      ...deps,
+      fetchIdp: async (url) => {
+        fetched.push(url);
+        return new Response(metadata);
+      },
+    };
+    expect(
+      await addSamlProvider(fromUrl, {
+        name: "Globex",
+        metadataUrl: `${IDP}/metadata`,
+        metadataXml: "",
+        domains: ["globex.example"],
+      }),
+    ).toEqual({ ok: true, providerId: "globex" });
+    expect(fetched).toEqual([`${IDP}/metadata`]);
+    expect(
+      await addSamlProvider(deps, {
+        name: "Nothing",
+        metadataUrl: "",
+        metadataXml: "",
+        domains: ["nothing.example"],
+      }),
+    ).toEqual({ ok: false, problem: "metadata-missing" });
+
+    const provider = await getSsoProvider(h.database, "globex");
+    if (!provider) throw new Error("no provider");
+    const view = providerView(deps, provider);
+    expect(view.oidc).toBeUndefined();
+    expect(view.saml).toMatchObject({
+      acsUrl: `${h.env.betterAuthUrl}/api/auth/sso/saml2/sp/acs/globex`,
+      entityId: `${h.env.betterAuthUrl}/api/auth/sso/saml2/sp/metadata?providerId=globex`,
+      idpEntityId: IDP,
+      certificateWarning: undefined,
+    });
+  });
+
+  it("replaces the metadata with the same provider's, but not another's", async () => {
+    const rotated = await createSamlIdp({ entityId: IDP, ssoUrl: `${IDP}/sso2` });
+    expect(
+      await replaceSamlMetadata(deps, "globex", { metadataUrl: "", metadataXml: rotated.metadata }),
+    ).toEqual({ ok: true });
+    const { rows } = await h.sql(
+      "select saml_config from sso_providers where provider_id = 'globex'",
+    );
+    const config = JSON.parse((rows[0] as { saml_config: string }).saml_config);
+    expect(config.entryPoint).toBe(`${IDP}/sso2`);
+    expect(config.idpMetadata.metadata).toBe(rotated.metadata);
+    expect(config.wantAssertionsSigned).toBe(true);
+    expect(config.authnRequestsSigned).toBeUndefined();
+
+    // The IdP starts asking for signed requests: the provider gets a key of its own.
+    const strict = await createSamlIdp({
+      entityId: IDP,
+      ssoUrl: `${IDP}/sso2`,
+      signedRequests: true,
+    });
+    expect(
+      await replaceSamlMetadata(deps, "globex", { metadataUrl: "", metadataXml: strict.metadata }),
+    ).toEqual({ ok: true });
+    const provider = await getSsoProvider(h.database, "globex");
+    if (!provider) throw new Error("no provider");
+    expect(JSON.parse(provider.samlConfig ?? "{}")).toMatchObject({
+      authnRequestsSigned: true,
+      privateKey: expect.stringContaining("BEGIN PRIVATE KEY"),
+    });
+    expect(providerView(deps, provider).saml?.requestSigningCertificate).toContain(
+      "BEGIN CERTIFICATE",
+    );
+
+    const other = await createSamlIdp({
+      entityId: "https://evil.example",
+      ssoUrl: "https://evil.example/sso",
+    });
+    expect(
+      await replaceSamlMetadata(deps, "globex", { metadataUrl: "", metadataXml: other.metadata }),
+    ).toEqual({ ok: false, problem: "metadata-other-idp" });
   });
 });

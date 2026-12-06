@@ -12,15 +12,19 @@ import { parseForm } from "@/shared/validation/field-errors";
 import { fieldsOf, text } from "@/shared/validation/form-data";
 import {
   AddOidcProviderSchema,
+  AddSamlProviderSchema,
   DeleteProviderSchema,
   ProviderDomainsSchema,
+  ProviderMetadataSchema,
   ProviderRefSchema,
   ProviderSecretSchema,
   ProviderSettingsSchema,
 } from "../schemas/sso-provider";
 import {
   addOidcProvider,
+  addSamlProvider,
   deleteProvider,
+  replaceSamlMetadata,
   rotateProviderSecret,
   SSO_PATH,
   type SsoAdminDeps,
@@ -44,6 +48,20 @@ const PROBLEMS: Record<SsoProblem, string> = {
   "issuer-incomplete": "The issuer's discovery document is missing endpoints we need.",
   "issuer-issuer-mismatch":
     "The discovery document names another issuer. Use the exact issuer it names.",
+  "metadata-invalid-url": "Use the metadata's https:// address.",
+  "metadata-unreachable": "We couldn't reach that address. Check it, and that it's public.",
+  "metadata-refused": "That address didn't answer with metadata. Check it, or paste the XML.",
+  "metadata-too-large": "That metadata is too large.",
+  "metadata-unreadable": "That isn't SAML metadata we can read. Paste the IdP's metadata XML.",
+  "metadata-incomplete": "That metadata is missing what we need.",
+  "metadata-issuer-mismatch": "That metadata is for another identity provider.",
+  "metadata-no-redirect":
+    "The metadata has no HTTP-Redirect sign-in address, which is how we send people there.",
+  "metadata-no-certificate":
+    "The metadata has no signing certificate, so its sign-ins couldn't be checked.",
+  "metadata-missing": "Paste the IdP's metadata XML, or its address.",
+  "metadata-other-idp":
+    "That metadata is for another identity provider. Add it as a new provider instead.",
   "domain-taken": "Another provider already signs in one of these domains.",
   "not-found": "This provider is gone. Reload the page.",
   changed: "The domains changed while they were checked. Check them again.",
@@ -55,6 +73,10 @@ function deps(): SsoAdminDeps {
   return { call: callAuth, db, env: env() };
 }
 
+function metadataField(values: { metadataXml: string }) {
+  return values.metadataXml.trim() ? ("metadataXml" as const) : ("metadataUrl" as const);
+}
+
 export async function addProviderAction(
   previous: AddProviderState,
   form: FormData,
@@ -62,22 +84,30 @@ export async function addProviderAction(
   await requireAdmin(SSO_PATH);
   const attempt = previous.attempt + 1;
   const values = {
+    protocol: text(form, "protocol") === "saml" ? "saml" : "oidc",
     name: text(form, "name"),
     issuer: text(form, "issuer"),
     clientId: text(form, "clientId"),
+    metadataUrl: text(form, "metadataUrl"),
+    metadataXml: text(form, "metadataXml"),
     domains: text(form, "domains"),
   };
-  const parsed = parseForm(AddOidcProviderSchema, {
-    ...values,
-    clientSecret: text(form, "clientSecret"),
-  });
+  const saml = values.protocol === "saml";
+  const parsed = saml
+    ? parseForm(AddSamlProviderSchema, values)
+    : parseForm(AddOidcProviderSchema, { ...values, clientSecret: text(form, "clientSecret") });
   if (!parsed.ok) return { status: "editing", attempt, values, errors: parsed.errors };
   if (!(await formPassesTurnstile(form))) {
     return { status: "editing", attempt, values, formError: CAPTCHA_MESSAGE };
   }
 
-  const result = await traceFlow("admin.sso_provider.create", () =>
-    addOidcProvider(deps(), parsed.value),
+  const result = await traceFlow(
+    "admin.sso_provider.create",
+    () =>
+      "clientSecret" in parsed.value
+        ? addOidcProvider(deps(), parsed.value)
+        : addSamlProvider(deps(), parsed.value),
+    { "sso.protocol": values.protocol },
   );
   if (!result.ok) {
     const message = PROBLEMS[result.problem];
@@ -87,8 +117,12 @@ export async function addProviderAction(
     if (result.problem === "domain-taken") {
       return { status: "editing", attempt, values, errors: { domains: message } };
     }
+    if (result.problem !== "failed") {
+      return { status: "editing", attempt, values, errors: { [metadataField(values)]: message } };
+    }
     return { status: "editing", attempt, values, formError: message };
   }
+  refresh();
   return { status: "added", attempt, providerId: result.providerId, name: parsed.value.name };
 }
 
@@ -169,6 +203,28 @@ export async function rotateSecretAction(
     rotateProviderSecret({ db }, parsed.value.providerId, parsed.value.clientSecret),
   );
   return result.ok ? { attempt, done: true } : { attempt, formError: PROBLEMS[result.problem] };
+}
+
+export async function replaceMetadataAction(
+  previous: ProviderFormState,
+  form: FormData,
+): Promise<ProviderFormState> {
+  const attempt = previous.attempt + 1;
+  const parsed = parseForm(ProviderMetadataSchema, fieldsOf(form));
+  await requireAdmin(SSO_PATH);
+  if (!parsed.ok) return { attempt, errors: parsed.errors };
+  if (!(await formPassesTurnstile(form))) return { attempt, formError: CAPTCHA_MESSAGE };
+
+  const result = await traceFlow("admin.sso_provider.replace_metadata", () =>
+    replaceSamlMetadata({ db, env: env() }, parsed.value.providerId, parsed.value),
+  );
+  if (!result.ok) {
+    return result.problem === "not-found"
+      ? { attempt, formError: PROBLEMS["not-found"] }
+      : { attempt, errors: { [metadataField(parsed.value)]: PROBLEMS[result.problem] } };
+  }
+  refresh();
+  return { attempt, done: true };
 }
 
 export async function deleteProviderAction(
