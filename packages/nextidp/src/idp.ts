@@ -178,6 +178,11 @@ export type SignInPathOptions = {
   prompt?: string | undefined;
   /** false: no `prompt=login` from an earlier sign-out (see `reauthenticateAfterSignOut`). */
   reauthenticate?: boolean | undefined;
+  /**
+   * Who is signing in, usually their email (`login_hint`). Next-Identity Server sends someone
+   * whose company signs them in straight to the company's sign-in.
+   */
+  loginHint?: string | undefined;
 };
 
 /**
@@ -192,6 +197,13 @@ function promptFrom(value: string | null | undefined): string | undefined {
   const values = value.split(" ").filter(Boolean);
   if (values.length === 0 || !values.every((each) => PROMPTS.has(each))) return undefined;
   return [...new Set(values)].join(" ");
+}
+
+/** `login_hint` as an app may pass it on: one line, no longer than an email address may be. */
+function loginHintFrom(value: string | null | undefined): string | undefined {
+  const hint = value?.trim();
+  if (!hint || hint.length > 254 || /\p{Cc}/u.test(hint)) return undefined;
+  return hint;
 }
 
 /** How long the marker of a sign-out lasts (reauthenticateAfterSignOut): 30 days. */
@@ -566,6 +578,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
   async function login(s: State, request: Request, url: URL): Promise<Response> {
     const returnTo = safePath(url.searchParams.get("returnTo")) ?? s.config.afterSignIn;
     const { prompt, setCookies } = promptOf(s, request, url);
+    const loginHint = loginHintFrom(url.searchParams.get("login_hint"));
     let discovery: Discovery;
     try {
       discovery = await s.discovery();
@@ -586,6 +599,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       code_challenge_method: "S256",
       ...(s.config.resource ? { resource: s.config.resource } : {}),
       ...(prompt ? { prompt } : {}),
+      ...(loginHint ? { login_hint: loginHint } : {}),
     });
     const authorize = new URL(discovery.authorization_endpoint);
     const push = pushEndpoint(s, discovery);
@@ -907,8 +921,10 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       const query = new URLSearchParams();
       const safe = safePath(returnTo);
       const prompt = promptFrom(options.prompt);
+      const loginHint = loginHintFrom(options.loginHint);
       if (safe) query.set("returnTo", safe);
       if (prompt) query.set("prompt", prompt);
+      if (loginHint) query.set("login_hint", loginHint);
       if (options.reauthenticate === false) query.set("reauthenticate", "false");
       const login = `${s.config.basePath}/login`;
       return query.size > 0 ? `${login}?${query}` : login;

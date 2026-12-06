@@ -267,7 +267,7 @@ All under `basePath` (default `/auth`):
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt` and `reauthenticate=false` too ([below](#asking-for-the-password-again)). |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)) and `login_hint` ([below](#who-is-signing-in)) too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. |
 | `POST /auth/refresh` | New tokens now, then back to the form's `returnTo`. |
@@ -279,7 +279,8 @@ The POST routes accept forms from this app's own pages only (they check `Origin`
 `GET /auth/login?prompt=login` makes the auth server ask for the password even while its own
 session is still live; `consent` shows the consent screen again; `select_account` asks which
 account. Several go together, separated by spaces (`prompt=login consent`). Any other value
-(`none` included) is left out, and nothing else in the query reaches the auth server.
+(`none` included) is left out, and nothing else in the query reaches the auth server but
+`login_hint`.
 
 Signing out of the app alone leaves the auth server's session live, so by default the next
 sign-in goes straight through: on a shared computer, as the person before. With
@@ -297,7 +298,20 @@ cookie.
 <a href={auth.signInPath("/settings", { prompt: "consent" })}>Review permissions</a>
 ```
 
-`auth.signInPath(returnTo, { prompt, reauthenticate })` builds these links.
+`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint })` builds these links.
+
+### Who is signing in
+
+`GET /auth/login?login_hint=ada@acme.com` tells the auth server who is signing in, when the app
+already knows (OIDC Core 3.1.2.1): an app that asks for the email first, or a link in an email.
+Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the
+company's sign-in page, without its own. The hint is trimmed, and one longer than an email
+address (254 characters) or with a control character is left out. With PAR it's pushed with the
+rest.
+
+```tsx
+<a href={auth.signInPath("/", { loginHint: email })}>Continue</a>
+```
 
 ### Pushing the sign-in first (PAR)
 

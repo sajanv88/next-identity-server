@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- `GET <basePath>/login?login_hint=…` passes the hint on to the auth server (OIDC Core
+  3.1.2.1), and pushes it with PAR. Next-Identity Server sends someone whose company signs them
+  in straight to the company's sign-in page. It's trimmed; one past 254 characters or with a
+  control character is left out.
+- `signInPath(returnTo, { loginHint })` adds it to a sign-in link.
+
 ## 0.5.0
 
 ### Managing accounts

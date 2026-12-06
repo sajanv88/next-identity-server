@@ -103,7 +103,7 @@ describe("prompt on the sign-in link", () => {
     },
   );
 
-  it("passes nothing else from the query to the auth server", async () => {
+  it("passes nothing else from the query to the auth server but login_hint", async () => {
     const { params } = await login(
       client(),
       new Browser(),
@@ -122,6 +122,7 @@ describe("prompt on the sign-in link", () => {
         "client_id",
         "code_challenge",
         "code_challenge_method",
+        "login_hint",
         "nonce",
         "prompt",
         "redirect_uri",
@@ -131,6 +132,7 @@ describe("prompt on the sign-in link", () => {
       ].sort(),
     );
     expect(params.get("redirect_uri")).toBe(`${APP_URL}/auth/callback`);
+    expect(params.get("login_hint")).toBe("someone@example.test");
   });
 
   it("is in the links signInPath builds, and only when allowed", () => {
@@ -145,6 +147,30 @@ describe("prompt on the sign-in link", () => {
       "/auth/login?returnTo=%2Fx&reauthenticate=false",
     );
     expect(auth.signInPath(undefined, { reauthenticate: true })).toBe("/auth/login");
+  });
+});
+
+describe("login_hint on the sign-in link", () => {
+  it("passes on who is signing in, trimmed", async () => {
+    const { params } = await login(client(), new Browser(), "?login_hint=+ada%40acme.test+");
+    expect(params.get("login_hint")).toBe("ada@acme.test");
+  });
+
+  it.each(["", " ", "a\nb", "x".repeat(255)])("leaves out %j", async (value) => {
+    const { params } = await login(
+      client(),
+      new Browser(),
+      `?${new URLSearchParams({ login_hint: value })}`,
+    );
+    expect(params.has("login_hint")).toBe(false);
+  });
+
+  it("is in the links signInPath builds", () => {
+    const auth = client();
+    expect(auth.signInPath("/x", { loginHint: "ada@acme.test" })).toBe(
+      "/auth/login?returnTo=%2Fx&login_hint=ada%40acme.test",
+    );
+    expect(auth.signInPath(undefined, { loginHint: "a\u0000b" })).toBe("/auth/login");
   });
 });
 
