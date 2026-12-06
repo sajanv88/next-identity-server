@@ -21,6 +21,11 @@ export async function getUserSecurityByEmail(
   });
 }
 
+/** Marks the user's email confirmed. */
+export async function confirmUserEmail(db: Executor, id: string): Promise<void> {
+  await db.update(users).set({ emailVerified: true }).where(eq(users.id, id));
+}
+
 export type UserAccess = Pick<User, "role" | "emailVerified">;
 
 /**

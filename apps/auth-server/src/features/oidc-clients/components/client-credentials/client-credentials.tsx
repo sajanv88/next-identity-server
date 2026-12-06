@@ -1,6 +1,6 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
+import { CopyableValue } from "@/shared/ui/copyable-value/copyable-value";
 import type { ClientCredentials as Credentials } from "../../types";
-import { CopyableValue } from "../copyable-value/copyable-value";
 import "./client-credentials.scss";
 
 /**

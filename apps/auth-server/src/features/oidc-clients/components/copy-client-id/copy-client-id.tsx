@@ -3,7 +3,7 @@
 import { CopyIcon } from "@nuvui/icons";
 import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@nuvui/react";
 import { useRef } from "react";
-import { copyWithToast } from "../copy-text";
+import { copyWithToast } from "@/shared/ui/copyable-value/copy-text";
 import "./copy-client-id.scss";
 
 /** A client's ID in the list, with a button that copies it. */

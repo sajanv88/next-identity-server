@@ -89,8 +89,11 @@ export function accountPolicy({
           matcher: (context) => context.path === "/get-session",
           handler: createAuthMiddleware(async (ctx) => {
             if (!ctx.request) return;
-            const returned = ctx.context.returned as { user?: Record<string, unknown> } | null;
-            if (returned?.user && mustSetUpTwoFactor(returned.user, twoFactor)) {
+            const returned = ctx.context.returned as {
+              user?: Record<string, unknown>;
+              session?: Record<string, unknown>;
+            } | null;
+            if (returned?.user && mustSetUpTwoFactor(returned.user, twoFactor, returned.session)) {
               return ctx.json(null);
             }
             return undefined;

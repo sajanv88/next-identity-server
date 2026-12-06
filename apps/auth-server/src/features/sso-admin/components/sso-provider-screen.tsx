@@ -1,0 +1,209 @@
+import { TrashIcon } from "@nuvui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@nuvui/react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CopyableValue } from "@/shared/ui/copyable-value/copyable-value";
+import { PageHeader } from "@/shared/ui/page-header/page-header";
+import { providerForAdmin, SSO_PATH } from "../server/providers";
+import type { SsoProviderView } from "../types";
+import { DeleteProviderDialog } from "./delete-provider-dialog/delete-provider-dialog";
+import {
+  DomainsForm,
+  SecretForm,
+  SettingsForm,
+  VerifyDomainsForm,
+} from "./provider-forms/provider-forms";
+import { ProviderStatus } from "./sso-providers-screen";
+import "./sso-provider-screen.scss";
+
+function Setup({ provider }: { provider: SsoProviderView }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle asChild>
+          <h2>In the identity provider</h2>
+        </CardTitle>
+        <CardDescription>
+          The app for this server in {provider.name}'s identity provider needs this redirect
+          address, and the email, profile and openid scopes.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="sso-provider-screen__stack">
+        <dl className="sso-provider-screen__facts">
+          <dt className="sso-provider-screen__term">Redirect URI</dt>
+          <dd className="sso-provider-screen__detail">
+            <CopyableValue value={provider.redirectUri} label="Redirect URI" />
+          </dd>
+          <dt className="sso-provider-screen__term">Issuer</dt>
+          <dd className="sso-provider-screen__detail sso-provider-screen__value">
+            {provider.issuer}
+          </dd>
+          {provider.clientId ? (
+            <>
+              <dt className="sso-provider-screen__term">Client ID</dt>
+              <dd className="sso-provider-screen__detail sso-provider-screen__value">
+                {provider.clientId}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+        <SecretForm providerId={provider.providerId} />
+      </CardContent>
+    </Card>
+  );
+}
+
+function Domains({ provider }: { provider: SsoProviderView }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle asChild>
+          <h2>Domains</h2>
+        </CardTitle>
+        <CardDescription>
+          {provider.domainVerified
+            ? "Verified: people with these addresses sign in through this provider."
+            : "Create a TXT record for each domain, then check them. Nobody signs in through this provider until every one is verified."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="sso-provider-screen__stack">
+        {provider.domains.map(({ domain, record }) => (
+          <section key={domain} className="sso-provider-screen__domain" aria-label={domain}>
+            <div className="sso-provider-screen__domain-name">
+              <strong>{domain}</strong>
+              {provider.domainVerified ? (
+                <Badge intent="success">Verified</Badge>
+              ) : (
+                <Badge intent="warning">Not verified</Badge>
+              )}
+            </div>
+            {provider.domainVerified ? null : (
+              <dl className="sso-provider-screen__facts">
+                <dt className="sso-provider-screen__term">Record name</dt>
+                <dd className="sso-provider-screen__detail">
+                  <CopyableValue value={record.name} label="Record name" />
+                </dd>
+                <dt className="sso-provider-screen__term">Value</dt>
+                <dd className="sso-provider-screen__detail">
+                  <CopyableValue value={record.value} label="Record value" />
+                </dd>
+              </dl>
+            )}
+          </section>
+        ))}
+        {provider.domainVerified ? null : <VerifyDomainsForm providerId={provider.providerId} />}
+        <DomainsForm
+          providerId={provider.providerId}
+          domains={provider.domains.map((d) => d.domain)}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function DangerZone({ provider }: { provider: SsoProviderView }) {
+  return (
+    <Card className="sso-provider-screen__danger">
+      <CardHeader>
+        <CardTitle asChild>
+          <h2 id="sso-danger-heading">Danger zone</h2>
+        </CardTitle>
+        <CardDescription>This can't be undone.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ItemGroup variant="outline" aria-labelledby="sso-danger-heading">
+          <Item>
+            <ItemMedia variant="icon">
+              <TrashIcon size={16} aria-hidden="true" />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>Delete the provider</ItemTitle>
+              <ItemDescription>
+                Signs out everyone who came through it. Their accounts stay.
+              </ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <DeleteProviderDialog providerId={provider.providerId} name={provider.name} />
+            </ItemActions>
+          </Item>
+        </ItemGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** /admin/sso/[providerId]. Checks the admin session in its page. */
+export async function SsoProviderScreen({ providerId }: { providerId: string }) {
+  const provider = await providerForAdmin(providerId);
+  if (!provider) notFound();
+  const protocol = provider.protocol === "saml" ? "SAML" : "OpenID Connect";
+  const accounts = provider.accounts === 1 ? "1 account" : `${provider.accounts} accounts`;
+  return (
+    <>
+      <Breadcrumb>
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink asChild>
+              <Link href={SSO_PATH}>Single sign-on</Link>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbPage>{provider.name}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+      <PageHeader
+        title={provider.name}
+        description={`${protocol} · ${accounts}`}
+        action={<ProviderStatus provider={provider} />}
+      />
+      {provider.disabled ? (
+        <Alert intent="warning">
+          <AlertTitle>Disabled</AlertTitle>
+          <AlertDescription>
+            Nobody signs in through {provider.name} until it's enabled.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      <div className="sso-provider-screen">
+        <Domains provider={provider} />
+        <Card>
+          <CardHeader>
+            <CardTitle asChild>
+              <h2>Sign-in</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SettingsForm provider={provider} />
+          </CardContent>
+        </Card>
+        <Setup provider={provider} />
+        <DangerZone provider={provider} />
+      </div>
+    </>
+  );
+}

@@ -42,8 +42,8 @@ function twoFactorPolicy() {
 }
 
 /** Whether this signed-in person must set up two-factor before anything else. */
-export function mustSetUpTwoFactorNow(user: AuthSession["user"]): boolean {
-  return mustSetUpTwoFactor(user, twoFactorPolicy());
+export function mustSetUpTwoFactorNow({ user, session }: AuthSession): boolean {
+  return mustSetUpTwoFactor(user, twoFactorPolicy(), session);
 }
 
 /** Whether this signed-in person must have two-factor on (so they can't turn it off). */
@@ -63,7 +63,7 @@ export async function requireSession(returnTo = "/"): Promise<AuthSession> {
     redirect(`/login?${query.toString()}` as Route);
   }
   const page = safeReturnPath(returnTo).split("?")[0] ?? "";
-  if (mustSetUpTwoFactorNow(session.user) && !OPEN_BEFORE_TWO_FACTOR.has(page)) {
+  if (mustSetUpTwoFactorNow(session) && !OPEN_BEFORE_TWO_FACTOR.has(page)) {
     redirect(SECURITY_PAGES.twoFactor as Route);
   }
   return session;
