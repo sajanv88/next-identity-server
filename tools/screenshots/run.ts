@@ -16,6 +16,7 @@ import {
   captureMcp,
   capturePlain,
   captureSocial,
+  captureSso,
   MCP_RESOURCE,
 } from "./capture.ts";
 
@@ -39,7 +40,8 @@ const docs = join(repo, "apps/landing/src/content/docs");
 const AUTH = "https://auth.localtest.me:8443";
 const NETWORK = "screenshots";
 const PROXY_IP = "172.31.250.10";
-const DB_PORT = "55433";
+// Below the range Windows reserves for Hyper-V in blocks that change with each start.
+const DB_PORT = "15433";
 /** compose.yaml's Postgres, by the same digest. */
 const POSTGRES =
   "postgres:17.11-alpine3.24@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24";
@@ -66,9 +68,10 @@ const SETUPS = {
     "admin-request-deny",
     "admin-requests-decided",
   ],
+  sso: ["new-sso-provider", "sso-provider", "sso-provider-saml", "admin-sso", "sso-sign-in"],
 } as const;
 /** The rest are PNG. */
-const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent"]);
+const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent", "sso-sign-in"]);
 
 const only = options.only ? new Set(options.only.split(",").map((s) => s.trim())) : undefined;
 const wanted = (setup: keyof typeof SETUPS) =>
@@ -167,6 +170,45 @@ function certificates(): void {
     "-extfile",
     "san.ext",
   );
+}
+
+/**
+ * Globex's SAML identity provider's metadata, with a certificate made for the run: what an
+ * admin pastes from Okta, Entra ID or Keycloak. It asks for signed requests, as Keycloak does.
+ */
+function globexMetadata(): string {
+  const command = opensslCommand();
+  sh(
+    command,
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      "globex.key",
+      "-out",
+      "globex.pem",
+      "-days",
+      "365",
+      "-subj",
+      "/CN=login.globex.com",
+    ],
+    { cwd: work, env: { MSYS_NO_PATHCONV: "1" } },
+  );
+  const certificate = readFileSync(join(work, "globex.pem"), "utf8")
+    .replace(/-----[A-Z ]+-----/g, "")
+    .replace(/\s+/g, "");
+  return [
+    '<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" entityID="https://login.globex.com/saml">',
+    '<IDPSSODescriptor WantAuthnRequestsSigned="true" protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">',
+    `<KeyDescriptor use="signing"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>${certificate}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></KeyDescriptor>`,
+    "<NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</NameIDFormat>",
+    '<SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://login.globex.com/saml/sso"/>',
+    "</IDPSSODescriptor>",
+    "</EntityDescriptor>",
+  ].join("");
 }
 
 async function main(): Promise<void> {
@@ -431,6 +473,12 @@ async function main(): Promise<void> {
       psql("management-requests.sql");
       await startAuth({ MANAGEMENT_API: "true" });
       await captureManagement(capture);
+    }
+    if (wanted("sso")) {
+      say("With companies signing their people in (single sign-on):");
+      psql("sso-providers.sql");
+      await startAuth({});
+      await captureSso({ ...capture, samlMetadata: globexMetadata() });
     }
   } finally {
     await browser.close();

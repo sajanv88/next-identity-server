@@ -1,6 +1,7 @@
 @use "abstracts" as a;
 
-// The value in a box that wraps anywhere (they're long and unbroken), its button beside it.
+// The value in a box that wraps anywhere (they're long and unbroken), keeping its own line
+// breaks (a certificate's), its button beside it.
 .copyable-value {
   display: flex;
   gap: a.space(2);
@@ -16,6 +17,7 @@
     font-family: var(--font-mono);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
     user-select: all;
   }
 }

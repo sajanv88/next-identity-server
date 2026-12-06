@@ -10,6 +10,7 @@ import { Nextidp } from "@/components/docs/guide/nextidp";
 import { Resources, Scopes } from "@/components/docs/guide/scopes-resources";
 import { Security } from "@/components/docs/guide/security";
 import { SocialSignIn } from "@/components/docs/guide/social";
+import { SingleSignOn } from "@/components/docs/guide/sso";
 import { SiteFooter } from "@/components/site-footer/site-footer";
 import { SiteHeader } from "@/components/site-header/site-header";
 import { SkipLink } from "@/components/skip-link/skip-link";
@@ -30,6 +31,10 @@ const contents: TableOfContentsItem[] = [
   { id: "admin-production", title: "In production", depth: 2 },
   { id: "social", title: "Social sign-in" },
   { id: "social-accounts", title: "How accounts are matched", depth: 2 },
+  { id: "sso", title: "Single sign-on for companies" },
+  { id: "sso-sign-in", title: "How people sign in", depth: 2 },
+  { id: "sso-saml", title: "SAML in particular", depth: 2 },
+  { id: "sso-providers", title: "Notes for common providers", depth: 2 },
   { id: "scopes", title: "Scopes" },
   { id: "resources", title: "Your APIs (resources)" },
   { id: "resources-without", title: "Without a resource", depth: 2 },
@@ -86,6 +91,7 @@ export default function DocsPage() {
           <RunLocally />
           <FirstAdmin />
           <SocialSignIn />
+          <SingleSignOn />
           <Scopes />
           <Resources />
           <RegisterApp />

@@ -26,6 +26,8 @@ export type Capture = {
   crmClientId: string;
   /** Only these shots, when given. */
   only: Set<string> | undefined;
+  /** Globex's SAML identity provider's metadata, made for the run (run.ts). */
+  samlMetadata?: string;
 };
 
 /** The URI the MCP server's resource is listed under, marked mcp in OAUTH_RESOURCES. */
@@ -308,6 +310,59 @@ export async function captureManagement(c: Capture): Promise<void> {
   await visible(page.getByText("Note: Ada found the laptop", { exact: false }));
   await settle(page);
   await shoot(c, page, "admin-requests-decided", { fullPage: true });
+}
+
+/**
+ * Single sign-on: Acme (OpenID Connect, verified and required) is in the database already; an
+ * admin adds Globex from its SAML metadata, which asks for signed requests, and opens its page.
+ * Then the sign-in page for people whose company signs them in.
+ */
+export async function captureSso(c: Capture): Promise<void> {
+  if (!c.samlMetadata) throw new Error("No SAML metadata for Globex.");
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await signIn(c, page);
+  await page.goto(`${c.auth}/admin/sso`);
+  await visible(page.getByRole("heading", { level: 1, name: "Single sign-on" }));
+
+  const dialog = page.getByRole("dialog");
+  await openDialog(page.getByRole("button", { name: "New provider" }), dialog);
+  await field(dialog, "Name").fill("Globex");
+  await dialog.getByRole("radio", { name: /^SAML/ }).click();
+  await field(dialog, "Or the metadata XML").fill(c.samlMetadata);
+  await field(dialog, "Email domains").fill("globex.com");
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "new-sso-provider");
+  await dialog.getByRole("button", { name: "Add provider" }).click();
+  await visible(dialog.getByRole("heading", { name: "Globex is added" }));
+  await dialog.getByRole("link", { name: "Open Globex" }).click();
+  await page.waitForURL(`${c.auth}/admin/sso/globex`);
+  await visible(page.getByRole("heading", { level: 1, name: "Globex" }));
+  await settle(page);
+  await shoot(c, page, "sso-provider");
+
+  const setup = page
+    .getByRole("heading", { name: "In the identity provider" })
+    .locator(
+      "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' nuv-card ')][1]",
+    );
+  // Taller than the window: a taller window, or the sticky bar lands in the middle of it.
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await setup.scrollIntoViewIfNeeded();
+  await settle(page);
+  await shoot(c, setup, "sso-provider-saml");
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await page.goto(`${c.auth}/admin/sso`);
+  await visible(page.getByRole("link", { name: /^Globex/ }));
+  await settle(page);
+  await shoot(c, page, "admin-sso");
+
+  const guest = await (await c.browser.newContext(CONTEXT)).newPage();
+  await guest.goto(`${c.auth}/login/sso`);
+  await field(guest, "Work email").fill("katherine@acme.com");
+  await settle(guest);
+  await shoot(c, guest, "sso-sign-in");
 }
 
 /** The HTML part of a message, quoted-printable or base64 decoded. */

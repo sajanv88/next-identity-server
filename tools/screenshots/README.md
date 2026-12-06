@@ -9,7 +9,7 @@ pnpm exec playwright install chromium   # once
 pnpm shots
 ```
 
-It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Windows brings is found by itself; `OPENSSL` names another). Ports 8443 and 55433 on 127.0.0.1 must be free. Your `.env` and your database aren't touched: everything it starts is removed at the end.
+It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Windows brings is found by itself; `OPENSSL` names another). Ports 8443 and 15433 on 127.0.0.1 must be free. Your `.env` and your database aren't touched: everything it starts is removed at the end.
 
 | Option | What it does |
 |---|---|
@@ -32,6 +32,7 @@ It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Window
 | The same, with Google, Microsoft and GitHub (placeholder keys: the buttons are only shown) | `social-sign-in` |
 | An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (a desktop agent registers itself with it, with a loopback redirect, and asks the admin), `mcp-clients` (the clients page after) |
 | `MANAGEMENT_API=true`, the billing console's client from `data/management-clients.json`, and its requests from `data/management-requests.sql` (Alan Turing and Katherine Johnson join Ada; the times are relative to now, so they're still waiting) | `admin-requests` (the requests screen), `admin-request-approve` (approving Alan's disable, with a note), `admin-request-deny` (denying Ada's sign-out, with a note), `admin-requests-decided` (the decided view after them) |
+| The plain settings, with Acme's OpenID Connect provider from `data/sso-providers.sql` (verified, required, three people), and Globex's SAML metadata made for the run (a certificate from `openssl`; it asks for signed requests) | `new-sso-provider` (an admin adds Globex from its metadata), `sso-provider` (its page: the DNS records to create), `sso-provider-saml` (what Globex's IdP needs, our signing certificate among them), `admin-sso` (the providers), `sso-sign-in` (signing in with a work email) |
 
 `two-factor.png` isn't taken here: its QR code and setup key change with every run, and it has no name in it.
 
