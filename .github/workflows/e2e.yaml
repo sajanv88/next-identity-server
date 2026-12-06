@@ -43,7 +43,9 @@ jobs:
       DATABASE_URL: postgres://app:app@localhost:5432/app
       BETTER_AUTH_URL: http://auth.localtest.me:3000
       COOKIE_DOMAIN: .localtest.me
-      TRUSTED_ORIGINS: http://app.localtest.me:3001
+      # Keycloak's too: the SSO plugin calls a company's identity provider on a private address
+      # only when it's a trusted origin (11-sso.feature).
+      TRUSTED_ORIGINS: http://app.localtest.me:3001, http://localhost:8080
       EMAIL_PROVIDER: console
       EMAIL_FROM: Auth <no-reply@localtest.me>
       SEED_ADMIN_EMAIL: admin@localtest.me
@@ -60,6 +62,12 @@ jobs:
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
       EXAMPLE_PY_URL: http://py.localtest.me:3005
       UV_VERSION: "0.13.9"
+      # Keycloak, playing the companies' identity providers (apps/tests/keycloak, 11-sso.feature).
+      SSO_IDP_URL: http://localhost:8080/realms/sso-e2e
+      # Its admin, for the step that gives it our SAML signing certificate. Throwaway, and only on
+      # this runner's loopback.
+      SSO_IDP_ADMIN_PASSWORD: e2e-keycloak-admin
+      KEYCLOAK_IMAGE: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
       # The servers' output, outside the checkout (see apps/tests/support/env.ts).
       E2E_OUTPUT_DIR: /tmp/auth-server-e2e
     steps:
@@ -90,6 +98,18 @@ jobs:
             echo "::add-mask::${value}"
             echo "${name}=${value}" >> "$GITHUB_ENV"
           done
+
+      # Not a service container: it imports its realm from the checkout, and services start
+      # before the checkout does.
+      - name: Start Keycloak, the companies' identity provider
+        run: |
+          docker run -d --name keycloak -p 127.0.0.1:8080:8080             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="${SSO_IDP_ADMIN_PASSWORD}"             -v "${GITHUB_WORKSPACE}/apps/tests/keycloak:/opt/keycloak/data/import:ro"             "${KEYCLOAK_IMAGE}" start-dev --import-realm
+          for _ in $(seq 1 90); do
+            if curl -fsS "${SSO_IDP_URL}/.well-known/openid-configuration" > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          docker logs keycloak
+          exit 1
 
       - run: pnpm db:migrate
       - name: Seed the admin, and the example apps', the example MCP server's and the operator console's clients

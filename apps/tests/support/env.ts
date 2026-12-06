@@ -42,6 +42,12 @@ export const MANAGEMENT_READY = Boolean(
  */
 export const OUTPUT_DIR = process.env.E2E_OUTPUT_DIR?.trim() || join(tmpdir(), "auth-server-e2e");
 
+/**
+ * Keycloak's realm, playing the companies' identity providers (11-sso.feature): e2e.yaml starts
+ * it from keycloak/sso-e2e-realm.json, at http://localhost:8080/realms/sso-e2e.
+ */
+export const SSO_IDP_URL = process.env.SSO_IDP_URL?.trim() ?? "";
+
 /** The admin `pnpm db:seed` creates. Only the OIDC client scenarios need it. */
 export function adminCredentials(): { email: string; password: string } {
   const password = process.env.SEED_ADMIN_PASSWORD ?? "";

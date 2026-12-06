@@ -1,0 +1,69 @@
+{
+  "realm": "sso-e2e",
+  "enabled": true,
+  "sslRequired": "none",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "users": [
+    {
+      "username": "ada@acme.test",
+      "email": "ada@acme.test",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "e2e-idp-password", "temporary": false }]
+    },
+    {
+      "username": "pat@acme.test",
+      "email": "pat@acme.test",
+      "emailVerified": true,
+      "firstName": "Pat",
+      "lastName": "Parker",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "e2e-idp-password", "temporary": false }]
+    },
+    {
+      "username": "grace@globex.test",
+      "email": "grace@globex.test",
+      "emailVerified": true,
+      "firstName": "Grace",
+      "lastName": "Hopper",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "e2e-idp-password", "temporary": false }]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "next-identity-acme",
+      "name": "Next-Identity Server",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "e2e-oidc-client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://auth.localtest.me:3000/api/auth/sso/callback/acme"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "http://auth.localtest.me:3000/api/auth/sso/saml2/sp/metadata?providerId=globex",
+      "name": "Next-Identity Server",
+      "protocol": "saml",
+      "enabled": true,
+      "frontchannelLogout": false,
+      "redirectUris": ["http://auth.localtest.me:3000/api/auth/sso/saml2/sp/acs/globex"],
+      "attributes": {
+        "saml_assertion_consumer_url_post": "http://auth.localtest.me:3000/api/auth/sso/saml2/sp/acs/globex",
+        "saml.assertion.signature": "true",
+        "saml.server.signature": "true",
+        "saml.client.signature": "false",
+        "saml.encrypt": "false",
+        "saml.authnstatement": "true",
+        "saml.signature.algorithm": "RSA_SHA256",
+        "saml_name_id_format": "email",
+        "saml_force_name_id_format": "true"
+      }
+    }
+  ]
+}

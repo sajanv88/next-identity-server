@@ -27,6 +27,15 @@ DATABASE_URL=postgres://app:app@127.0.0.1:5432/auth-server pnpm test:e2e
 
 Some features need a setting and a client the seed prints: `08-mcp.feature` (`OAUTH_RESOURCES`, see apps/example-mcp), `09-python.feature` (`EXAMPLE_PY_CLIENT_*`) and `10-management.feature` (`MANAGEMENT_API=true`, then the `EXAMPLE_MANAGEMENT_CLIENT_*` that `pnpm db:seed` prints). Each is skipped without them.
 
+`11-sso.feature` needs Keycloak playing the companies' identity providers, from the realm in `keycloak/`, and `SSO_IDP_URL` pointing at it; it's skipped without. Its clients expect the auth server at `http://auth.localtest.me:3000`, and Keycloak's origin must be in `TRUSTED_ORIGINS` (the SSO plugin calls a provider on a private address only then):
+
+```sh
+docker run -d --name keycloak -p 127.0.0.1:8080:8080   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=e2e-keycloak-admin   -v "$PWD/apps/tests/keycloak:/opt/keycloak/data/import:ro"   quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm
+SSO_IDP_URL=http://localhost:8080/realms/sso-e2e SSO_IDP_ADMIN_PASSWORD=e2e-keycloak-admin TRUSTED_ORIGINS="http://app.localtest.me:3001, http://localhost:8080" pnpm test:e2e
+```
+
+A domain's DNS record can't exist for a test domain, so the feature checks that the admin is told so, then marks the domain verified in the database (`support/database.ts`), the one thing it does there.
+
 ## How it works
 
 - **Email.** The auth server runs with `EMAIL_PROVIDER=console` and prints each email. The

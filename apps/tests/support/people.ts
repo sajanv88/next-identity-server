@@ -57,8 +57,7 @@ export async function createUnconfirmedAccount(mailbox: Mailbox): Promise<Person
 }
 
 /** Signed up and confirmed through the emailed link, through the public API. Signed out. */
-export async function createAccount(mailbox: Mailbox): Promise<Person> {
-  const person = newPerson();
+export async function createAccount(mailbox: Mailbox, person = newPerson()): Promise<Person> {
   const api = await authApi();
   try {
     await signUp(api, person);
