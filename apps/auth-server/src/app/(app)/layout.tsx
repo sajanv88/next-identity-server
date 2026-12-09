@@ -1,7 +1,8 @@
 import { countPendingManagementRequests, db } from "@repo/db";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
-import { managementApiEnabled, REQUESTS_PATH } from "@/features/user-admin";
+import { ADMIN_PAGES } from "@/features/admin-area";
+import { managementApiEnabled } from "@/features/user-admin";
 import { AppearanceMenu } from "@/shared/appearance/appearance-menu";
 import { requireSession } from "@/shared/auth/session";
 import { SignOutButton } from "@/shared/auth/sign-out-button";
@@ -18,26 +19,12 @@ export default async function SignedInLayout({ children }: { children: ReactNode
   const returnTo = (await headers()).get("x-pathname") ?? "/";
   const session = await requireSession(returnTo);
   const isAdmin = session.user.role === "admin";
-  // The count is as of this layout's render: the requests screen itself is always current.
-  const requests =
-    isAdmin && managementApiEnabled()
-      ? [
-          {
-            href: REQUESTS_PATH,
-            label: "Requests",
-            waiting: await countPendingManagementRequests(db),
-          } satisfies ShellLink,
-        ]
-      : [];
+  // One link to the admin area, with how many requests wait there (as of this render).
+  const waiting = isAdmin && managementApiEnabled() ? await countPendingManagementRequests(db) : 0;
   const links: ShellLink[] = [
     { href: "/account/security", label: "My profile" },
     ...(isAdmin
-      ? ([
-          { href: "/admin/users", label: "Users" },
-          ...requests,
-          { href: "/admin/clients", label: "OIDC clients" },
-          { href: "/admin/sso", label: "Single sign-on" },
-        ] satisfies ShellLink[])
+      ? [{ href: ADMIN_PAGES.overview, label: "Admin", waiting } satisfies ShellLink]
       : []),
   ];
 

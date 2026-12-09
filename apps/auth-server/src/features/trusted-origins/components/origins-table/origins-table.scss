@@ -1,0 +1,71 @@
+@use "abstracts" as a;
+
+.origins-table {
+  display: grid;
+  gap: a.space(3);
+
+  // The origin on one line, cut short with an ellipsis on a narrow screen; its copy button
+  // (copy-origin.tsx) copies the whole of it.
+  &__origin {
+    display: flex;
+    gap: a.space(1);
+    align-items: center;
+  }
+
+  &__lock {
+    flex-shrink: 0;
+  }
+
+  &__value {
+    min-inline-size: 0;
+    max-inline-size: 16ch;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    @include a.breakpoint("md") {
+      max-inline-size: 36ch;
+    }
+  }
+
+  // Only an icon: square, as tall as it's wide.
+  &__copy {
+    --nuv-button-padding-inline: 0;
+
+    flex-shrink: 0;
+  }
+
+  &__source {
+    white-space: nowrap;
+  }
+
+  // A deployment's origin: shown, not changed here, so it reads as switched off. The badge and
+  // the note say why, so the color isn't the only sign.
+  &__row--locked {
+    color: var(--color-muted-foreground);
+  }
+
+  &__none,
+  &__by {
+    color: var(--color-muted-foreground);
+  }
+
+  &__date {
+    white-space: nowrap;
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  // In the remove dialog, which renders at the end of <body>: the server's answer.
+  &__problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}

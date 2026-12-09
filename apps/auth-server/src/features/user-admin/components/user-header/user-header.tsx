@@ -18,11 +18,17 @@ import type { UserProfile } from "../../types";
 import { dayFormat, StatusBadge, TwoFactorBadge } from "../user-badges";
 import "./user-header.scss";
 
-/** Users › the person. `current` is the person's name, or a placeholder while it loads. */
+/** Admin › Users › the person. `current` is the person's name, or a placeholder while it loads. */
 export function UserBreadcrumb({ current }: { current: ReactNode }) {
   return (
     <Breadcrumb>
       <BreadcrumbList>
+        <BreadcrumbItem>
+          <BreadcrumbLink asChild>
+            <Link href="/admin">Admin</Link>
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator />
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
             <Link href={USERS_PATH}>Users</Link>
