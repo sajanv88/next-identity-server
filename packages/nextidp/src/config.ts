@@ -1,5 +1,6 @@
 import { IdpError } from "./errors.js";
 import { safePath } from "./return-path.js";
+import { withoutTrailingSlashes } from "./slashes.js";
 import type { SessionStore } from "./store.js";
 
 /** What `idp()` takes. Every setting can also come from the environment (in brackets). */
@@ -308,7 +309,7 @@ export function resolveApiConfig(options: IdpOptions): ApiConfig {
     : undefined;
   if (problems.length > 0 || !issuer || !audience) throw misconfigured(problems);
   return {
-    issuer: issuer.href.replace(/\/+$/, ""),
+    issuer: withoutTrailingSlashes(issuer.href),
     audience,
     clientId: pick(options.clientId, env, "IDP_CLIENT_ID"),
     clientSecret: pick(options.clientSecret, env, "IDP_CLIENT_SECRET"),
@@ -337,7 +338,7 @@ function resourceMetadataConfig(
     );
     return undefined;
   }
-  const own = url.pathname.replace(/\/+$/, "");
+  const own = withoutTrailingSlashes(url.pathname);
   const path = `${RESOURCE_METADATA_PATH}${own}`;
   const details = typeof setting === "object" ? setting : {};
   const scopes = [...new Set((details.scopes ?? []).map((scope) => scope.trim()))].filter(
@@ -376,7 +377,7 @@ export function resolveServiceConfig(options: IdpOptions): ServiceConfig {
     problems,
   );
   if (problems.length > 0 || !issuer || !clientId || !clientSecret) throw misconfigured(problems);
-  return { issuer: issuer.href.replace(/\/+$/, ""), clientId, clientSecret, resource };
+  return { issuer: withoutTrailingSlashes(issuer.href), clientId, clientSecret, resource };
 }
 
 /**
@@ -460,7 +461,7 @@ export function resolveConfig(options: IdpOptions): IdpConfig {
   return {
     // Kept exactly as written, without a trailing slash: it's compared with the discovery
     // document's issuer and every token's `iss`.
-    issuer: issuer.href.replace(/\/+$/, ""),
+    issuer: withoutTrailingSlashes(issuer.href),
     clientId,
     clientSecret,
     appUrl,

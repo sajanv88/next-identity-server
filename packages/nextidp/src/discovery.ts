@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { IdpError } from "./errors.js";
 import type { Http } from "./http.js";
+import { withoutTrailingSlashes } from "./slashes.js";
 
 // The auth server's endpoints, from its discovery document (OpenID Connect Discovery 1.0),
 // instead of hard-coded paths.
@@ -36,7 +37,7 @@ export function parseDiscovery(document: unknown, expectedIssuer: string): Disco
   if (!parsed.success) {
     throw new IdpError("discovery_failed", "The discovery document is missing endpoints.");
   }
-  if (parsed.output.issuer.replace(/\/+$/, "") !== expectedIssuer) {
+  if (withoutTrailingSlashes(parsed.output.issuer) !== expectedIssuer) {
     throw new IdpError("discovery_failed", "The discovery document names a different issuer.");
   }
   return parsed.output;
