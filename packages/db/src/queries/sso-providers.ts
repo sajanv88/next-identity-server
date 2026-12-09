@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { accounts, sessions, ssoProviders } from "../schema";
 
@@ -96,6 +96,19 @@ export async function getSsoProvider(
 ): Promise<SsoProviderDetail | undefined> {
   const [row] = await selectProviders(db).where(eq(ssoProviders.providerId, providerId));
   return row ? detail(row) : undefined;
+}
+
+/** How many providers there are, and how many can sign people in (enabled and verified). */
+export async function countSsoProviders(db: Executor): Promise<{ total: number; ready: number }> {
+  const [row] = await db
+    .select({
+      total: count(),
+      ready: count(
+        sql`case when ${ssoProviders.disabled} = false and ${ssoProviders.domainVerified} then 1 end`,
+      ),
+    })
+    .from(ssoProviders);
+  return { total: row?.total ?? 0, ready: row?.ready ?? 0 };
 }
 
 /** Whether any provider can sign people in: enabled, with its domains verified. */
