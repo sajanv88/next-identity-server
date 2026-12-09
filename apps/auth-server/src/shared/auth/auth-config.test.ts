@@ -1372,3 +1372,54 @@ describe("the emails' logo", () => {
     expect(html).not.toContain("logo.svg");
   });
 });
+
+describe("trusted origins: the deployment's, and those admins add", () => {
+  const added = "https://billing.example.com";
+  let h: Harness;
+  let browser: ReturnType<Harness["browser"]>;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    browser = await verifiedUser(h, "origins@example.com", "203.0.113.90");
+  });
+
+  /** A sign-out posted from a page on `origin`, with this browser's cookies. */
+  const signOutFrom = (origin: string) =>
+    browser.request("POST", "/api/auth/sign-out", { json: {}, headers: { origin } });
+
+  /** A sign-in that asks to land on `url` afterwards. */
+  const signInLandingOn = (url: string) =>
+    h.browser("203.0.113.91").request("POST", "/api/auth/sign-in/email", {
+      json: { email: "origins@example.com", password, callbackURL: url },
+    });
+
+  it("refuses a post with cookies from an origin nobody trusts, and a callback there", async () => {
+    const posted = await signOutFrom(added);
+    expect(posted.status).toBe(403);
+    expect(await json(posted)).toMatchObject({ code: "INVALID_ORIGIN" });
+    const signIn = await signInLandingOn(`${added}/home`);
+    expect(signIn.status).toBe(403);
+    expect(await json(signIn)).toMatchObject({ code: "INVALID_CALLBACK_URL" });
+  });
+
+  it("trusts the deployment's origins with nothing added", async () => {
+    expect((await signInLandingOn(`${APP_ORIGIN}/home`)).status).toBe(200);
+  });
+
+  it("trusts an origin once it's added, and stops once it's removed", async () => {
+    const [admin] = (await h.sql("select id from users where email = $1", ["origins@example.com"]))
+      .rows as { id: string }[];
+    const { rows } = await h.sql(
+      "insert into trusted_origins (origin, created_by) values ($1, $2) returning id",
+      [added, admin?.id],
+    );
+    const id = (rows[0] as { id: string }).id;
+    h.addedOrigins.clear();
+    expect((await signInLandingOn(`${added}/home`)).status).toBe(200);
+
+    await h.sql("delete from trusted_origins where id = $1", [id]);
+    h.addedOrigins.clear();
+    expect((await signInLandingOn(`${added}/home`)).status).toBe(403);
+    expect((await signOutFrom(added)).status).toBe(403);
+  });
+});
