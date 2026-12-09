@@ -29,6 +29,8 @@ export type World = {
   /** Someone an admin manages in the scenario ("they"), and their own browser. */
   someone?: Person;
   theirDevice?: Page;
+  /** The origin an admin added on the trusted origins screen. */
+  origin?: string;
   /** Every page the browser showed, in order, for a scenario about where it went. */
   shown?: string[];
 };

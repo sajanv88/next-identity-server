@@ -1,3 +1,5 @@
+import addOrigin from "@/content/docs/add-origin.png";
+import adminOrigins from "@/content/docs/admin-origins.png";
 import adminRequestApprove from "@/content/docs/admin-request-approve.png";
 import adminRequestDeny from "@/content/docs/admin-request-deny.png";
 import adminRequests from "@/content/docs/admin-requests.png";
@@ -56,7 +58,7 @@ export function Security() {
           ],
           [
             <C key="o">TRUSTED_ORIGINS</C>,
-            "Every app origin that calls the server, exactly, https in production. No wildcards.",
+            "The app origins that call the server, exactly, https in production. No wildcards. Admins can add more on the trusted origins screen, but never remove these.",
           ],
           [
             <C key="p">TRUSTED_PROXIES</C>,
@@ -77,6 +79,32 @@ export function Security() {
         ]}
       />
       <Code language="sh" title="Terminal" label="A secret" code="openssl rand -base64 32" />
+      <Subheading id="security-origins">Trusted origins</Subheading>
+      <p className="article__text">
+        A trusted origin is a site whose pages may send a person&apos;s browser to this
+        server&apos;s sign-in endpoints with their cookies, and be where a sign-in, sign-out or
+        emailed link returns to. An app that only signs in through OIDC doesn&apos;t need to be one:
+        its redirect URIs are its client&apos;s, under OIDC clients.
+      </p>
+      <p className="article__text">
+        Under <strong>Admin</strong>, <strong>Trusted origins</strong> lists the deployment&apos;s
+        first, from <C>TRUSTED_ORIGINS</C>, locked: they change only with the deployment. Below them
+        are the ones admins added, which any admin can remove. An added origin is the scheme, the
+        host and a port, nothing more: no path, no wildcard, https in production, up to 100 of them,
+        never this server&apos;s own. A change applies at once on the server that made it, and
+        within 30 seconds on every other replica.
+      </p>
+      <Shot
+        src={addOrigin}
+        narrow
+        alt="The Add origin dialog: an Origin field holding https://billing.localtest.me, a Label field holding Billing console, and Cancel and Add origin buttons."
+        caption="Adding an origin. It's checked and written as the browser sends it: lowercase, with no default port."
+      />
+      <Shot
+        src={adminOrigins}
+        alt="The trusted origins page: a note on what trusting an origin allows, then a table with https://app.localtest.me and https://crm.localtest.me locked as from the deployment, each with a disabled Remove, and https://billing.localtest.me, labelled Billing console, added by the admin, with Remove. Each origin has a copy button."
+        caption="The deployment's origins are shown but can't be removed here. Each origin has a button that copies it."
+      />
       <Subheading id="security-users">What your users get</Subheading>
       <p className="article__text">
         Under <strong>My profile</strong>, everyone can change their password (which signs out their

@@ -32,8 +32,10 @@
 - SDKs: [nextidp](packages/nextidp) for Node.js and [nextidp for Python](packages/nextidp-py), where sign-in, sessions and API tokens are one call each
 
 **For your admins**
+- One admin area: an overview of every part, and a sidebar to each
 - Users: disable, sign out everywhere, require or reset two-factor, change roles, delete, with a history of every change
 - Apps (OIDC clients) and companies' identity providers, each on its own page
+- Trusted origins: add the app origins that may call the server, beside the deployment's
 - A management API for your own products, where every change waits for an admin's approval
 
 **For running it**
@@ -113,7 +115,7 @@ Every setting is an environment variable, checked at startup. [.env.example](.en
 | `BETTER_AUTH_URL` | The public origin, such as `https://auth.example.com`. It's also the OIDC issuer. |
 | `BETTER_AUTH_SECRET` | **Secret.** At least 32 random characters, the same everywhere the database is used. |
 | `DATABASE_URL` | **Secret.** PostgreSQL 17, with `sslmode=verify-full` in production. |
-| `TRUSTED_ORIGINS` | Every app origin that calls the server, comma-separated. |
+| `TRUSTED_ORIGINS` | Every app origin that calls the server, comma-separated. Admins can add more on **/admin/origins**. |
 | `TRUSTED_PROXIES` | Your proxy's or ingress pods' addresses. Left empty, everyone shares one rate limit. |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `SMTP_*` | `smtp` in production, always with TLS; `console` prints emails in development. |
 
@@ -173,7 +175,7 @@ charts/auth-server     the Helm chart
 | `BETTER_AUTH_URL` | config | The public origin, e.g. `https://auth.example.com`. It's also the OIDC issuer. |
 | `BETTER_AUTH_SECRET` | **secret** | At least 32 random characters. It encrypts the token-signing key in the database: with another secret, apps can't get tokens. To change it, also delete the rows of the `jwks` table. |
 | `DATABASE_URL` | **secret** | PostgreSQL 17, with TLS settings in the URL in production (`sslmode=verify-full`). |
-| `TRUSTED_ORIGINS` | config | Every app origin that calls the server, comma-separated, exact, no wildcards. |
+| `TRUSTED_ORIGINS` | config | Every app origin that calls the server, comma-separated, exact, no wildcards. Admins add more on **/admin/origins**, and can't remove these there. |
 | `TRUSTED_PROXIES` | config | Your proxy's or ingress pods' addresses (IPs or CIDRs). Left empty, every request looks like it comes from the proxy. |
 | `COOKIE_DOMAIN` | config | A parent domain, to share the session cookie with apps on its subdomains. Only for apps you fully trust: every subdomain receives it. |
 | `EMAIL_PROVIDER`, `EMAIL_FROM` | config | `smtp` in production; `console` prints emails in development. |

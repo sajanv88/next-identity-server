@@ -12,6 +12,7 @@ import sharp from "sharp";
 import {
   type Capture,
   CRM_RESOURCE,
+  captureAdmin,
   captureManagement,
   captureMcp,
   capturePlain,
@@ -47,6 +48,8 @@ const POSTGRES =
   "postgres:17.11-alpine3.24@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24";
 const CONTAINERS = ["auth", "proxy", "smtp", "db"].map((name) => `screenshots-${name}`);
 const APP_NAME = "Sajan's Org";
+/** TRUSTED_ORIGINS for the admin area's shots: the trusted origins screen lists them, locked. */
+const DEPLOYMENT_ORIGINS = "https://app.localtest.me,https://crm.localtest.me";
 
 /** Which server setup takes which shots. */
 const SETUPS = {
@@ -69,6 +72,7 @@ const SETUPS = {
     "admin-requests-decided",
   ],
   sso: ["new-sso-provider", "sso-provider", "sso-provider-saml", "admin-sso", "sso-sign-in"],
+  admin: ["add-origin", "admin-origins", "admin-overview"],
 } as const;
 /** The rest are PNG. */
 const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent", "sso-sign-in"]);
@@ -428,6 +432,22 @@ async function main(): Promise<void> {
     throw new Error(`The auth server didn't start:\n${docker("logs", "screenshots-auth")}`);
   }
 
+  /** Each setup's own data, loaded at most once: the admin area's shots count them all. */
+  const once = (load: () => void) => {
+    let done = false;
+    return () => {
+      if (!done) load();
+      done = true;
+    };
+  };
+  const managementData = once(() => {
+    sh("pnpm", ["clients:provision", join(here, "data/management-clients.json")], {
+      env: management,
+    });
+    psql("management-requests.sql");
+  });
+  const ssoData = once(() => psql("sso-providers.sql"));
+
   const browser = await chromium.launch();
   const capture: Capture = {
     browser,
@@ -467,18 +487,23 @@ async function main(): Promise<void> {
     }
     if (wanted("management")) {
       say("With the management API, and a service's requests waiting:");
-      sh("pnpm", ["clients:provision", join(here, "data/management-clients.json")], {
-        env: management,
-      });
-      psql("management-requests.sql");
+      managementData();
       await startAuth({ MANAGEMENT_API: "true" });
       await captureManagement(capture);
     }
     if (wanted("sso")) {
       say("With companies signing their people in (single sign-on):");
-      psql("sso-providers.sql");
+      ssoData();
       await startAuth({});
       await captureSso({ ...capture, samlMetadata: globexMetadata() });
+    }
+    if (wanted("admin")) {
+      say("The admin area, with two origins from the deployment:");
+      // Its own data too, for --only: the cards count every part.
+      managementData();
+      ssoData();
+      await startAuth({ MANAGEMENT_API: "true", TRUSTED_ORIGINS: DEPLOYMENT_ORIGINS });
+      await captureAdmin(capture);
     }
   } finally {
     await browser.close();

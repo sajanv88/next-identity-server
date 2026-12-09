@@ -57,6 +57,7 @@ const contents: TableOfContentsItem[] = [
   { id: "security", title: "Security" },
   { id: "security-defaults", title: "On by default", depth: 2 },
   { id: "security-yours", title: "Yours to set", depth: 2 },
+  { id: "security-origins", title: "Trusted origins", depth: 2 },
   { id: "security-users", title: "What your users get", depth: 2 },
   { id: "security-admins", title: "Managing people", depth: 2 },
   { id: "security-management", title: "Services that manage accounts", depth: 2 },

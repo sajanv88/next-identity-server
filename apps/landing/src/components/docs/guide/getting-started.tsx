@@ -1,5 +1,6 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
 import adminClients from "@/content/docs/admin-clients.png";
+import adminOverview from "@/content/docs/admin-overview.png";
 import signIn from "@/content/docs/sign-in.webp";
 import { repo } from "@/content/site";
 import { Code } from "../../code/code";
@@ -132,10 +133,21 @@ export function FirstAdmin() {
         as a public client. It goes through the same code as a sign-up, it's safe to run twice, and
         it refuses to run with <C>NODE_ENV=production</C>.
       </p>
+      <p className="article__text">
+        Signed in as an admin, <strong>Admin</strong> in the bar opens the admin area: an overview
+        with a card for each part and how many it holds, and a sidebar to all of them. People has
+        Users (and Requests, with the management API on), Apps has OIDC clients and Trusted origins,
+        and Sign-in has Single sign-on. Only admins can open it; anyone else gets a 404.
+      </p>
+      <Shot
+        src={adminOverview}
+        alt="The admin overview: a sidebar with Overview, then People (Users, Requests), Apps (OIDC clients, Trusted origins) and Sign-in (Single sign-on), beside a grid of cards, one for each, each with its count and a link to manage it."
+        caption="The admin area's overview. The sidebar folds to icons, and opens as a panel on a phone."
+      />
       <Shot
         src={adminClients}
         alt="The OIDC clients page with three clients: Nightly jobs (confidential, no redirect URI), Sajan's Org CRM (confidential) and Example app (public), each with a copy button for its client ID, its redirect URI, the date and a menu."
-        caption="Signed in as the seeded admin, OIDC clients lists every registered app. Each row's menu edits it, rotates its secret or deletes it."
+        caption="Under Apps, OIDC clients lists every registered app. Each row's menu edits it, rotates its secret or deletes it."
       />
       <Subheading id="admin-production">In production: one SQL statement</Subheading>
       <Steps>
@@ -154,7 +166,7 @@ export function FirstAdmin() {
         </Step>
         <Step title="Sign in again">
           <p className="article__text">
-            Sign out and back in. <strong>OIDC clients</strong> appears in the bar.
+            Sign out and back in. <strong>Admin</strong> appears in the bar.
           </p>
         </Step>
       </Steps>
