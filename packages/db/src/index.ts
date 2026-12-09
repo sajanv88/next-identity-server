@@ -83,6 +83,7 @@ export {
   type SessionSummary,
 } from "./queries/sessions";
 export {
+  countSsoProviders,
   deleteSsoProvider,
   emailInSsoDomains,
   endSsoProviderSessions,
@@ -102,6 +103,15 @@ export {
   ssoProvidersWithDomains,
   updateSsoProvider,
 } from "./queries/sso-providers";
+export {
+  addTrustedOrigin,
+  countTrustedOrigins,
+  listTrustedOrigins,
+  type NewTrustedOrigin,
+  removeTrustedOrigin,
+  type TrustedOriginSummary,
+  trustedOriginValues,
+} from "./queries/trusted-origins";
 export {
   activeAdminEmails,
   confirmUserEmail,

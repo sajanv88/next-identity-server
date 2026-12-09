@@ -387,3 +387,40 @@ function htmlOf(message: string): string {
   }
   return body;
 }
+
+/**
+ * The admin area, with the requests and providers loaded (run.ts): an admin adds the billing
+ * console's origin beside the deployment's two (TRUSTED_ORIGINS, locked), then the overview,
+ * with the management API on, so Requests has its card.
+ */
+export async function captureAdmin(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await signIn(c, page);
+  await page.goto(`${c.auth}/admin/origins`);
+  await visible(page.getByRole("heading", { level: 1, name: "Trusted origins" }));
+
+  const dialog = page.getByRole("dialog");
+  await openDialog(page.getByRole("button", { name: "Add origin" }), dialog);
+  await field(dialog, "Origin").fill("https://billing.localtest.me");
+  await field(dialog, "Label").fill("Billing console");
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "add-origin");
+  await dialog.getByRole("button", { name: "Add origin" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await visible(page.getByRole("rowheader", { name: /billing\.localtest\.me/ }));
+  // The toast saying it's trusted would cover the table's end: wait for it to go.
+  await page
+    .getByText("https://billing.localtest.me is trusted now.", { exact: true })
+    .waitFor({ state: "hidden", timeout: 30_000 });
+  await settle(page);
+  await shoot(c, page, "admin-origins", { fullPage: true });
+
+  // A window as tall as the five cards, not a full-page shot: the sidebar is one window tall,
+  // so on a longer image its edge would stop halfway down.
+  await page.setViewportSize({ width: 1280, height: 1380 });
+  await page.goto(`${c.auth}/admin`);
+  await visible(page.getByRole("heading", { level: 2, name: "Trusted origins" }));
+  await settle(page);
+  await shoot(c, page, "admin-overview");
+}

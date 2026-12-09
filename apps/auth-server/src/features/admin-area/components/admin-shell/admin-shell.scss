@@ -1,0 +1,42 @@
+@use "abstracts" as a;
+
+// The admin area inside PageShell's main: the sidebar sticks under the top bar, which is sticky
+// too, and is as tall as what the bar leaves of the screen.
+.admin-shell {
+  --admin-shell-bar-height: var(--nuv-navbar-height, calc(var(--spacing) * 16));
+  --nuv-sidebar-offset: var(--admin-shell-bar-height);
+  --nuv-sidebar-height: calc(100svh - var(--admin-shell-bar-height));
+  --nuv-sidebar-width: 15rem;
+
+  // Not the screen's height: the page decides how tall the area is.
+  min-block-size: 0;
+  border: var(--nuv-border-width) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-background);
+
+  &__page {
+    display: grid;
+    gap: a.space(6);
+    align-content: start;
+    min-inline-size: 0;
+    padding: a.space(4);
+
+    @include a.breakpoint("md") {
+      padding: a.space(6) a.space(8) a.space(8);
+    }
+  }
+
+  // The menu's button, and where you are.
+  &__bar {
+    display: flex;
+    gap: a.space(2);
+    align-items: center;
+    margin-block-start: calc(a.space(2) * -1);
+  }
+
+  &__area {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+}

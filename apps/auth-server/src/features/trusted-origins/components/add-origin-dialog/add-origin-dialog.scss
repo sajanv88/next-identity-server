@@ -1,0 +1,8 @@
+@use "abstracts" as a;
+
+.add-origin-dialog {
+  &__form {
+    display: grid;
+    gap: a.space(5);
+  }
+}

@@ -47,6 +47,8 @@ export type AuthFlow =
   | "admin.sso_provider.rotate_secret"
   | "admin.sso_provider.replace_metadata"
   | "admin.sso_provider.delete"
+  | "admin.trusted_origin.add"
+  | "admin.trusted_origin.remove"
   | "admin.user.disable"
   | "admin.user.enable"
   | "admin.user.sign_out"

@@ -110,6 +110,7 @@ config:
   # Parent domain for the shared session cookie; empty turns cross-subdomain cookies off.
   COOKIE_DOMAIN: .example.com
   # Every app origin allowed to call the auth server, comma-separated, https, no wildcards.
+  # The base list: admins can trust more on /admin/origins, and can't remove these there.
   TRUSTED_ORIGINS: https://app.example.com
   # The ingress controller's pod addresses (IPs or CIDRs, comma-separated). The client IP for
   # rate limiting is the rightmost X-Forwarded-For hop that isn't one of these. Empty trusts

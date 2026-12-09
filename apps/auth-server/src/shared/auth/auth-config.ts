@@ -1,6 +1,11 @@
 import "server-only";
 import { type ClientMetadataResourceFetch, oauthProvider } from "@better-auth/oauth-provider";
-import { createAuthAdapter, type Executor, getUserSecurityByEmail } from "@repo/db";
+import {
+  createAuthAdapter,
+  type Executor,
+  getUserSecurityByEmail,
+  trustedOriginValues,
+} from "@repo/db";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { admin, captcha, genericOAuth, jwt, magicLink, twoFactor } from "better-auth/plugins";
@@ -31,6 +36,7 @@ import { SSO_UNUSED_PATHS, singleSignOn, ssoSessionPolicy } from "./single-sign-
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
 import { tokenExchange } from "./token-exchange";
+import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
 import { mustSetUpTwoFactor } from "./two-factor-policy";
 
 // Lifetimes, in seconds. Short for anything that's a bearer credential in a URL or a header.
@@ -137,6 +143,11 @@ export type AuthDeps = {
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
   /** How Client ID Metadata Documents are fetched: the CIMD plugin's Node transport by default. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
+  /**
+   * The origins admins added, trusted beside TRUSTED_ORIGINS. The app passes the one the admin
+   * screen clears; by default, a cache of `database`'s.
+   */
+  addedOrigins?: AddedOrigins;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -159,7 +170,13 @@ export function allowInsecureRedirectUri(env: Pick<ServerEnv, "isProduction">) {
  * Pure: everything it needs is passed in, so tests build the same configuration against a
  * PGlite database. The app uses getAuth() (auth.ts).
  */
-export function createAuth({ env, database, sendEmail, fetchClientMetadata }: AuthDeps) {
+export function createAuth({
+  env,
+  database,
+  sendEmail,
+  fetchClientMetadata,
+  addedOrigins = createAddedOrigins(() => trustedOriginValues(database)),
+}: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
   const ssoProviders = ssoProviderConfig(env.social);
@@ -171,7 +188,8 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
     appName: env.appName,
     baseURL: env.betterAuthUrl,
     secret: env.betterAuthSecret,
-    trustedOrigins: env.trustedOrigins,
+    // Read on every request: the deployment's origins, then those admins added (cached).
+    trustedOrigins: async () => [...env.trustedOrigins, ...(await addedOrigins.get())],
     database: createAuthAdapter(database),
 
     user: {
@@ -272,6 +290,9 @@ export function createAuth({ env, database, sendEmail, fetchClientMetadata }: Au
       database: { generateId: "uuid" },
       cookiePrefix: AUTH_COOKIE_PREFIX,
       useSecureCookies: env.isProduction,
+      // Better Auth turns its origin and callback URL checks off under a test runner; ours run
+      // with them on, as production does, so the tests see what a browser would.
+      disableOriginCheck: false,
       ...(env.cookieDomain
         ? { crossSubDomainCookies: { enabled: true, domain: env.cookieDomain } }
         : {}),

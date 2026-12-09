@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { accounts, sessions, ssoProviders, users } from "../schema";
 import { createTestDb } from "../testing/pglite";
 import {
+  countSsoProviders,
   deleteSsoProvider,
   emailInSsoDomains,
   endSsoProviderSessions,
@@ -90,17 +91,20 @@ describe("sso provider queries", () => {
   it("finds a provider for an address only once it's enabled and verified", async () => {
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
     expect(await ssoProvidersReady(db)).toBe(false);
+    expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
     expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example"])).toBe(false);
     expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example", "acme.test"])).toBe(
       true,
     );
     expect(await ssoProvidersReady(db)).toBe(true);
+    expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 1 });
     expect(await findSsoProviderForEmail(db, "grace@eu.acme.example")).toEqual({
       providerId: "acme",
       name: "Acme",
       enforced: false,
     });
     await updateSsoProvider(db, "acme", { disabled: true });
+    expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
     await updateSsoProvider(db, "acme", { disabled: false, enforced: true });
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toMatchObject({

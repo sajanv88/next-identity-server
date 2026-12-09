@@ -1,0 +1,16 @@
+import type { Route } from "next";
+
+/** The admin area's screens, in the order the sidebar and the overview show them. */
+export const ADMIN_PAGES = {
+  overview: "/admin",
+  users: "/admin/users",
+  requests: "/admin/requests",
+  clients: "/admin/clients",
+  origins: "/admin/origins",
+  sso: "/admin/sso",
+} as const satisfies Record<string, Route>;
+
+export type AdminPage = keyof typeof ADMIN_PAGES;
+
+/** The cookie nuvui's sidebar remembers whether it's expanded in: `true` or `false`, nothing else. */
+export const ADMIN_SIDEBAR_COOKIE = "admin-sidebar";

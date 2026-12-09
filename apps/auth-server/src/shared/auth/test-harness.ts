@@ -1,10 +1,12 @@
 // Test-only helpers: a real createAuth() over a migrated PGlite database, driven through
 // Better Auth's HTTP handler the way browsers and OIDC clients drive it.
+import { trustedOriginValues } from "@repo/db";
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
 import { type AuthDeps, createAuth } from "./auth-config";
 import { type AuthCaller, callEndpoint } from "./endpoint";
+import { createAddedOrigins } from "./trusted-origins";
 
 export const BASE_URL = "http://auth.localtest.me:3000";
 export const APP_ORIGIN = "http://app.localtest.me:3001";
@@ -62,7 +64,9 @@ export async function createHarness(
       emails.push({ to, ...(await email) });
     });
   };
-  const auth = createAuth({ env, database, sendEmail, ...options });
+  // The origins admins added: tests clear it after a change, as the admin screen does.
+  const addedOrigins = createAddedOrigins(() => trustedOriginValues(database));
+  const auth = createAuth({ env, database, sendEmail, addedOrigins, ...options });
   /** Waits for the emails sent so far, outside a request (which waits by itself). */
   const settled = () => outbox;
 
@@ -151,7 +155,7 @@ export async function createHarness(
     return database.$client.query(query, params);
   }
 
-  return { auth, database, env, emails, sendEmail, settled, browser, sql };
+  return { auth, database, env, emails, sendEmail, settled, browser, sql, addedOrigins };
 }
 
 export function linkIn(email: EmailMessage | undefined): string {

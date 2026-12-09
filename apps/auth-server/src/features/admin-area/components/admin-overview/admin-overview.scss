@@ -1,0 +1,44 @@
+@use "abstracts" as a;
+
+// As many cards to a row as fit at 17rem, all the same height; one column on a phone.
+.admin-overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: a.space(4);
+
+  &__card {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  // The area's icon, in the primary color on a muted tile.
+  &__icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: a.space(10);
+    block-size: a.space(10);
+    margin-block-end: a.space(2);
+    border-radius: var(--radius-md);
+    background-color: var(--color-muted);
+    color: var(--color-primary);
+  }
+
+  // Shaped like the Stat it stands in for: label, number, line.
+  &__placeholder {
+    display: grid;
+    gap: a.space(1.5);
+  }
+
+  &__placeholder-label {
+    inline-size: 5rem;
+  }
+
+  &__placeholder-value {
+    inline-size: 4rem;
+    block-size: a.space(8);
+  }
+
+  &__placeholder-note {
+    inline-size: 10rem;
+  }
+}
