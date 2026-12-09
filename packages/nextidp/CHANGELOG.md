@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Trailing slashes are trimmed in linear time. The regular expression used before backtracked
+  over every run of slashes, and one place ran it on the request's path: the protected resource
+  metadata route of every adapter, which anyone can call. A path of 16,000 slashes held the
+  event loop for about 70 ms, 64,000 for a second.
+
 ## 0.6.0
 
 - `GET <basePath>/login?login_hint=…` passes the hint on to the auth server (OIDC Core
