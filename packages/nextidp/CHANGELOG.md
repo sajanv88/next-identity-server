@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Trailing slashes are trimmed in linear time. The regular expression used before backtracked
   over every run of slashes, and one place ran it on the request's path: the protected resource
