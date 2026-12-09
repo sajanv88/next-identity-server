@@ -7,6 +7,7 @@ import { type IdpOptions, resolveServiceConfig } from "./config.js";
 import { IdpError, isIdpError } from "./errors.js";
 import { type Answer, createIdpHttp, type Http } from "./http.js";
 import { createIdp, type Idp } from "./idp.js";
+import { withoutTrailingSlashes } from "./slashes.js";
 
 /** The scopes the management API checks: looking up, and asking for changes. */
 export const MANAGEMENT_SCOPES = {
@@ -197,7 +198,7 @@ export function management(
     if (resolved) return resolved;
     const settings = typeof options === "function" ? options() : options;
     const config = resolveServiceConfig(settings);
-    const url = (settings.url ?? `${config.issuer}${MANAGEMENT_PATH}`).replace(/\/+$/, "");
+    const url = withoutTrailingSlashes(settings.url ?? `${config.issuer}${MANAGEMENT_PATH}`);
     if (!URL.canParse(url) || !/^https?:/i.test(url)) {
       throw new IdpError("misconfigured", "nextidp is misconfigured: url must be an http(s) URL.");
     }

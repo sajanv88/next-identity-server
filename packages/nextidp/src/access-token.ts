@@ -4,6 +4,7 @@ import type { ApiConfig } from "./config.js";
 import type { Discovery } from "./discovery.js";
 import { IdpError } from "./errors.js";
 import type { Http } from "./http.js";
+import { withoutTrailingSlashes } from "./slashes.js";
 
 // Checking the access tokens an API is called with (RFC 6750 bearer tokens). A JWT (one
 // asked for with `resource`, RFC 9068) is checked here against the issuer's keys; an opaque
@@ -184,7 +185,10 @@ export async function introspect(
   const parsed = v.safeParse(IntrospectionSchema, answer.data);
   if (!parsed.success) throw invalid("The introspection answer isn't valid.");
   if (!parsed.output.active) throw invalid("The access token isn't active.");
-  if (parsed.output.iss !== undefined && parsed.output.iss.replace(/\/+$/, "") !== config.issuer) {
+  if (
+    parsed.output.iss !== undefined &&
+    withoutTrailingSlashes(parsed.output.iss) !== config.issuer
+  ) {
     throw invalid("The access token is from another issuer.");
   }
   const checked = toAccessToken(parsed.output as Record<string, unknown>);
@@ -264,7 +268,7 @@ export function resourceMetadataResponse(
 ): Response | undefined {
   const document = resourceMetadataDocument(config);
   if (!document || !config.resourceMetadata) return undefined;
-  if (new URL(request.url).pathname.replace(/\/+$/, "") !== config.resourceMetadata.path) {
+  if (withoutTrailingSlashes(new URL(request.url).pathname) !== config.resourceMetadata.path) {
     return undefined;
   }
   if (request.method === "OPTIONS") {
