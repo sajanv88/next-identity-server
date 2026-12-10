@@ -16,13 +16,66 @@ export type OAuthClientSummary = Pick<
   | "tokenEndpointAuthMethod"
   | "redirectUris"
   | "scopes"
+  | "grantTypes"
   | "disabled"
   | "metadata"
   | "createdAt"
 > & {
   /** Whether an admin made it, or it registered itself (a metadata document, a registration). */
   origin: ClientOrigin;
+  /** The resource identifiers (APIs) it may ask tokens for, sorted. */
+  resources: string[];
 };
+
+const summaryColumns = {
+  id: oauthClients.id,
+  clientId: oauthClients.clientId,
+  name: oauthClients.name,
+  tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+  redirectUris: oauthClients.redirectUris,
+  scopes: oauthClients.scopes,
+  grantTypes: oauthClients.grantTypes,
+  disabled: oauthClients.disabled,
+  metadata: oauthClients.metadata,
+  clientDiscoveryId: oauthClients.clientDiscoveryId,
+  userId: oauthClients.userId,
+  referenceId: oauthClients.referenceId,
+  createdAt: oauthClients.createdAt,
+};
+
+/** The rows with their origin and the APIs each is linked to (one query for all of them). */
+async function summaries(
+  db: Executor,
+  rows: Awaited<ReturnType<typeof selectSummaries>>,
+): Promise<OAuthClientSummary[]> {
+  const links =
+    rows.length === 0
+      ? []
+      : await db
+          .select({
+            clientId: oauthClientResources.clientId,
+            resource: oauthClientResources.resourceId,
+          })
+          .from(oauthClientResources)
+          .where(
+            inArray(
+              oauthClientResources.clientId,
+              rows.map((row) => row.clientId),
+            ),
+          );
+  return rows.map(({ clientDiscoveryId, userId, referenceId, ...client }) => ({
+    ...client,
+    origin: clientOrigin({ clientDiscoveryId, userId, referenceId }),
+    resources: links
+      .filter((link) => link.clientId === client.clientId)
+      .map((link) => link.resource)
+      .sort(),
+  }));
+}
+
+function selectSummaries(db: Executor) {
+  return db.select(summaryColumns).from(oauthClients);
+}
 
 /** All clients, newest first, a page at a time (at most 100). */
 export async function listOAuthClients(
@@ -30,29 +83,20 @@ export async function listOAuthClients(
   options: { limit?: number; offset?: number } = {},
 ): Promise<OAuthClientSummary[]> {
   const limit = Math.min(options.limit ?? 50, 100);
-  const rows = await db
-    .select({
-      id: oauthClients.id,
-      clientId: oauthClients.clientId,
-      name: oauthClients.name,
-      tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
-      redirectUris: oauthClients.redirectUris,
-      scopes: oauthClients.scopes,
-      disabled: oauthClients.disabled,
-      metadata: oauthClients.metadata,
-      clientDiscoveryId: oauthClients.clientDiscoveryId,
-      userId: oauthClients.userId,
-      referenceId: oauthClients.referenceId,
-      createdAt: oauthClients.createdAt,
-    })
-    .from(oauthClients)
+  const rows = await selectSummaries(db)
     .orderBy(desc(oauthClients.createdAt), desc(oauthClients.id))
     .limit(limit)
     .offset(options.offset ?? 0);
-  return rows.map(({ clientDiscoveryId, userId, referenceId, ...client }) => ({
-    ...client,
-    origin: clientOrigin({ clientDiscoveryId, userId, referenceId }),
-  }));
+  return summaries(db, rows);
+}
+
+/** One client as the admin list shows it, for an edit to check against. */
+export async function getOAuthClient(
+  db: Executor,
+  clientId: string,
+): Promise<OAuthClientSummary | undefined> {
+  const rows = await selectSummaries(db).where(eq(oauthClients.clientId, clientId)).limit(1);
+  return (await summaries(db, rows))[0];
 }
 
 /** How many clients there are, for paging through listOAuthClients. */

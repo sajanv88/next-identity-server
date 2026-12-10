@@ -6,6 +6,7 @@ import { createTestDb } from "../testing/pglite";
 import {
   countOAuthClients,
   findOAuthClientsByName,
+  getOAuthClient,
   getOAuthClientPublicInfo,
   listOAuthClients,
 } from "./oauth-clients";
@@ -63,11 +64,13 @@ describe("oauth client queries", () => {
       "clientId",
       "createdAt",
       "disabled",
+      "grantTypes",
       "id",
       "metadata",
       "name",
       "origin",
       "redirectUris",
+      "resources",
       "scopes",
       "tokenEndpointAuthMethod",
     ]);
@@ -121,6 +124,22 @@ describe("oauth client queries", () => {
     ]);
     expect((await findOAuthClientsByName(db, "Second")).map((c) => c.resources)).toEqual([[]]);
     expect(await findOAuthClientsByName(db, "missing")).toEqual([]);
+  });
+
+  it("getOAuthClient returns one client with its grant types and linked APIs, or undefined", async () => {
+    expect(await getOAuthClient(db, "jobs")).toMatchObject({
+      clientId: "jobs",
+      grantTypes: ["client_credentials"],
+      origin: "registration",
+      resources: ["https://admin.example.com", "https://api.example.com"],
+    });
+    expect(await getOAuthClient(db, "third")).toMatchObject({ origin: "admin", resources: [] });
+    expect(await getOAuthClient(db, "missing")).toBeUndefined();
+    // The list carries the links too.
+    expect((await listOAuthClients(db)).find((c) => c.clientId === "jobs")?.resources).toEqual([
+      "https://admin.example.com",
+      "https://api.example.com",
+    ]);
   });
 
   it("works inside a transaction (the executor can be tx)", async () => {

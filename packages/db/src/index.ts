@@ -55,6 +55,7 @@ export {
 export {
   countOAuthClients,
   findOAuthClientsByName,
+  getOAuthClient,
   getOAuthClientPublicInfo,
   listOAuthClients,
   type OAuthClientPublicInfo,
