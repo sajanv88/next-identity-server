@@ -7,7 +7,11 @@ import {
 import { makeSignature } from "better-auth/crypto";
 import * as v from "valibot";
 import type { Auth } from "@/shared/auth/auth-config";
-import { machineClientDefaults, oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
+import {
+  machineClientDefaults,
+  oidcClientDefaults,
+  PROVISIONED_BY,
+} from "@/shared/auth/oidc-client-defaults";
 import {
   POLICY_KEY,
   TOKEN_EXCHANGE_GRANT,
@@ -191,15 +195,11 @@ async function adminSession(
 }
 
 /**
- * Marks a client this script created, in its metadata. Only marked clients are updated: a
- * client an admin registered on the admin screen under the same name (someone else's app) is
- * never made first-party or linked to the APIs by accident.
- */
-const PROVISIONED_BY = "clients:provision";
-
-/**
- * What the script keeps in a client's metadata: its mark, and its token exchange policy when
- * it has one. Written whole on every run, so a policy taken out of the file goes.
+ * What the script keeps in a client's metadata: its mark (PROVISIONED_BY), and its token
+ * exchange policy when it has one. Written whole on every run, so a policy taken out of the
+ * file goes. Only marked clients are updated: a client an admin registered on the admin screen
+ * under the same name (someone else's app) is never made first-party or linked to the APIs by
+ * accident.
  */
 function metadataFor(policy: TokenExchangePolicy): Record<string, unknown> {
   return {

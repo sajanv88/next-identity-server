@@ -140,12 +140,16 @@ export async function capturePlain(c: Capture): Promise<void> {
   await settle(page);
   await shoot(c, page, "admin-clients");
 
-  // A new client, as an admin fills it in, then its secret.
+  // A new client, as an admin fills it in, then its secret. In a taller window, so the dialog
+  // shows whole rather than scrolled to its APIs.
+  await page.setViewportSize({ width: 1280, height: 1000 });
   const dialog = page.getByRole("dialog");
   await openDialog(page.getByRole("button", { name: "New client" }), dialog);
   await field(dialog, "Name").fill("Sajan's Org Billing");
   await dialog.getByRole("radio", { name: /^Confidential/ }).click();
   await field(dialog, "Redirect URIs").fill("https://billing.localtest.me/callback");
+  await dialog.getByRole("checkbox", { name: "https://crm.localtest.me" }).click();
+  await dialog.getByRole("checkbox", { name: "crm", exact: true }).click();
   await page.waitForTimeout(400);
   await shoot(c, dialog, "new-client");
   await dialog.getByRole("button", { name: "Create client" }).click();
@@ -154,6 +158,17 @@ export async function capturePlain(c: Capture): Promise<void> {
   await page.waitForTimeout(400);
   await shoot(c, dialog, "client-secret");
   await dialog.getByRole("button", { name: "Done" }).click();
+
+  // A service: client credentials, no redirect URIs, at least one API scope. Not created.
+  await openDialog(page.getByRole("button", { name: "New client" }), dialog);
+  await field(dialog, "Name").fill("Sajan's Org Reports");
+  await dialog.getByRole("radio", { name: /^Service/ }).click();
+  await dialog.getByRole("checkbox", { name: "https://crm.localtest.me" }).click();
+  await dialog.getByRole("checkbox", { name: "crm", exact: true }).click();
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "new-service");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await page.goto(`${c.auth}/account/security/sessions`);
   await visible(page.getByText("This device"));

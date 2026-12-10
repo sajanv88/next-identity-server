@@ -1,14 +1,15 @@
 // The oidc-clients feature against the real auth configuration (PGlite): its form rules, and
 // the server functions its actions call, as admins and as someone who isn't one.
 import { createHash, randomBytes } from "node:crypto";
-import type { OAuthClientSummary } from "@repo/db";
+import { getOAuthClient, type OAuthClientSummary } from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import { allowInsecureRedirectUri } from "@/shared/auth/auth-config";
 import { registrationTokenHash } from "@/shared/auth/client-registration";
-import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
+import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "@/shared/auth/test-harness";
 import { parseForm } from "@/shared/validation/field-errors";
-import { CreateClientSchema, redirectUriLines, UpdateClientSchema } from "./schemas/client";
+import { parseCreateClient, parseUpdateClient, redirectUriLines } from "./schemas/client";
 import { CreateRegistrationTokenSchema } from "./schemas/registration-token";
+import { apiAccessProblems, apiChoices } from "./server/api-access";
 import {
   createClient,
   deleteClient,
@@ -35,43 +36,54 @@ describe("create-client form rules", () => {
       ["https://a.example.com/cb", "https://b.example.com/cb"],
     );
     expect(
-      parseForm(CreateClientSchema, {
+      parseCreateClient({
         name: " Example app ",
         kind: "public",
         redirectUris: "https://a.example.com/cb",
+        apis: [],
+        scopes: [],
       }),
     ).toEqual({
       ok: true,
-      value: { name: "Example app", kind: "public", redirectUris: ["https://a.example.com/cb"] },
+      value: {
+        name: "Example app",
+        kind: "public",
+        redirectUris: ["https://a.example.com/cb"],
+        apis: [],
+        scopes: [],
+      },
     });
   });
 
   it("asks for a name, a kind and full addresses without a fragment", () => {
-    expect(parseForm(CreateClientSchema, { name: " ", kind: "other", redirectUris: "" })).toEqual({
+    const none = { apis: [], scopes: [] };
+    expect(parseCreateClient({ name: " ", kind: "other", redirectUris: "", ...none })).toEqual({
       ok: false,
       errors: {
         name: "Give the app a name.",
-        kind: "Choose the kind of app.",
+        kind: "Choose the kind of client.",
         redirectUris: "Add at least one redirect URI.",
       },
     });
     for (const redirectUris of ["app.example.com/cb", "https://a.example.com/cb#x", "ftp://x/y"]) {
-      expect(
-        parseForm(CreateClientSchema, { name: "A", kind: "public", redirectUris }),
-      ).toMatchObject({ ok: false, errors: { redirectUris: expect.stringMatching(/in full/) } });
+      expect(parseCreateClient({ name: "A", kind: "public", redirectUris, ...none })).toMatchObject(
+        { ok: false, errors: { redirectUris: expect.stringMatching(/in full/) } },
+      );
     }
     const eleven = Array.from({ length: 11 }, (_, i) => `https://a.example.com/${i}`).join("\n");
     expect(
-      parseForm(CreateClientSchema, { name: "A", kind: "public", redirectUris: eleven }),
+      parseCreateClient({ name: "A", kind: "public", redirectUris: eleven, ...none }),
     ).toMatchObject({ ok: false, errors: { redirectUris: "Add at most 10 redirect URIs." } });
   });
 
   it("edits the name and redirect URIs with the same rules, and needs the client ID", () => {
     expect(
-      parseForm(UpdateClientSchema, {
+      parseUpdateClient("confidential", {
         clientId: "abc",
         name: " Renamed ",
         redirectUris: "https://a.example.com/cb\nhttps://b.example.com/cb",
+        apis: [],
+        scopes: [],
       }),
     ).toEqual({
       ok: true,
@@ -79,9 +91,19 @@ describe("create-client form rules", () => {
         clientId: "abc",
         name: "Renamed",
         redirectUris: ["https://a.example.com/cb", "https://b.example.com/cb"],
+        apis: [],
+        scopes: [],
       },
     });
-    expect(parseForm(UpdateClientSchema, { clientId: "", name: "", redirectUris: "x" })).toEqual({
+    expect(
+      parseUpdateClient("public", {
+        clientId: "",
+        name: "",
+        redirectUris: "x",
+        apis: [],
+        scopes: [],
+      }),
+    ).toEqual({
       ok: false,
       errors: {
         clientId: expect.any(String),
@@ -99,10 +121,12 @@ describe("create-client form rules", () => {
       name: null,
       tokenEndpointAuthMethod: "none",
       redirectUris: [redirectUri],
-      scopes: null,
+      scopes: ["openid", "profile", "email", "offline_access"],
+      grantTypes: ["authorization_code", "refresh_token"],
       disabled: false,
       metadata: null,
       origin: "admin",
+      resources: [],
       createdAt,
     };
     expect(toClientRow(summary)).toEqual({
@@ -113,6 +137,9 @@ describe("create-client form rules", () => {
       disabled: false,
       origin: "admin",
       tokenExchange: [],
+      apis: [],
+      scopes: [],
+      provisioned: false,
       createdAt: "2026-11-21T10:00:00.000Z",
     });
     expect(toClientRow({ ...summary, tokenEndpointAuthMethod: null }).kind).toBe("confidential");
@@ -154,6 +181,13 @@ describe("managing clients", () => {
 
   const cookies = (browser: Browser) =>
     new Headers({ cookie: [...browser.jar].map(([name, value]) => `${name}=${value}`).join("; ") });
+
+  /** The client as the edit action finds it. */
+  async function stored(clientId: string): Promise<OAuthClientSummary> {
+    const client = await getOAuthClient(h.database, clientId);
+    if (!client) throw new Error(`no client ${clientId}`);
+    return client;
+  }
 
   beforeAll(async () => {
     h = await createHarness();
@@ -218,6 +252,8 @@ describe("managing clients", () => {
       name: "Single-page app",
       kind: "public",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!result.ok) throw new Error(result.problem);
     expect(result.value.clientSecret).toBeUndefined();
@@ -246,6 +282,8 @@ describe("managing clients", () => {
       name: "Server app",
       kind: "confidential",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!created.ok) throw new Error(created.problem);
     const { clientId, clientSecret: oldSecret = "" } = created.value;
@@ -277,6 +315,8 @@ describe("managing clients", () => {
         name: "X",
         kind: "public",
         redirectUris: ["http://evil.example.com/cb"],
+        apis: [],
+        scopes: [],
       }),
     ).toEqual({ ok: false, problem: "invalid-redirect-uri" });
   });
@@ -291,6 +331,8 @@ describe("managing clients", () => {
         name: "Dev server",
         kind: "public",
         redirectUris: [uri],
+        apis: [],
+        scopes: [],
       });
       expect(created.ok, uri).toBe(true);
     }
@@ -299,12 +341,20 @@ describe("managing clients", () => {
         name: "LAN",
         kind: "public",
         redirectUris: ["http://192.168.1.5:3000/callback"],
+        apis: [],
+        scopes: [],
       }),
     ).toEqual({ ok: false, problem: "invalid-redirect-uri" });
   });
 
   it("says a request without an admin session isn't allowed", async () => {
-    const input = { name: "Signed out", kind: "public" as const, redirectUris: [redirectUri] };
+    const input = {
+      name: "Signed out",
+      kind: "public" as const,
+      redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
+    };
     expect(await createClient(h.auth, new Headers(), input)).toEqual({
       ok: false,
       problem: "not-allowed",
@@ -316,13 +366,20 @@ describe("managing clients", () => {
       name: "Before",
       kind: "confidential",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!created.ok) throw new Error(created.problem);
     const { clientId } = created.value;
     const uris = [redirectUri, `${APP_ORIGIN}/oidc/callback-2`];
 
     expect(
-      await updateClient(h.auth, second, { clientId, name: "After", redirectUris: uris }),
+      await updateClient(
+        h.auth,
+        second,
+        { clientId, name: "After", redirectUris: uris, apis: [], scopes: [] },
+        await stored(clientId),
+      ),
     ).toEqual({ ok: true, value: null });
     const { rows } = await h.sql(
       "select name, redirect_uris, token_endpoint_auth_method, client_secret is not null as has_secret from oauth_clients where client_id = $1",
@@ -338,27 +395,29 @@ describe("managing clients", () => {
     ]);
   });
 
-  it("refuses an edit with a non-loopback http:// redirect URI, or of a missing client", async () => {
+  it("refuses an edit with a non-loopback http:// redirect URI", async () => {
     const created = await createClient(h.auth, first, {
       name: "Strict",
       kind: "public",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!created.ok) throw new Error(created.problem);
     expect(
-      await updateClient(h.auth, first, {
-        clientId: created.value.clientId,
-        name: "Strict",
-        redirectUris: ["http://evil.example.com/cb"],
-      }),
+      await updateClient(
+        h.auth,
+        first,
+        {
+          clientId: created.value.clientId,
+          name: "Strict",
+          redirectUris: ["http://evil.example.com/cb"],
+          apis: [],
+          scopes: [],
+        },
+        await stored(created.value.clientId),
+      ),
     ).toEqual({ ok: false, problem: "invalid-redirect-uri" });
-    expect(
-      await updateClient(h.auth, first, {
-        clientId: "no-such-client",
-        name: "X",
-        redirectUris: [redirectUri],
-      }),
-    ).toEqual({ ok: false, problem: "not-found" });
   });
 
   it("lets only admins create, rotate or delete", async () => {
@@ -366,15 +425,30 @@ describe("managing clients", () => {
       name: "Guarded",
       kind: "confidential",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!created.ok) throw new Error(created.problem);
-    const input = { name: "Mine", kind: "public" as const, redirectUris: [redirectUri] };
+    const input = {
+      name: "Mine",
+      kind: "public" as const,
+      redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
+    };
     expect((await createClient(h.auth, user, input)).ok).toBe(false);
     expect((await rotateClientSecret(h.auth, user, created.value.clientId)).ok).toBe(false);
     expect((await deleteClient(h.auth, user, created.value.clientId)).ok).toBe(false);
-    const edit = { clientId: created.value.clientId, name: "Taken", redirectUris: [redirectUri] };
-    expect((await updateClient(h.auth, user, edit)).ok).toBe(false);
-    expect((await updateClient(h.auth, new Headers(), edit)).ok).toBe(false);
+    const edit = {
+      clientId: created.value.clientId,
+      name: "Taken",
+      redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
+    };
+    const existing = await stored(created.value.clientId);
+    expect((await updateClient(h.auth, user, edit, existing)).ok).toBe(false);
+    expect((await updateClient(h.auth, new Headers(), edit, existing)).ok).toBe(false);
     const { rows } = await h.sql("select name from oauth_clients where client_id = $1", [
       created.value.clientId,
     ]);
@@ -387,6 +461,8 @@ describe("managing clients", () => {
       name: "Short-lived",
       kind: "confidential",
       redirectUris: [redirectUri],
+      apis: [],
+      scopes: [],
     });
     if (!created.ok) throw new Error(created.problem);
     const { clientId, clientSecret = "" } = created.value;
@@ -413,6 +489,306 @@ describe("managing clients", () => {
     expect(await deleteClient(h.auth, second, clientId)).toEqual({
       ok: false,
       problem: "not-found",
+    });
+  });
+});
+
+describe("APIs and scopes on the admin screen", () => {
+  const orders = "https://orders.example.com";
+  const billing = "https://billing.example.com";
+  const management = `${BASE_URL}/api/auth/management`;
+  const oauth = testOAuth({
+    resources: [orders, billing],
+    mcpResources: [billing],
+    apiScopes: ["orders:read", "orders:write", "billing"],
+  });
+
+  it("offers the configured APIs and scopes, marking MCP servers and the management API", () => {
+    expect(
+      apiChoices({
+        ...oauth,
+        resources: [...oauth.resources, management],
+        apiScopes: [...oauth.apiScopes, "management:users.read"],
+        managementResource: management,
+      }),
+    ).toEqual({
+      apis: [
+        { identifier: orders, mcp: false, management: false },
+        { identifier: billing, mcp: true, management: false },
+        { identifier: management, mcp: false, management: true },
+      ],
+      scopes: [
+        { name: "orders:read", management: false },
+        { name: "orders:write", management: false },
+        { name: "billing", management: false },
+        { name: "management:users.read", management: true },
+      ],
+    });
+  });
+
+  it("refuses an API or scope the server doesn't offer, and management access for an app", () => {
+    expect(apiAccessProblems("public", { apis: [orders], scopes: ["orders:read"] }, oauth)).toEqual(
+      {},
+    );
+    expect(
+      apiAccessProblems("confidential", { apis: ["https://x.example.com"], scopes: ["x"] }, oauth),
+    ).toEqual({
+      apis: expect.stringMatching(/Reload the page/),
+      scopes: expect.stringMatching(/Reload the page/),
+    });
+    const withManagement = {
+      ...oauth,
+      resources: [...oauth.resources, management],
+      apiScopes: [...oauth.apiScopes, "management:users.read"],
+      managementResource: management,
+    };
+    const picked = { apis: [management], scopes: ["management:users.read"] };
+    expect(apiAccessProblems("confidential", picked, withManagement)).toEqual({
+      apis: expect.stringMatching(/services only/),
+      scopes: expect.stringMatching(/services only/),
+    });
+    expect(apiAccessProblems("service", picked, withManagement)).toEqual({});
+  });
+
+  it("asks a service for a scope, not redirect URIs, and takes each value once", () => {
+    expect(
+      parseCreateClient({ name: "Jobs", kind: "service", redirectUris: "", apis: [], scopes: [] }),
+    ).toEqual({ ok: false, errors: { scopes: expect.stringMatching(/at least one API scope/) } });
+    expect(
+      parseCreateClient({
+        name: "Jobs",
+        kind: "service",
+        redirectUris: "not a URL",
+        apis: [orders, orders],
+        scopes: ["orders:read"],
+      }),
+    ).toEqual({
+      ok: true,
+      value: { name: "Jobs", kind: "service", apis: [orders], scopes: ["orders:read"] },
+    });
+  });
+
+  describe("against the server", () => {
+    let h: Harness;
+    let admin: Headers;
+    let ada: Browser;
+
+    beforeAll(async () => {
+      h = await createHarness({ oauth });
+      const signUp = async (email: string, ip: string) => {
+        const browser = h.browser(ip);
+        await browser.request("POST", "/api/auth/sign-up/email", {
+          json: { email, password, name: "User" },
+        });
+        await browser.request("GET", linkIn(h.emails.at(-1)));
+        return browser;
+      };
+      const boss = await signUp("boss@example.com", "203.0.113.140");
+      await h.sql("update users set role = 'admin' where email = $1", ["boss@example.com"]);
+      admin = new Headers({
+        cookie: [...boss.jar].map(([name, value]) => `${name}=${value}`).join("; "),
+      });
+      ada = await signUp("ada-apis@example.com", "203.0.113.141");
+    });
+
+    async function stored(clientId: string): Promise<OAuthClientSummary> {
+      const client = await getOAuthClient(h.database, clientId);
+      if (!client) throw new Error(`no client ${clientId}`);
+      return client;
+    }
+
+    function tokenRequest(clientId: string, secret: string, body: Record<string, string>) {
+      return h.auth.handler(
+        new Request(`${BASE_URL}/api/auth/oauth2/token`, {
+          method: "POST",
+          headers: {
+            authorization: `Basic ${Buffer.from(`${clientId}:${secret}`).toString("base64")}`,
+            "content-type": "application/x-www-form-urlencoded",
+            "x-forwarded-for": "198.51.100.61",
+          },
+          body: new URLSearchParams(body).toString(),
+        }),
+      );
+    }
+
+    const serviceToken = (clientId: string, secret: string, resource: string) =>
+      tokenRequest(clientId, secret, {
+        grant_type: "client_credentials",
+        scope: "orders:read",
+        resource,
+      });
+
+    it("creates a service whose tokens are for its APIs only", async () => {
+      const created = await createClient(h.auth, admin, {
+        name: "Order jobs",
+        kind: "service",
+        apis: [orders],
+        scopes: ["orders:read"],
+      });
+      if (!created.ok) throw new Error(created.problem);
+      const { clientId, clientSecret = "" } = created.value;
+      expect(clientSecret).not.toBe("");
+      expect(toClientRow(await stored(clientId))).toMatchObject({
+        kind: "service",
+        redirectUris: [],
+        apis: [orders],
+        scopes: ["orders:read"],
+        provisioned: false,
+      });
+
+      const token = await serviceToken(clientId, clientSecret, orders);
+      expect(token.status).toBe(200);
+      const { access_token } = (await token.json()) as { access_token: string };
+      const payload = JSON.parse(
+        Buffer.from(access_token.split(".")[1] ?? "", "base64url").toString(),
+      ) as { aud: string; scope: string };
+      expect(payload).toMatchObject({ aud: orders, scope: "orders:read" });
+
+      const other = await serviceToken(clientId, clientSecret, billing);
+      expect(other.status).toBe(400);
+      expect(await other.json()).toMatchObject({ error: "invalid_target" });
+    });
+
+    it("changes a service's APIs and scopes; the APIs it lost give no more tokens", async () => {
+      const created = await createClient(h.auth, admin, {
+        name: "Reports",
+        kind: "service",
+        apis: [orders],
+        scopes: ["orders:read"],
+      });
+      if (!created.ok) throw new Error(created.problem);
+      const { clientId, clientSecret = "" } = created.value;
+
+      expect(
+        await updateClient(
+          h.auth,
+          admin,
+          {
+            clientId,
+            name: "Reports",
+            apis: [billing],
+            scopes: ["orders:read", "billing"],
+          },
+          await stored(clientId),
+        ),
+      ).toEqual({ ok: true, value: null });
+      const { rows } = await h.sql(
+        "select client_credentials_scopes from oauth_clients where client_id = $1",
+        [clientId],
+      );
+      expect(rows).toEqual([{ client_credentials_scopes: ["orders:read", "billing"] }]);
+      expect((await stored(clientId)).resources).toEqual([billing]);
+      expect((await serviceToken(clientId, clientSecret, orders)).status).toBe(400);
+      expect((await serviceToken(clientId, clientSecret, billing)).status).toBe(200);
+    });
+
+    it("gives an app its APIs and scopes; once an API is unchecked, its refresh token stops", async () => {
+      const created = await createClient(h.auth, admin, {
+        name: "Shop",
+        kind: "confidential",
+        redirectUris: [redirectUri],
+        apis: [orders],
+        scopes: ["orders:read"],
+      });
+      if (!created.ok) throw new Error(created.problem);
+      const { clientId, clientSecret = "" } = created.value;
+      expect(toClientRow(await stored(clientId))).toMatchObject({
+        kind: "confidential",
+        apis: [orders],
+        scopes: ["orders:read"],
+      });
+
+      // Ada signs in to the shop and allows it to read her orders.
+      const verifier = randomBytes(32).toString("base64url");
+      const query = new URLSearchParams({
+        response_type: "code",
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        scope: "openid offline_access orders:read",
+        resource: orders,
+        state: "st",
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+      });
+      const authorize = await ada.request("GET", `/api/auth/oauth2/authorize?${query}`);
+      const location = new URL(authorize.headers.get("location") ?? "", BASE_URL);
+      const answer = (await (
+        await ada.request("POST", "/api/auth/oauth2/consent", {
+          json: { accept: true, oauth_query: location.search.slice(1) },
+        })
+      ).json()) as { url: string };
+      const code = new URL(answer.url).searchParams.get("code") ?? "";
+      const tokens = await tokenRequest(clientId, clientSecret, {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirectUri,
+        resource: orders,
+      });
+      expect(tokens.status).toBe(200);
+      const { refresh_token } = (await tokens.json()) as { refresh_token: string };
+
+      expect(
+        await updateClient(
+          h.auth,
+          admin,
+          {
+            clientId,
+            name: "Shop",
+            redirectUris: [redirectUri],
+            apis: [],
+            scopes: ["orders:read"],
+          },
+          await stored(clientId),
+        ),
+      ).toEqual({ ok: true, value: null });
+      const refreshed = await tokenRequest(clientId, clientSecret, {
+        grant_type: "refresh_token",
+        refresh_token,
+        resource: orders,
+      });
+      expect(refreshed.status).toBe(400);
+      expect(await refreshed.json()).toMatchObject({ error: "invalid_target" });
+    });
+
+    it("leaves a provisioned client to its file, and a self-registered one alone", async () => {
+      const created = await createClient(h.auth, admin, {
+        name: "From the file",
+        kind: "confidential",
+        redirectUris: [redirectUri],
+        apis: [],
+        scopes: [],
+      });
+      if (!created.ok) throw new Error(created.problem);
+      const { clientId } = created.value;
+      const edit = {
+        clientId,
+        name: "Renamed",
+        redirectUris: [redirectUri],
+        apis: [orders],
+        scopes: [],
+      };
+
+      await h.sql(
+        `update oauth_clients set metadata = '{"provisioned_by":"clients:provision"}' where client_id = $1`,
+        [clientId],
+      );
+      expect(toClientRow(await stored(clientId)).provisioned).toBe(true);
+      expect(await updateClient(h.auth, admin, edit, await stored(clientId))).toEqual({
+        ok: false,
+        problem: "provisioned",
+      });
+
+      await h.sql(
+        "update oauth_clients set metadata = null, reference_id = null, user_id = null where client_id = $1",
+        [clientId],
+      );
+      expect(await updateClient(h.auth, admin, edit, await stored(clientId))).toEqual({
+        ok: false,
+        problem: "not-allowed",
+      });
+      const after = await stored(clientId);
+      expect([after.name, after.resources]).toEqual(["From the file", []]);
     });
   });
 });

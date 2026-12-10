@@ -28,7 +28,8 @@ import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
 import { updateClientAction } from "../../actions/clients";
 import { MAX_REDIRECT_URIS, UPDATE_CLIENT_FIELDS } from "../../schemas/client";
-import type { ClientRow, UpdateClientState } from "../../types";
+import type { ApiChoices, ClientRow, UpdateClientState } from "../../types";
+import { ApiAccessFields, firstCheckboxOf } from "../api-access-fields/api-access-fields";
 import type { MenuDialogProps } from "../client-actions/client-actions";
 import "./edit-client-dialog.scss";
 
@@ -38,16 +39,23 @@ import "./edit-client-dialog.scss";
  */
 function EditClientPanel({
   client,
+  choices,
   onSaved,
 }: {
   client: ClientRow;
+  choices: ApiChoices;
   onSaved: (name: string) => void;
 }) {
   const [state, formAction, pending] = useActionState<UpdateClientState, FormData>(
     updateClientAction,
     {
       status: "editing",
-      values: { name: client.name, redirectUris: client.redirectUris.join("\n") },
+      values: {
+        name: client.name,
+        redirectUris: client.redirectUris.join("\n"),
+        apis: client.apis,
+        scopes: client.scopes,
+      },
       attempt: 0,
     },
   );
@@ -66,20 +74,29 @@ function EditClientPanel({
     }
     if (!state.errors) return;
     const field = firstInvalidField(state.errors, UPDATE_CLIENT_FIELDS);
-    formRef.current?.querySelector<HTMLElement>(`[name="${field}"]`)?.focus();
+    const control =
+      field === "apis" || field === "scopes"
+        ? firstCheckboxOf(formRef.current, field)
+        : formRef.current?.querySelector<HTMLElement>(`[name="${field}"]`);
+    control?.focus();
   }, [state, onSaved]);
 
   // Saved: the dialog is closing.
   if (state.status === "saved") return null;
 
   const { values, errors, formError } = state;
-  const kind = client.kind === "public" ? "public" : "confidential";
+  const kind = {
+    public: "a public client",
+    confidential: "a confidential client",
+    service: "a service",
+  }[client.kind];
   return (
     <>
       <DialogHeader>
         <DialogTitle>Edit {client.name}</DialogTitle>
         <DialogDescription>
-          Its client ID stays the same, and so does its kind: it's a {kind} client.
+          Its client ID stays the same, and so does its kind: it's {kind}. An API you uncheck gets
+          it no new tokens, refreshes included; tokens already issued last until they expire.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -106,24 +123,33 @@ function EditClientPanel({
             <FieldDescription>People see it when they're asked to allow access.</FieldDescription>
             <FieldError>{errors?.name}</FieldError>
           </Field>
-          <Field required>
-            <FieldLabel>Redirect URIs</FieldLabel>
-            <FieldControl>
-              <Textarea
-                name="redirectUris"
-                defaultValue={values.redirectUris}
-                rows={3}
-                spellCheck={false}
-                autoCapitalize="none"
-                placeholder="https://app.example.com/callback"
-              />
-            </FieldControl>
-            <FieldDescription>
-              One per line, up to {MAX_REDIRECT_URIS}. A sign-in that's under way with an address
-              you remove fails when it comes back.
-            </FieldDescription>
-            <FieldError>{errors?.redirectUris}</FieldError>
-          </Field>
+          {client.kind === "service" ? null : (
+            <Field required>
+              <FieldLabel>Redirect URIs</FieldLabel>
+              <FieldControl>
+                <Textarea
+                  name="redirectUris"
+                  defaultValue={values.redirectUris}
+                  rows={3}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  placeholder="https://app.example.com/callback"
+                />
+              </FieldControl>
+              <FieldDescription>
+                One per line, up to {MAX_REDIRECT_URIS}. A sign-in that's under way with an address
+                you remove fails when it comes back.
+              </FieldDescription>
+              <FieldError>{errors?.redirectUris}</FieldError>
+            </Field>
+          )}
+          <ApiAccessFields
+            choices={choices}
+            kind={client.kind}
+            apis={values.apis}
+            scopes={values.scopes}
+            errors={errors}
+          />
           <Turnstile />
         </Form>
       </DialogBody>
@@ -150,10 +176,11 @@ function EditClientPanel({
 /** A row's edit dialog, opened from its menu. */
 export function EditClientDialog({
   client,
+  choices,
   open,
   onOpenChange,
   onCloseAutoFocus,
-}: MenuDialogProps) {
+}: MenuDialogProps & { choices: ApiChoices }) {
   const saved = useCallback(
     (name: string) => {
       onOpenChange(false);
@@ -164,7 +191,7 @@ export function EditClientDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
-        <EditClientPanel client={client} onSaved={saved} />
+        <EditClientPanel client={client} choices={choices} onSaved={saved} />
       </DialogContent>
     </Dialog>
   );

@@ -31,7 +31,12 @@ import {
   rotateClientSecretAction,
   setClientDisabledAction,
 } from "../../actions/clients";
-import type { ClientProblem, ClientRow, ClientCredentials as Credentials } from "../../types";
+import type {
+  ApiChoices,
+  ClientProblem,
+  ClientRow,
+  ClientCredentials as Credentials,
+} from "../../types";
 import { ClientCredentials } from "../client-credentials/client-credentials";
 import { EditClientDialog } from "../edit-client-dialog/edit-client-dialog";
 import "./client-actions.scss";
@@ -42,6 +47,7 @@ const PROBLEMS: Record<ClientProblem, string> = {
   "not-allowed":
     "This client can't be changed here: your admin session may have ended (sign in again), or it wasn't made here.",
   "invalid-redirect-uri": "That didn't work. Reload the page and try again.",
+  provisioned: "This client is managed by the provisioning file. Change it there.",
   failed: "The server refused. The reason is in its log.",
 };
 
@@ -222,12 +228,18 @@ function SelfRegisteredClientActions({ client }: { client: ClientRow }) {
 type Opened = "edit" | "rotate" | "delete" | null;
 
 /** A row's actions: one menu, each item opening its dialog beside it. */
-export function ClientActions({ client }: { client: ClientRow }) {
+export function ClientActions({ client, choices }: { client: ClientRow; choices: ApiChoices }) {
   if (client.origin !== "admin") return <SelfRegisteredClientActions client={client} />;
-  return <ManagedClientActions client={client} />;
+  return <ManagedClientActions client={client} choices={choices} />;
 }
 
-function ManagedClientActions({ client }: { client: ClientRow }) {
+/**
+ * An admin-made client's menu. A provisioned one has no Edit: the provisioning file writes it
+ * whole on every run, so a change made here wouldn't last.
+ */
+function ManagedClientActions({ client, choices }: { client: ClientRow; choices: ApiChoices }) {
+  const editable = !client.provisioned;
+  const hasSecret = client.kind !== "public";
   const [opened, setOpened] = useState<Opened>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -258,11 +270,13 @@ function ManagedClientActions({ client }: { client: ClientRow }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setOpened("edit")}>
-            <EditIcon size={16} />
-            Edit
-          </DropdownMenuItem>
-          {client.kind === "confidential" ? (
+          {editable ? (
+            <DropdownMenuItem onSelect={() => setOpened("edit")}>
+              <EditIcon size={16} />
+              Edit
+            </DropdownMenuItem>
+          ) : null}
+          {hasSecret ? (
             <DropdownMenuItem onSelect={() => setOpened("rotate")}>
               <RotateCwIcon size={16} />
               Rotate secret
@@ -278,8 +292,8 @@ function ManagedClientActions({ client }: { client: ClientRow }) {
 
       {/* Beside the menu, not inside its items: the menu takes its items off the page when it
           closes, and the dialogs would go with them. */}
-      <EditClientDialog {...dialog("edit")} />
-      {client.kind === "confidential" ? <RotateSecret {...dialog("rotate")} /> : null}
+      {editable ? <EditClientDialog {...dialog("edit")} choices={choices} /> : null}
+      {hasSecret ? <RotateSecret {...dialog("rotate")} /> : null}
       <DeleteClient {...dialog("delete")} />
     </>
   );

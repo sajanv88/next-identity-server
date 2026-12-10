@@ -28,7 +28,7 @@ It needs Docker, Node 26, pnpm and `openssl` (on Windows, the one Git for Window
 
 | Server | Shots |
 |---|---|
-| `APP_NAME=Sajan's Org`, one API (`https://crm.localtest.me`, scope `crm`) | `sign-in`, `admin-clients`, `new-client`, `client-secret`, `sessions`, `admin-user`, `consent`, `email` |
+| `APP_NAME=Sajan's Org`, one API (`https://crm.localtest.me`, scope `crm`) | `sign-in`, `admin-clients`, `new-client` (a confidential app given the CRM API), `client-secret`, `new-service` (a service, not created), `sessions`, `admin-user`, `consent`, `email` |
 | The same, with Google, Microsoft and GitHub (placeholder keys: the buttons are only shown) | `social-sign-in` |
 | An MCP server (`https://mcp.localtest.me/mcp mcp`), `CLIENT_REGISTRATION=token`, and the MCP server's client from `data/mcp-clients.json` with a token exchange policy to the API | `registration-token` (an admin makes one), `mcp-consent` (a desktop agent registers itself with it, with a loopback redirect, and asks the admin), `mcp-clients` (the clients page after) |
 | `MANAGEMENT_API=true`, the billing console's client from `data/management-clients.json`, and its requests from `data/management-requests.sql` (Alan Turing and Katherine Johnson join Ada; the times are relative to now, so they're still waiting) | `admin-requests` (the requests screen), `admin-request-approve` (approving Alan's disable, with a note), `admin-request-deny` (denying Ada's sign-out, with a note), `admin-requests-decided` (the decided view after them) |

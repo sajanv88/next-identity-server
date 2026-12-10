@@ -175,8 +175,8 @@ export function FirstAdmin() {
         <AlertDescription>
           For many apps, or the same apps in every environment, declare them in a JSON file and run{" "}
           <C>pnpm clients:provision clients.json</C> as <C>PROVISION_ADMIN_EMAIL</C>. It creates
-          what's missing and updates what changed, but never deletes. The scopes and APIs parts show
-          a file.
+          what's missing and updates what changed, but never deletes; the screen marks its clients
+          Provisioned and leaves them to the file. The scopes and APIs parts show a file.
         </AlertDescription>
       </Alert>
     </Section>

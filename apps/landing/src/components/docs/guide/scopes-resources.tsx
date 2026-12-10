@@ -2,6 +2,7 @@ import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
 import consent from "@/content/docs/consent.webp";
 import mcpClients from "@/content/docs/mcp-clients.png";
 import mcpConsent from "@/content/docs/mcp-consent.webp";
+import newService from "@/content/docs/new-service.png";
 import registrationToken from "@/content/docs/registration-token.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
@@ -110,8 +111,23 @@ OAUTH_API_SCOPES=crm,booking`}
         <Step title="Link each app to the APIs it may call">
           <p className="article__text">
             Only a linked app gets a token for an API; any other is refused with{" "}
-            <C>invalid_target</C>. A <C>web</C> client signs people in; a <C>machine</C> client is a
-            service calling the API as itself.
+            <C>invalid_target</C>. On <C>/admin/clients</C>, check its APIs and API scopes in New
+            client or Edit. A <strong>Service</strong> calls the API as itself, with client
+            credentials and at least one scope; the management API is offered to services only.
+            Unchecking an API stops new tokens for it, refreshes included; tokens already issued
+            last until they expire.
+          </p>
+          <Shot
+            src={newService}
+            narrow
+            alt="The New client dialog with Service selected: a Name field filled with Sajan's Org Reports, no redirect URIs, the API https://crm.localtest.me checked and the API scope crm checked."
+            caption="A service for the CRM API: nobody signs in to it, so it has no redirect URIs."
+          />
+          <p className="article__text">
+            Or declare them in a file, for the same clients in every environment. A <C>web</C>{" "}
+            client signs people in; a <C>machine</C> client is a service. Clients the file creates
+            are marked <strong>Provisioned</strong> on the screen and can't be edited there: the
+            next run would undo it.
           </p>
           <Code
             language="json"

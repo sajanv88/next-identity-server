@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@repo/db";
+import { db, getOAuthClient } from "@repo/db";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import * as v from "valibot";
@@ -10,12 +10,13 @@ import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { formPassesTurnstile } from "@/shared/security/turnstile-form";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
-import { parseForm } from "@/shared/validation/field-errors";
-import { ClientIdSchema, CreateClientSchema, UpdateClientSchema } from "../schemas/client";
+import { ClientIdSchema, parseCreateClient, parseUpdateClient } from "../schemas/client";
+import { apiAccessProblems } from "../server/api-access";
 import {
   CLIENTS_PATH,
   createClient,
   deleteClient,
+  kindOf,
   rotateClientSecret,
   setSelfRegisteredClientDisabledByAdmin,
   updateClient,
@@ -34,12 +35,25 @@ import type {
 // request's Origin against the host), then valibot, then the plugin, which checks the session
 // and the admin role again. They're public POST endpoints like any server action.
 
+/** A text field of the form, or "" when it's missing. */
+function text(formData: FormData, name: string): string {
+  const value = formData.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+/** Every checked box of a group of checkboxes. */
+function picked(formData: FormData, name: string): string[] {
+  return formData.getAll(name).filter((value): value is string => typeof value === "string");
+}
+
 function valuesFrom(formData: FormData): CreateClientValues {
-  const text = (name: string) => {
-    const value = formData.get(name);
-    return typeof value === "string" ? value : "";
+  return {
+    name: text(formData, "name"),
+    kind: text(formData, "kind"),
+    redirectUris: text(formData, "redirectUris"),
+    apis: picked(formData, "apis"),
+    scopes: picked(formData, "scopes"),
   };
-  return { name: text("name"), kind: text("kind"), redirectUris: text("redirectUris") };
 }
 
 /** What a redirect URI may be, where this server runs. */
@@ -55,6 +69,7 @@ const CREATE_PROBLEMS: Record<Exclude<ClientProblem, "invalid-redirect-uri">, st
     "Only an admin can create clients, and this session isn't one any more. Sign in again.",
   "not-found": "The client wasn't created. Reload the page and try again.",
   "not-confidential": "The client wasn't created. Reload the page and try again.",
+  provisioned: "The client wasn't created. Reload the page and try again.",
   failed: "The server couldn't create the client. The reason is in its log.",
 };
 
@@ -66,8 +81,10 @@ export async function createClientAction(
   const values = valuesFrom(formData);
   const attempt = previous.status === "editing" ? previous.attempt + 1 : 0;
 
-  const parsed = parseForm(CreateClientSchema, values);
+  const parsed = parseCreateClient(values);
   if (!parsed.ok) return { status: "editing", values, errors: parsed.errors, attempt };
+  const access = apiAccessProblems(parsed.value.kind, parsed.value, env().oauth);
+  if (Object.keys(access).length > 0) return { status: "editing", values, errors: access, attempt };
 
   if (!(await formPassesTurnstile(formData))) {
     return { status: "editing", values, attempt, formError: CAPTCHA_MESSAGE };
@@ -98,53 +115,60 @@ export async function updateClientAction(
   formData: FormData,
 ): Promise<UpdateClientState> {
   await requireAdmin(CLIENTS_PATH);
-  const field = (name: string) => {
-    const value = formData.get(name);
-    return typeof value === "string" ? value : "";
+  const values: UpdateClientValues = {
+    name: text(formData, "name"),
+    redirectUris: text(formData, "redirectUris"),
+    apis: picked(formData, "apis"),
+    scopes: picked(formData, "scopes"),
   };
-  const values: UpdateClientValues = { name: field("name"), redirectUris: field("redirectUris") };
   const attempt = previous.attempt + 1;
+  const failed = (formError: string): UpdateClientState => ({
+    status: "editing",
+    values,
+    attempt,
+    formError,
+  });
 
-  const parsed = parseForm(UpdateClientSchema, { ...values, clientId: field("clientId") });
+  // The client as it's stored: its kind decides the fields, and whether it may be changed here.
+  const clientId = v.safeParse(ClientIdSchema, text(formData, "clientId"));
+  const existing = clientId.success ? await getOAuthClient(db, clientId.output) : undefined;
+  if (!existing) return failed(UPDATE_PROBLEMS["not-found"]);
+  const kind = kindOf(existing);
+
+  const parsed = parseUpdateClient(kind, { ...values, clientId: existing.clientId });
   if (!parsed.ok) {
-    // The client ID is a hidden field: wrong only if the page was tampered with.
-    const { clientId, ...errors } = parsed.errors;
-    return {
-      status: "editing",
-      values,
-      attempt,
-      errors,
-      ...(clientId
-        ? { formError: "The changes weren't saved. Reload the page and try again." }
-        : {}),
-    };
+    const { clientId: _, ...errors } = parsed.errors;
+    return { status: "editing", values, attempt, errors };
   }
-  if (!(await formPassesTurnstile(formData))) {
-    return { status: "editing", values, attempt, formError: CAPTCHA_MESSAGE };
-  }
+  const access = apiAccessProblems(kind, parsed.value, env().oauth);
+  if (Object.keys(access).length > 0) return { status: "editing", values, attempt, errors: access };
+  if (!(await formPassesTurnstile(formData))) return failed(CAPTCHA_MESSAGE);
 
   const result = await traceFlow(
     "admin.client.update",
-    async () => updateClient(getAuth(), await headers(), parsed.value),
-    { "oauth.client.id": parsed.value.clientId },
+    async () => updateClient(getAuth(), await headers(), parsed.value, existing),
+    { "oauth.client.id": existing.clientId },
   );
   if (!result.ok) {
     return result.problem === "invalid-redirect-uri"
       ? { status: "editing", values, attempt, errors: { redirectUris: redirectUriAdvice() } }
-      : { status: "editing", values, attempt, formError: UPDATE_PROBLEMS[result.problem] };
+      : failed(UPDATE_PROBLEMS[result.problem]);
   }
 
   refresh();
   return { status: "saved", name: parsed.value.name, attempt };
 }
 
-const UPDATE_FAILED = "The server couldn't save the changes. The reason is in its log.";
+const UPDATE_FAILED =
+  "The server couldn't save all the changes. Save again to finish them; the reason is in its log.";
 
 const UPDATE_PROBLEMS: Record<Exclude<ClientProblem, "invalid-redirect-uri">, string> = {
   "not-found": "That client no longer exists. Reload the page.",
   "not-allowed":
     "This client can't be changed here: your admin session may have ended (sign in again), or it wasn't made here.",
   "not-confidential": UPDATE_FAILED,
+  provisioned:
+    "This client is managed by the provisioning file. Change it there, then run pnpm clients:provision.",
   failed: UPDATE_FAILED,
 };
 

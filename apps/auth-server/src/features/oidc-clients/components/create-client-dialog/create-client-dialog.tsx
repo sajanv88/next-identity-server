@@ -28,12 +28,13 @@ import {
   Textarea,
 } from "@nuvui/react";
 import Form from "next/form";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
 import { createClientAction } from "../../actions/clients";
 import { CREATE_CLIENT_FIELDS, MAX_REDIRECT_URIS } from "../../schemas/client";
-import type { CreateClientState } from "../../types";
+import type { ApiChoices, ClientKind, CreateClientState } from "../../types";
+import { ApiAccessFields, firstCheckboxOf } from "../api-access-fields/api-access-fields";
 import { ClientCredentials } from "../client-credentials/client-credentials";
 import "./create-client-dialog.scss";
 
@@ -41,7 +42,7 @@ const FORM_ID = "create-client-form";
 
 const INITIAL: CreateClientState = {
   status: "editing",
-  values: { name: "", kind: "public", redirectUris: "" },
+  values: { name: "", kind: "public", redirectUris: "", apis: [], scopes: [] },
   attempt: 0,
 };
 
@@ -49,9 +50,15 @@ const INITIAL: CreateClientState = {
  * The form, then the new client's credentials. Rendered inside DialogContent, which unmounts
  * when the dialog closes, so every opening starts with an empty form.
  */
-function CreateClientPanel() {
+function asKind(value: string): ClientKind {
+  return value === "confidential" || value === "service" ? value : "public";
+}
+
+function CreateClientPanel({ choices }: { choices: ApiChoices }) {
   const [state, formAction, pending] = useActionState(createClientAction, INITIAL);
   const formRef = useRef<HTMLFormElement>(null);
+  // Which fields show: a service has no redirect URIs, and may have the management API.
+  const [kind, setKind] = useState<ClientKind>("public");
 
   useEffect(() => {
     if (state.status !== "editing" || !state.errors) return;
@@ -59,7 +66,9 @@ function CreateClientPanel() {
     const control =
       field === "kind"
         ? formRef.current?.querySelector<HTMLElement>('[role="radio"]')
-        : formRef.current?.querySelector<HTMLElement>(`[name="${field}"]`);
+        : field === "apis" || field === "scopes"
+          ? firstCheckboxOf(formRef.current, field)
+          : formRef.current?.querySelector<HTMLElement>(`[name="${field}"]`);
     control?.focus();
   }, [state]);
 
@@ -88,8 +97,8 @@ function CreateClientPanel() {
       <DialogHeader>
         <DialogTitle>New client</DialogTitle>
         <DialogDescription>
-          An app that signs people in here. It uses the code flow with PKCE, and gets refresh tokens
-          when it asks for offline access.
+          An app that signs people in here, with the code flow and PKCE, or a service that calls
+          APIs as itself.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -112,18 +121,23 @@ function CreateClientPanel() {
             <FieldControl>
               <Input name="name" defaultValue={values.name} autoComplete="off" />
             </FieldControl>
-            <FieldDescription>People see it when they're asked to allow access.</FieldDescription>
+            <FieldDescription>
+              {kind === "service"
+                ? "Admins see it here. Nobody signs in to a service."
+                : "People see it when they're asked to allow access."}
+            </FieldDescription>
             <FieldError>{errors?.name}</FieldError>
           </Field>
           <Field required>
             {/* A group isn't something a <label> can point at. */}
             <FieldLabel asChild>
-              <span>Kind of app</span>
+              <span>Kind of client</span>
             </FieldLabel>
             <FieldControl>
               <RadioGroup
                 name="kind"
-                defaultValue={values.kind === "confidential" ? "confidential" : "public"}
+                value={kind}
+                onValueChange={(value) => setKind(asKind(value))}
                 className="create-client-dialog__kinds"
               >
                 <RadioCard value="public">
@@ -138,28 +152,45 @@ function CreateClientPanel() {
                     Runs on a server that can keep a secret. Gets a client secret.
                   </ChoiceCardDescription>
                 </RadioCard>
+                <RadioCard value="service" disabled={choices.scopes.length === 0}>
+                  <ChoiceCardTitle>Service</ChoiceCardTitle>
+                  <ChoiceCardDescription>
+                    {choices.scopes.length > 0
+                      ? "Calls APIs as itself, with client credentials. Nobody signs in."
+                      : "Calls APIs as itself. Needs API scopes: set OAUTH_API_SCOPES."}
+                  </ChoiceCardDescription>
+                </RadioCard>
               </RadioGroup>
             </FieldControl>
             <FieldError>{errors?.kind}</FieldError>
           </Field>
-          <Field required>
-            <FieldLabel>Redirect URIs</FieldLabel>
-            <FieldControl>
-              <Textarea
-                name="redirectUris"
-                defaultValue={values.redirectUris}
-                rows={3}
-                spellCheck={false}
-                autoCapitalize="none"
-                placeholder="https://app.example.com/callback"
-              />
-            </FieldControl>
-            <FieldDescription>
-              One per line, up to {MAX_REDIRECT_URIS}. Sign-ins only ever return to these exact
-              addresses.
-            </FieldDescription>
-            <FieldError>{errors?.redirectUris}</FieldError>
-          </Field>
+          {kind === "service" ? null : (
+            <Field required>
+              <FieldLabel>Redirect URIs</FieldLabel>
+              <FieldControl>
+                <Textarea
+                  name="redirectUris"
+                  defaultValue={values.redirectUris}
+                  rows={3}
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  placeholder="https://app.example.com/callback"
+                />
+              </FieldControl>
+              <FieldDescription>
+                One per line, up to {MAX_REDIRECT_URIS}. Sign-ins only ever return to these exact
+                addresses.
+              </FieldDescription>
+              <FieldError>{errors?.redirectUris}</FieldError>
+            </Field>
+          )}
+          <ApiAccessFields
+            choices={choices}
+            kind={kind}
+            apis={values.apis}
+            scopes={values.scopes}
+            errors={errors}
+          />
           <Turnstile />
         </Form>
       </DialogBody>
@@ -183,7 +214,7 @@ function CreateClientPanel() {
   );
 }
 
-export function CreateClientDialog() {
+export function CreateClientDialog({ choices }: { choices: ApiChoices }) {
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -193,7 +224,7 @@ export function CreateClientDialog() {
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <CreateClientPanel />
+        <CreateClientPanel choices={choices} />
       </DialogContent>
     </Dialog>
   );

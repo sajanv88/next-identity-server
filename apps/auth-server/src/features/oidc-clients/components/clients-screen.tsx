@@ -17,6 +17,7 @@ import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { TableSkeleton } from "@/shared/ui/list-skeleton/list-skeleton";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageNumberSchema } from "@/shared/validation/paging";
+import { apiChoices } from "../server/api-access";
 import { listClientsForAdmin } from "../server/clients";
 import { CLIENT_COLUMNS, ClientsTable } from "./clients-table/clients-table";
 import { CreateClientDialog } from "./create-client-dialog/create-client-dialog";
@@ -28,7 +29,8 @@ function clientsPageHref(page: number) {
 }
 
 const TITLE = "OIDC clients";
-const DESCRIPTION = "Apps that sign people in through this server.";
+const DESCRIPTION =
+  "Apps that sign people in through this server, and services that call its APIs.";
 
 /** The list while it loads: the route's loading.tsx. */
 export function ClientsScreenSkeleton() {
@@ -47,12 +49,13 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
   // Past the end (the last client on the last page was deleted, or an old link): the last page.
   if (pages.page !== requested) redirect(clientsPageHref(pages.page));
   const registration = env().oauth.clientRegistration;
+  const choices = apiChoices(env().oauth);
   return (
     <>
       <PageHeader
         title={TITLE}
         description={DESCRIPTION}
-        action={clients.length > 0 ? <CreateClientDialog /> : undefined}
+        action={clients.length > 0 ? <CreateClientDialog choices={choices} /> : undefined}
       />
       {registration === "open" ? (
         // A standing setting, not news: a note.
@@ -67,7 +70,7 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
       ) : null}
       {clients.length > 0 ? (
         <>
-          <ClientsTable clients={clients} />
+          <ClientsTable clients={clients} choices={choices} />
           {pages.pageCount > 1 ? (
             <ListPagination {...pages} things="clients" hrefFor={clientsPageHref} />
           ) : null}
@@ -85,7 +88,7 @@ export async function ClientsScreen({ page }: { page: string | string[] | undefi
             secret if it runs on a server.
           </EmptyDescription>
           <EmptyActions>
-            <CreateClientDialog />
+            <CreateClientDialog choices={choices} />
           </EmptyActions>
         </Empty>
       )}

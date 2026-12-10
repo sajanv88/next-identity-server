@@ -6,6 +6,15 @@ import type { CreateRegistrationTokenField } from "./schemas/registration-token"
 
 export type ClientKind = (typeof CLIENT_KINDS)[number];
 
+/** An API the form offers: one of OAUTH_RESOURCES, or the management API. */
+export type ApiOption = { identifier: string; mcp: boolean; management: boolean };
+
+/** An API scope the form offers: one of OAUTH_API_SCOPES, or a management one. */
+export type ScopeOption = { name: string; management: boolean };
+
+/** Every API and API scope the server offers now, for the create and edit forms. */
+export type ApiChoices = { apis: ApiOption[]; scopes: ScopeOption[] };
+
 /** One page of the admin list. `page` is the one shown, which is at most `pageCount`. */
 export type ClientsPage = PageWindow & { clients: ClientRow[] };
 
@@ -27,6 +36,15 @@ export type ClientRow = {
    * Each as "from → to, to (scopes)".
    */
   tokenExchange: string[];
+  /** The APIs (resource identifiers) it may ask tokens for. */
+  apis: string[];
+  /** The API scopes it may ask for, beside the OpenID Connect ones. */
+  scopes: string[];
+  /**
+   * Made by `pnpm clients:provision`, which writes it whole on every run: changed in the file,
+   * not here.
+   */
+  provisioned: boolean;
   /** ISO 8601. */
   createdAt: string;
 };
@@ -45,12 +63,20 @@ export type ClientProblem =
   | "not-confidential"
   /** The plugin refused this admin: a client that isn't the admins' (registered another way). */
   | "not-allowed"
+  /** Made by the provisioning file, which would undo a change made here. */
+  | "provisioned"
   | "failed";
 
 export type ClientResult<T> = { ok: true; value: T } | { ok: false; problem: ClientProblem };
 
 /** The values typed into the create form, sent back so a failed attempt keeps them. */
-export type CreateClientValues = { name: string; kind: string; redirectUris: string };
+export type CreateClientValues = {
+  name: string;
+  kind: string;
+  redirectUris: string;
+  apis: string[];
+  scopes: string[];
+};
 
 export type CreateClientState =
   | {
@@ -96,7 +122,12 @@ export type CreateRegistrationTokenState =
   | { status: "created"; name: string; token: string; expiresAt: string };
 
 /** The values typed into the edit form, sent back so a failed attempt keeps them. */
-export type UpdateClientValues = { name: string; redirectUris: string };
+export type UpdateClientValues = {
+  name: string;
+  redirectUris: string;
+  apis: string[];
+  scopes: string[];
+};
 
 export type UpdateClientState =
   | {
