@@ -11,7 +11,7 @@
 #   docker run --rm -e DATABASE_URL auth-server node packages/db/dist/migrate.mjs
 
 # Node: exact version (matches .node-version) pinned by multi-arch index digest.
-ARG NODE_IMAGE=node:26.12.0-alpine3.24@sha256:6f08a523443ddedf52941874c203475b0ad503e859ad70cb26ab8be9a517dbd5
+ARG NODE_IMAGE=node:26.15.0-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392
 
 # ---- base: Node + pnpm (standalone binary, checksum-verified; no npm, no Corepack) ----
 FROM ${NODE_IMAGE} AS base
