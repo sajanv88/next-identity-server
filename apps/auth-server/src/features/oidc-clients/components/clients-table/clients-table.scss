@@ -16,6 +16,15 @@
     white-space: nowrap;
   }
 
+  &__scopes {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-xs);
+  }
+
+  &__none {
+    color: var(--color-muted-foreground);
+  }
+
   &__date {
     white-space: nowrap;
   }

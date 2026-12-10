@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@nuvui/table/table";
-import type { ClientRow } from "../../types";
+import type { ApiChoices, ClientKind, ClientRow } from "../../types";
 import { ClientActions } from "../client-actions/client-actions";
 import { CopyClientId } from "../copy-client-id/copy-client-id";
 import "./clients-table.scss";
@@ -20,14 +20,22 @@ export const CLIENT_COLUMNS = [
   "Client ID",
   "Kind",
   "Redirect URIs",
+  "APIs",
   "Created",
   "Actions",
 ] as const;
 
+const KINDS: Record<ClientKind, { label: string; intent: "neutral" | "primary" }> = {
+  public: { label: "Public", intent: "neutral" },
+  confidential: { label: "Confidential", intent: "primary" },
+  // Nobody signs in to it: set apart from the apps by its outline.
+  service: { label: "Service", intent: "primary" },
+};
+
 const created = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 
 /** The clients, newest first. */
-export function ClientsTable({ clients }: { clients: ClientRow[] }) {
+export function ClientsTable({ clients, choices }: { clients: ClientRow[]; choices: ApiChoices }) {
   return (
     <TableContainer aria-label="OIDC clients">
       <Table>
@@ -56,6 +64,14 @@ export function ClientsTable({ clients }: { clients: ClientRow[] }) {
                     Registered
                   </Badge>
                 ) : null}
+                {client.provisioned ? (
+                  <Badge
+                    variant="outline"
+                    title="Managed by the provisioning file: change it there"
+                  >
+                    Provisioned
+                  </Badge>
+                ) : null}
                 {client.tokenExchange.length > 0 ? (
                   <Badge
                     variant="outline"
@@ -75,18 +91,41 @@ export function ClientsTable({ clients }: { clients: ClientRow[] }) {
                 <CopyClientId clientId={client.clientId} name={client.name} />
               </TableCell>
               <TableCell>
-                <Badge intent={client.kind === "public" ? "neutral" : "primary"}>
-                  {client.kind === "public" ? "Public" : "Confidential"}
+                <Badge
+                  intent={KINDS[client.kind].intent}
+                  {...(client.kind === "service" ? { variant: "outline" as const } : {})}
+                >
+                  {KINDS[client.kind].label}
                 </Badge>
               </TableCell>
               <TableCell>
-                <ul className="clients-table__uris">
-                  {client.redirectUris.map((uri) => (
-                    <li key={uri} className="clients-table__code" title={uri}>
-                      {uri}
-                    </li>
-                  ))}
-                </ul>
+                {client.redirectUris.length > 0 ? (
+                  <ul className="clients-table__uris">
+                    {client.redirectUris.map((uri) => (
+                      <li key={uri} className="clients-table__code" title={uri}>
+                        {uri}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="clients-table__none">None</span>
+                )}
+              </TableCell>
+              <TableCell>
+                {client.apis.length > 0 || client.scopes.length > 0 ? (
+                  <ul className="clients-table__uris">
+                    {client.apis.map((api) => (
+                      <li key={api} className="clients-table__code" title={api}>
+                        {api}
+                      </li>
+                    ))}
+                    {client.scopes.length > 0 ? (
+                      <li className="clients-table__scopes">{client.scopes.join(" ")}</li>
+                    ) : null}
+                  </ul>
+                ) : (
+                  <span className="clients-table__none">None</span>
+                )}
               </TableCell>
               <TableCell>
                 <time className="clients-table__date" dateTime={client.createdAt}>
@@ -94,7 +133,7 @@ export function ClientsTable({ clients }: { clients: ClientRow[] }) {
                 </time>
               </TableCell>
               <TableCell align="end">
-                <ClientActions client={client} />
+                <ClientActions client={client} choices={choices} />
               </TableCell>
             </TableRow>
           ))}
