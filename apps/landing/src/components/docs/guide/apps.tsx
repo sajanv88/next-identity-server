@@ -12,7 +12,8 @@ export function RegisterApp() {
     <Section id="register-app" title="Register an app">
       <p className="article__text">
         Every app that signs people in is registered by an admin, with the exact redirect URIs it
-        may return to. There's no self-service registration.
+        may return to, and so is every service that calls your APIs as itself. There's no
+        self-service registration (MCP agents aside).
       </p>
       <DataTable
         caption="Which kind of client"
@@ -28,19 +29,25 @@ export function RegisterApp() {
             "Apps with a server that keeps a secret: Next.js, Rails, Django…",
             "A client secret, sent with Basic auth",
           ],
+          [
+            "Service",
+            "A job or a backend calling your APIs as itself, with client credentials: nobody signs in",
+            "A client secret, sent with Basic auth",
+          ],
         ]}
       />
       <Steps>
         <Step title="Open OIDC clients, then New client">
           <p className="article__text">
             Give it a name, pick its kind, and list its redirect URIs, one per line, https in
-            production.
+            production. If it calls your APIs, check them and the API scopes it may ask for (
+            <a href="#resources">Your APIs</a>).
           </p>
           <Shot
             src={newClient}
             narrow
-            alt="The New client dialog: a Name field filled with Sajan's Org Billing, Public and Confidential choices with Confidential selected, and a Redirect URIs field with https://billing.localtest.me/callback."
-            caption="A confidential client for a server-side app."
+            alt="The New client dialog: a Name field filled with Sajan's Org Billing, Public, Confidential and Service choices with Confidential selected, a Redirect URIs field with https://billing.localtest.me/callback, the API https://crm.localtest.me checked, and the API scope crm checked."
+            caption="A confidential client for a server-side app that calls the CRM API."
           />
         </Step>
         <Step title="Copy its credentials">

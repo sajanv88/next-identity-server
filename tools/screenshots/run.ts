@@ -58,6 +58,7 @@ const SETUPS = {
     "admin-clients",
     "new-client",
     "client-secret",
+    "new-service",
     "sessions",
     "admin-user",
     "consent",

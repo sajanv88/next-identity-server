@@ -29,6 +29,8 @@ export type World = {
   /** Someone an admin manages in the scenario ("they"), and their own browser. */
   someone?: Person;
   theirDevice?: Page;
+  /** A service an admin made on the clients screen, and the API and scope it was given. */
+  service?: { name: string; clientId: string; secret: string; api: string; scope: string };
   /** The origin an admin added on the trusted origins screen. */
   origin?: string;
   /** Every page the browser showed, in order, for a scenario about where it went. */
