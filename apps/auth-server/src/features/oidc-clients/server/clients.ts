@@ -8,7 +8,11 @@ import {
   setSelfRegisteredClientDisabled,
 } from "@repo/db";
 import type { Auth } from "@/shared/auth/auth-config";
-import { oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
+import {
+  isProvisioned,
+  machineClientDefaults,
+  oidcClientDefaults,
+} from "@/shared/auth/oidc-client-defaults";
 import { requireAdmin } from "@/shared/auth/session";
 import { tokenExchangePolicyOf } from "@/shared/auth/token-exchange-policy";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
@@ -19,11 +23,13 @@ import {
 } from "../schemas/client";
 import type {
   ClientCredentials,
+  ClientKind,
   ClientProblem,
   ClientResult,
   ClientRow,
   ClientsPage,
 } from "../types";
+import { apiScopesOf } from "./api-access";
 
 // Managing OIDC clients through @better-auth/oauth-provider, which hashes the secrets and
 // checks redirect URIs. Its client endpoints check the admin session again themselves
@@ -32,17 +38,31 @@ import type {
 
 export const CLIENTS_PATH = "/admin/clients";
 
+/** A service has client credentials and no code flow; an app is public without a secret. */
+export function kindOf(
+  client: Pick<OAuthClientSummary, "grantTypes" | "tokenEndpointAuthMethod">,
+): ClientKind {
+  const grants = client.grantTypes ?? [];
+  if (grants.includes("client_credentials") && !grants.includes("authorization_code")) {
+    return "service";
+  }
+  return client.tokenEndpointAuthMethod === "none" ? "public" : "confidential";
+}
+
 export function toClientRow(client: OAuthClientSummary): ClientRow {
   return {
     clientId: client.clientId,
     name: client.name ?? client.clientId,
-    kind: client.tokenEndpointAuthMethod === "none" ? "public" : "confidential",
+    kind: kindOf(client),
     redirectUris: client.redirectUris,
     disabled: client.disabled,
     origin: client.origin,
     tokenExchange: tokenExchangePolicyOf(client.metadata).map(
       (rule) => `${rule.from} → ${rule.to.join(", ")} (${rule.scopes.join(" ")})`,
     ),
+    apis: client.resources,
+    scopes: apiScopesOf(client.scopes),
+    provisioned: isProvisioned(client.metadata),
     createdAt: client.createdAt.toISOString(),
   };
 }
@@ -107,22 +127,29 @@ async function attempt<T>(run: () => Promise<T>): Promise<ClientResult<T>> {
   }
 }
 
-/** A new client. Public ones get no secret; confidential ones get one, returned only here. */
+/**
+ * A new client. Public ones get no secret; confidential ones and services get one, returned
+ * only here. Its APIs are linked by the plugin in the same request.
+ */
 export function createClient(
   auth: Auth,
   headers: Headers,
   input: CreateClientInput,
 ): Promise<ClientResult<ClientCredentials>> {
   return attempt(async () => {
-    const client = await auth.api.adminCreateOAuthClient({
-      headers,
-      body: {
-        ...oidcClientDefaults(),
-        client_name: input.name,
-        redirect_uris: input.redirectUris,
-        token_endpoint_auth_method: input.kind === "public" ? "none" : "client_secret_basic",
-      },
-    });
+    const resources = input.apis.length > 0 ? { resources: input.apis } : {};
+    const body =
+      input.kind === "service"
+        ? { ...machineClientDefaults(input.scopes), client_name: input.name, ...resources }
+        : {
+            ...oidcClientDefaults(input.scopes),
+            client_name: input.name,
+            redirect_uris: input.redirectUris,
+            token_endpoint_auth_method:
+              input.kind === "public" ? ("none" as const) : ("client_secret_basic" as const),
+            ...resources,
+          };
+    const client = await auth.api.adminCreateOAuthClient({ headers, body });
     return {
       name: client.client_name ?? input.name,
       clientId: client.client_id,
@@ -132,22 +159,47 @@ export function createClient(
 }
 
 /**
- * A client's new name and redirect URIs. The plugin checks the URIs as it does on create, and
- * that the client is the admins'. Its kind, scopes and secret stay as they are.
+ * A client's new name, redirect URIs (an app's), API scopes and APIs. The plugin checks the
+ * URIs as it does on create, and that the client is the admins'. Its kind and secret stay.
+ *
+ * The scopes and the name are one update; each API added or removed is a request of its own,
+ * after it. If one fails, what came before it is saved, and saving the form again finishes
+ * the job, as the links are compared with the client as it is then.
  */
 export function updateClient(
   auth: Auth,
   headers: Headers,
   input: UpdateClientInput,
+  existing: OAuthClientSummary,
 ): Promise<ClientResult<null>> {
+  if (existing.origin !== "admin") return Promise.resolve({ ok: false, problem: "not-allowed" });
+  if (isProvisioned(existing.metadata)) {
+    return Promise.resolve({ ok: false, problem: "provisioned" });
+  }
   return attempt(async () => {
+    const update =
+      "redirectUris" in input
+        ? {
+            client_name: input.name,
+            redirect_uris: input.redirectUris,
+            scope: oidcClientDefaults(input.scopes).scope,
+          }
+        : {
+            client_name: input.name,
+            scope: machineClientDefaults(input.scopes).scope,
+            client_credentials_scopes: input.scopes,
+          };
     await auth.api.adminUpdateOAuthClient({
       headers,
-      body: {
-        client_id: input.clientId,
-        update: { client_name: input.name, redirect_uris: input.redirectUris },
-      },
+      body: { client_id: input.clientId, update },
     });
+    const params = (identifier: string) => ({ identifier, client_id: input.clientId });
+    for (const api of input.apis.filter((a) => !existing.resources.includes(a))) {
+      await auth.api.adminLinkClientResource({ headers, params: params(api) });
+    }
+    for (const api of existing.resources.filter((a) => !input.apis.includes(a))) {
+      await auth.api.adminUnlinkClientResource({ headers, params: params(api) });
+    }
     return null;
   });
 }

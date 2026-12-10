@@ -35,3 +35,13 @@ export function machineClientDefaults(scopes: readonly string[]) {
     client_credentials_scopes: [...scopes],
   };
 }
+
+/**
+ * The mark `pnpm clients:provision` keeps in the metadata of the clients it made. It writes
+ * them whole on every run, so the admin screen leaves them to the file.
+ */
+export const PROVISIONED_BY = "clients:provision";
+
+export function isProvisioned(metadata: Record<string, unknown> | null): boolean {
+  return metadata?.provisioned_by === PROVISIONED_BY;
+}
