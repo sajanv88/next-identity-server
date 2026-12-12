@@ -1,23 +1,20 @@
 import * as v from "valibot";
-import { CurrentPasswordSchema } from "@/shared/validation/fields";
+import { CurrentPasswordSchema, message } from "@/shared/validation/fields";
 
 /** A code from an authenticator app: six digits, changing every 30 seconds. */
 export const TotpCodeSchema = v.pipe(
   v.string(),
   v.trim(),
-  v.nonEmpty("Enter the 6-digit code from your authenticator app."),
-  v.regex(/^\d{6}$/, "Enter all 6 digits from your authenticator app."),
+  v.nonEmpty(message("totpRequired")),
+  v.regex(/^\d{6}$/, message("totpDigits")),
 );
 
 /** One of the ten backup codes: xxxxx-xxxxx, letters and digits, case-sensitive. */
 export const BackupCodeSchema = v.pipe(
   v.string(),
   v.trim(),
-  v.nonEmpty("Enter one of your backup codes."),
-  v.regex(
-    /^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/,
-    "Enter a backup code like Ab3dE-f9Hk2, with the dash.",
-  ),
+  v.nonEmpty(message("backupCodeRequired")),
+  v.regex(/^[A-Za-z0-9]{5}-[A-Za-z0-9]{5}$/, message("backupCodeFormat")),
 );
 
 const TrustDeviceSchema = v.optional(

@@ -12,11 +12,14 @@ import {
   FieldError,
   FieldLabel,
   Input,
-  PasswordInput,
 } from "@nuvui/react";
 import { useActionState } from "react";
+import { useI18n } from "@/shared/i18n/client";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { LeavingFor } from "@/shared/ui/leaving-for/leaving-for";
+import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
@@ -25,13 +28,18 @@ import { LOGIN_FIELDS } from "../../schemas/login";
 import type { LoginContext, LoginProblem, LoginState } from "../../types";
 import "./login-form.scss";
 
+type LoginStrings = Dictionary["login"];
+
 function Problem({
   problem,
   restartUrl,
+  t,
 }: {
   problem: LoginProblem;
   restartUrl?: string | undefined;
+  t: LoginStrings;
 }) {
+  const { common } = useI18n();
   switch (problem.kind) {
     case "message":
       return (
@@ -42,24 +50,22 @@ function Problem({
     case "unverified":
       return (
         <Alert intent="warning">
-          <AlertTitle>Confirm your email first</AlertTitle>
+          <AlertTitle>{t.unverifiedTitle}</AlertTitle>
           <AlertDescription>
-            We sent a new link to <strong>{problem.email}</strong>. Open it, then sign in.
+            {rich(t.unverifiedBody, { email: <strong>{problem.email}</strong> })}
           </AlertDescription>
         </Alert>
       );
     case "expired":
       return (
         <Alert intent="warning">
-          <AlertTitle>This sign-in request has expired</AlertTitle>
-          <AlertDescription>
-            Requests from apps are valid for 10 minutes. Start again to get a fresh one.
-          </AlertDescription>
+          <AlertTitle>{common.requestExpired.title}</AlertTitle>
+          <AlertDescription>{common.requestExpired.body}</AlertDescription>
           {restartUrl ? (
             <AlertActions>
               <Button asChild intent="secondary" size="sm">
                 {/* A route handler, not a page: a plain link. */}
-                <a href={restartUrl}>Start again</a>
+                <a href={restartUrl}>{common.requestExpired.restart}</a>
               </Button>
             </AlertActions>
           ) : null}
@@ -80,7 +86,10 @@ export function LoginForm({
   returnTo,
   restartUrl,
   forgotPasswordHref,
-}: Pick<LoginContext, "oidcQuery" | "returnTo" | "restartUrl" | "forgotPasswordHref">) {
+  t,
+}: Pick<LoginContext, "oidcQuery" | "returnTo" | "restartUrl" | "forgotPasswordHref"> & {
+  t: LoginStrings;
+}) {
   const [state, action, pending] = useActionState(signInAction, INITIAL);
 
   if (state.status === "leaving") return <LeavingFor url={state.url} />;
@@ -94,9 +103,9 @@ export function LoginForm({
     <AuthForm key={state.attempt} action={action} focus={focus}>
       <input type="hidden" name="oidcQuery" value={oidcQuery} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      {problem ? <Problem problem={problem} restartUrl={restartUrl} /> : null}
+      {problem ? <Problem problem={problem} restartUrl={restartUrl} t={t} /> : null}
       <Field required>
-        <FieldLabel>Email</FieldLabel>
+        <FieldLabel>{t.email}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -110,8 +119,8 @@ export function LoginForm({
       </Field>
       <Field required>
         <div className="login-form__row">
-          <FieldLabel>Password</FieldLabel>
-          <TextLink href={forgotPasswordHref}>Forgot your password?</TextLink>
+          <FieldLabel>{t.password}</FieldLabel>
+          <TextLink href={forgotPasswordHref}>{t.forgotPassword}</TextLink>
         </div>
         <FieldControl>
           <PasswordInput name="password" autoComplete="current-password" />
@@ -122,11 +131,11 @@ export function LoginForm({
         <FieldControl>
           <Checkbox name="rememberMe" />
         </FieldControl>
-        <FieldLabel>Keep me signed in on this device</FieldLabel>
+        <FieldLabel>{t.rememberMe}</FieldLabel>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Signing in…">
-        Sign in
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

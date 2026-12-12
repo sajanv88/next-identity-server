@@ -16,12 +16,13 @@ describe("users queries", () => {
     ]);
   });
 
-  it("getUserSecurityByEmail returns only the security flags", async () => {
+  it("getUserSecurityByEmail returns only the security flags and the language", async () => {
     const ada = await getUserSecurityByEmail(db, "ada@example.com");
     expect(ada).toMatchObject({ emailVerified: true, twoFactorEnabled: true, role: "user" });
     expect(Object.keys(ada ?? {}).sort()).toEqual([
       "emailVerified",
       "id",
+      "locale",
       "role",
       "twoFactorEnabled",
     ]);

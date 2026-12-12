@@ -1,17 +1,23 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import en from "@/shared/i18n/dictionaries/en.json";
+import nl from "@/shared/i18n/dictionaries/nl.json";
 import { LegalNotice } from "./legal-notice";
 
 const privacyPolicyUrl = "https://example.com/privacy";
 const termsOfServiceUrl = "https://example.com/terms";
 
-function notice(urls: { privacyPolicyUrl?: string; termsOfServiceUrl?: string }) {
+function notice(
+  urls: { privacyPolicyUrl?: string; termsOfServiceUrl?: string },
+  t: typeof en = en,
+) {
   return renderToStaticMarkup(
     createElement(LegalNotice, {
-      action: "By signing in",
+      action: "signIn",
       privacyPolicyUrl: urls.privacyPolicyUrl,
       termsOfServiceUrl: urls.termsOfServiceUrl,
+      t,
     }),
   );
 }
@@ -52,5 +58,13 @@ describe("LegalNotice", () => {
     expect(html.match(/target="_blank"/g)).toHaveLength(2);
     expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
     expect(html.match(/\(opens in a new tab\)/g)).toHaveLength(2);
+  });
+
+  it("is in the page's language, links included", () => {
+    const html = notice({ privacyPolicyUrl, termsOfServiceUrl }, nl);
+    expect(html).toContain(`>${nl.legal.terms}<`);
+    expect(html).toContain(`>${nl.legal.privacy}<`);
+    expect(html).toContain(nl.common.opensInNewTab);
+    expect(html).not.toContain("you agree");
   });
 });

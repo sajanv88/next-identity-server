@@ -1,30 +1,46 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
-  IGNORE_IF_NOT_YOU,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
   minutes,
 } from "../components/email-layout";
 
-export type VerifyEmailProps = Brand & { url: string; expiresInMinutes: number };
+export type VerifyEmailProps = Brand & {
+  url: string;
+  expiresInMinutes: number;
+  words?: EmailWords | undefined;
+};
 
-export const verifyEmailSubject = "Confirm your email address";
-
-export default function VerifyEmail({ appName, logoUrl, url, expiresInMinutes }: VerifyEmailProps) {
+export default function VerifyEmail({
+  appName,
+  logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
+  url,
+  expiresInMinutes,
+}: VerifyEmailProps) {
+  const t = words.verifyEmail;
+  const text = format(t.text, { appName });
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={url}
-      preview={`Confirm your email address to finish creating your ${appName} account.`}
-      heading={verifyEmailSubject}
+      preview={text}
+      heading={t.subject}
     >
-      <EmailText>Confirm your email address to finish creating your {appName} account.</EmailText>
-      <EmailAction href={url}>Confirm email address</EmailAction>
+      <EmailText>{text}</EmailText>
+      <EmailAction href={url}>{t.action}</EmailAction>
       <EmailNote>
-        The link works once, for {minutes(expiresInMinutes)}. {IGNORE_IF_NOT_YOU}
+        {format(t.note, { minutes: minutes(expiresInMinutes, locale, words) })}{" "}
+        {words.layout.ignoreIfNotYou}
       </EmailNote>
     </EmailLayout>
   );

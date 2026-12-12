@@ -1,12 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import en from "@/shared/i18n/dictionaries/en.json";
 import type { ReturnDestination, SelfRegistration } from "../../types";
 import { ReturnNotice } from "./return-notice";
 
 /** What a sighted reader sees, as plain text. */
 function seen(returnTo: ReturnDestination | undefined, selfRegistered?: SelfRegistration) {
-  return renderToStaticMarkup(createElement(ReturnNotice, { returnTo, selfRegistered }))
+  return renderToStaticMarkup(
+    createElement(ReturnNotice, { returnTo, selfRegistered, t: en.consent.returnNotice }),
+  )
     .replace(/<[^>]+>/g, " ")
     .replace(/&#x27;/g, "'")
     .replace(/\s+/g, " ")

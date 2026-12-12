@@ -2,6 +2,8 @@
 
 import { Alert, AlertDescription, AlertTitle, Button, Separator } from "@nuvui/react";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
 import { AuthForm } from "@/shared/ui/auth-form/auth-form";
 import { LeavingFor } from "@/shared/ui/leaving-for/leaving-for";
 import { socialSignInAction } from "../../actions/social-sign-in";
@@ -16,13 +18,22 @@ const INITIAL: SocialSignInState = { status: "idle", attempt: 0 };
  * time, if Better Auth sent the browser back with an error. One form: the pressed button's
  * name and value say which provider. Works without JavaScript too (a link to the provider).
  */
-export function SocialSignIn({ providers, oidcQuery, returnTo, problem }: SocialSignInContext) {
+export function SocialSignInForm({
+  providers,
+  oidcQuery,
+  returnTo,
+  problem,
+  t,
+}: SocialSignInContext & { t: Dictionary["socialSignIn"] }) {
   const [state, action, pending] = useActionState(socialSignInAction, INITIAL);
 
   if (state.status === "leaving") {
     return (
       <div className="social-sign-in">
-        <LeavingFor url={state.url} title={`Taking you to ${state.providerName}`} />
+        <LeavingFor
+          url={state.url}
+          title={format(t.takingYouTo, { provider: state.providerName })}
+        />
       </div>
     );
   }
@@ -31,8 +42,8 @@ export function SocialSignIn({ providers, oidcQuery, returnTo, problem }: Social
     <div className="social-sign-in">
       {problem && state.status === "idle" ? (
         <Alert intent="warning">
-          {problem.title ? <AlertTitle>{problem.title}</AlertTitle> : null}
-          <AlertDescription>{problem.text}</AlertDescription>
+          {t.problems[problem].title ? <AlertTitle>{t.problems[problem].title}</AlertTitle> : null}
+          <AlertDescription>{t.problems[problem].text}</AlertDescription>
         </Alert>
       ) : null}
       {state.status === "failed" ? (
@@ -57,14 +68,14 @@ export function SocialSignIn({ providers, oidcQuery, returnTo, problem }: Social
                   className="social-sign-in__button"
                 >
                   <ProviderMark id={provider.id} />
-                  Continue with {provider.name}
+                  {format(t.continueWith, { provider: provider.name })}
                 </Button>
               ))}
             </div>
           </AuthForm>
           <div className="social-sign-in__or">
             <Separator decorative />
-            <span>or use your email</span>
+            <span>{t.orEmail}</span>
             <Separator decorative />
           </div>
         </>

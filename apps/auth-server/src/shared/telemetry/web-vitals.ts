@@ -25,6 +25,7 @@ export const KNOWN_ROUTES = [
   "/account/security/sessions",
   "/admin",
   "/admin/clients",
+  "/admin/languages",
   "/admin/origins",
   "/admin/requests",
   "/admin/sso",

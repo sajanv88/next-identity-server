@@ -2,7 +2,6 @@
 // says, and starting a sign-in against the real auth configuration with Google configured.
 // The whole round trip through a provider is in shared/auth/social-sign-in.test.ts.
 import { beforeAll, describe, expect, it } from "vitest";
-import { RATE_LIMITED_MESSAGE } from "@/shared/auth/auth-errors";
 import { TWO_FACTOR_REQUIRED_ERROR } from "@/shared/auth/social-two-factor-guard";
 import { createHarness } from "@/shared/auth/test-harness";
 import { socialProblem } from "./server/problems";
@@ -28,14 +27,14 @@ describe("where a provider's sign-in comes back to", () => {
 
 describe("what a returning error says", () => {
   it("explains the codes it knows", () => {
-    expect(socialProblem(TWO_FACTOR_REQUIRED_ERROR).title).toBe("Two-factor authentication is on");
-    expect(socialProblem("email_not_verified").title).toBe("Confirm your email first");
-    expect(socialProblem("unable_to_link_account")).toEqual(socialProblem("account_not_linked"));
+    expect(socialProblem(TWO_FACTOR_REQUIRED_ERROR)).toBe("twoFactor");
+    expect(socialProblem("email_not_verified")).toBe("unverified");
+    expect(socialProblem("unable_to_link_account")).toBe(socialProblem("account_not_linked"));
   });
 
   it("never repeats anything else back, not even an inherited property name", () => {
     const general = socialProblem("something_new");
-    expect(general.text).toContain("couldn't sign you in");
+    expect(general).toBe("general");
     expect(socialProblem("<script>alert(1)</script>")).toEqual(general);
     expect(socialProblem("constructor")).toEqual(general);
   });
@@ -84,6 +83,6 @@ describe("starting a sign-in with Google", () => {
     }
     expect(
       await startSocialSignIn(browser.caller(), { provider: "google", ...targets }, ""),
-    ).toEqual({ kind: "failed", message: RATE_LIMITED_MESSAGE });
+    ).toEqual({ kind: "failed", message: "rateLimited" });
   });
 });

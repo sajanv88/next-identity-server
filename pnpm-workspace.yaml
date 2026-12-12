@@ -41,6 +41,7 @@ catalog:
   "@better-auth/core": 1.7.29
   "@better-auth/oauth-provider": 1.7.29
   "@better-auth/sso": 1.7.29
+  "@formatjs/intl-localematcher": 0.10.4
   "@peculiar/x509": 3.1.0
   "@nuvui/backgrounds": 0.1.2
   "@nuvui/barcodes": 0.1.6
@@ -49,6 +50,8 @@ catalog:
   "@tanstack/react-table": 9.3.1
   better-auth: 1.7.29
   jose: 6.2.18
+  negotiator: 1.1.0
+  "@types/negotiator": 0.6.5
   nodemailer: 10.6.1
   samlify: 2.15.1
   react-email: 6.11.16

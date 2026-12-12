@@ -20,6 +20,7 @@
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@better-auth/sso": "catalog:",
+    "@formatjs/intl-localematcher": "catalog:",
     "@nuvui/backgrounds": "catalog:",
     "@nuvui/barcodes": "catalog:",
     "@nuvui/icons": "catalog:",
@@ -39,6 +40,7 @@
     "@vercel/otel": "catalog:",
     "better-auth": "catalog:",
     "next": "catalog:",
+    "negotiator": "catalog:",
     "nodemailer": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -51,6 +53,7 @@
   "devDependencies": {
     "@react-email/ui": "catalog:",
     "@repo/tsconfig": "workspace:*",
+    "@types/negotiator": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

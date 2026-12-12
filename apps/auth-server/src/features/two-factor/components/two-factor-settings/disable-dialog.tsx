@@ -11,13 +11,17 @@ import {
 } from "@nuvui/react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/shared/i18n/client";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
 import { disableAction } from "../../actions/settings";
 import type { DisableState } from "../../types";
 import { PasswordForm } from "./password-form";
 
 const INITIAL: DisableState = { status: "password", attempt: 0 };
 
-function DisablePanel({ onDone }: { onDone: () => void }) {
+type SettingsStrings = Dictionary["twoFactorSettings"];
+
+function DisablePanel({ onDone, t }: { onDone: () => void; t: SettingsStrings }) {
   const [state, action, pending] = useActionState(disableAction, INITIAL);
   const reported = useRef(false);
   useEffect(() => {
@@ -32,9 +36,10 @@ function DisablePanel({ onDone }: { onDone: () => void }) {
       action={action}
       pending={pending}
       attempt={state}
-      submitLabel="Turn off two-factor"
-      pendingLabel="Turning off…"
+      submitLabel={t.disableSubmit}
+      pendingLabel={t.disabling}
       intent="danger"
+      t={t}
     />
   );
 }
@@ -46,8 +51,9 @@ function DisablePanel({ onDone }: { onDone: () => void }) {
  * `available`: two-factor is on, so the button shows. Once it's off, the dialog stays until
  * it has closed itself and said so.
  */
-export function DisableDialog({ available }: { available: boolean }) {
+export function DisableDialog({ available, t }: { available: boolean; t: SettingsStrings }) {
   const router = useRouter();
+  const { common } = useI18n();
   const [open, setOpen] = useState(false);
 
   if (!available && !open) return null;
@@ -55,20 +61,19 @@ export function DisableDialog({ available }: { available: boolean }) {
     <Dialog open={open} onOpenChange={setOpen}>
       {available ? (
         <DialogTrigger asChild>
-          <Button intent="danger">Turn off</Button>
+          <Button intent="danger">{t.turnOff}</Button>
         </DialogTrigger>
       ) : null}
-      <DialogContent size="sm">
-        <DialogTitle>Turn off two-factor authentication?</DialogTitle>
-        <DialogDescription>
-          Signing in will only need your password, and your backup codes will stop working.
-        </DialogDescription>
+      <DialogContent size="sm" closeLabel={common.close}>
+        <DialogTitle>{t.disableTitle}</DialogTitle>
+        <DialogDescription>{t.disableDescription}</DialogDescription>
         <DisablePanel
           onDone={() => {
             setOpen(false);
-            toast("Two-factor authentication is off");
+            toast(t.turnedOff);
             router.refresh();
           }}
+          t={t}
         />
       </DialogContent>
     </Dialog>

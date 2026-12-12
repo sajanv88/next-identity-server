@@ -2,21 +2,31 @@
 
 import { CopyIcon, DownloadIcon } from "@nuvui/icons";
 import { Button, toast } from "@nuvui/react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
 import "./backup-codes-list.scss";
 
 /**
  * The backup codes, once: to copy or download now, since they're never shown again.
  * `appName` (APP_NAME) heads the copied text, so people know which account they're for.
  */
-export function BackupCodesList({ codes, appName }: { codes: string[]; appName: string }) {
-  const text = `${appName} backup codes. Each works once.\n\n${codes.join("\n")}\n`;
+export function BackupCodesList({
+  codes,
+  appName,
+  t,
+}: {
+  codes: string[];
+  appName: string;
+  t: Dictionary["twoFactorSettings"];
+}) {
+  const text = `${format(t.codesHeading, { appName })}\n\n${codes.join("\n")}\n`;
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
-      toast("Backup codes copied", { intent: "success" });
+      toast(t.copied, { intent: "success" });
     } catch {
-      toast("Couldn't copy. Select the codes and copy them yourself.", { intent: "warning" });
+      toast(t.copyFailed, { intent: "warning" });
     }
   }
 
@@ -31,7 +41,7 @@ export function BackupCodesList({ codes, appName }: { codes: string[]; appName: 
 
   return (
     <div className="backup-codes-list">
-      <ol className="backup-codes-list__codes" aria-label="Backup codes">
+      <ol className="backup-codes-list__codes" aria-label={t.codesLabel}>
         {codes.map((code) => (
           <li key={code} className="backup-codes-list__code">
             {code}
@@ -41,11 +51,11 @@ export function BackupCodesList({ codes, appName }: { codes: string[]; appName: 
       <div className="backup-codes-list__actions">
         <Button type="button" intent="secondary" size="sm" onClick={copy}>
           <CopyIcon size={16} />
-          Copy
+          {t.copy}
         </Button>
         <Button type="button" intent="secondary" size="sm" onClick={download}>
           <DownloadIcon size={16} />
-          Download
+          {t.download}
         </Button>
       </div>
     </div>

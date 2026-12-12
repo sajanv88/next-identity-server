@@ -1,20 +1,25 @@
+import { rich } from "@/shared/i18n/rich";
+import { getI18n } from "@/shared/i18n/server";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import type { ForgotPasswordContext } from "../types";
 import { ForgotPasswordForm } from "./forgot-password-form/forgot-password-form";
 
-export function ForgotPasswordScreen({ next, loginHref, retryHref }: ForgotPasswordContext) {
+export async function ForgotPasswordScreen({ next, loginHref, retryHref }: ForgotPasswordContext) {
+  const { t } = await getI18n();
   return (
     <AuthCard
-      title="Reset your password"
-      description="Enter your email and we'll send you a link to choose a new one."
+      title={t.forgotPassword.title}
+      description={t.forgotPassword.description}
       footer={
         <p>
-          Remembered it? <TextLink href={loginHref}>Sign in</TextLink>
+          {rich(t.forgotPassword.remembered, {
+            link: <TextLink href={loginHref}>{t.forgotPassword.signIn}</TextLink>,
+          })}
         </p>
       }
     >
-      <ForgotPasswordForm next={next} retryHref={retryHref} />
+      <ForgotPasswordForm next={next} retryHref={retryHref} t={t.forgotPassword} />
     </AuthCard>
   );
 }

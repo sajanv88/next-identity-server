@@ -5,12 +5,21 @@ import { PauseIcon, PlayIcon } from "@nuvui/icons";
 import { Button } from "@nuvui/react";
 import { type ReactNode, useState } from "react";
 import { AppearanceMenu } from "@/shared/appearance/appearance-menu";
+import { useI18n } from "@/shared/i18n/client";
+import { type LanguageChoice, LanguageMenu } from "@/shared/i18n/language-menu";
 
 /**
  * The auth pages' moving gradient, in the theme's colors. Anything that moves for more than
  * five seconds needs a way to stop it (WCAG 2.2.2), hence the pause button.
  */
-export function AuthBackdrop({ children }: { children: ReactNode }) {
+export function AuthBackdrop({
+  languages,
+  children,
+}: {
+  languages: LanguageChoice[];
+  children: ReactNode;
+}) {
+  const { common } = useI18n();
   const [paused, setPaused] = useState(false);
 
   return (
@@ -19,12 +28,13 @@ export function AuthBackdrop({ children }: { children: ReactNode }) {
         <Button
           intent="ghost"
           size="sm"
-          aria-label="Pause the background"
+          aria-label={common.pauseBackground}
           aria-pressed={paused}
           onClick={() => setPaused((now) => !now)}
         >
           {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
         </Button>
+        <LanguageMenu choices={languages} />
         <AppearanceMenu />
       </div>
       {children}

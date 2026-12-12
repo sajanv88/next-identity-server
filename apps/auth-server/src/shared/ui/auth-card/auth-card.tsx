@@ -8,6 +8,7 @@ import {
 } from "@nuvui/react";
 import type { ReactNode } from "react";
 import { env } from "@/shared/config/env";
+import { getI18n, languageChoices } from "@/shared/i18n/server";
 import { BrandMark } from "@/shared/ui/brand-mark/brand-mark";
 import { LegalNotice } from "@/shared/ui/legal-notice/legal-notice";
 import { AuthBackdrop } from "./auth-backdrop";
@@ -21,18 +22,24 @@ type AuthCardProps = {
   /** Links under the form, such as "New here? Create an account". */
   footer?: ReactNode;
   /**
-   * What agreeing to the terms is called on this page ("By signing in"), for the privacy
-   * policy and terms of service under the card. Without it, or without either address
-   * configured, there's nothing under the card.
+   * Which legal sentence goes under the card. Without it, or without either address
+   * configured, there's none.
    */
-  legalAction?: string;
+  legalAction?: "signIn" | "signUp";
 };
 
-export function AuthCard({ title, description, children, footer, legalAction }: AuthCardProps) {
+export async function AuthCard({
+  title,
+  description,
+  children,
+  footer,
+  legalAction,
+}: AuthCardProps) {
   const { appName, logoUrl, legal } = env();
+  const [{ t }, languages] = await Promise.all([getI18n(), languageChoices()]);
   return (
     <main className="auth-card" id="content">
-      <AuthBackdrop>
+      <AuthBackdrop languages={languages}>
         <div className="auth-card__inner">
           <p className="auth-card__brand">
             <BrandMark logoUrl={logoUrl} size={24} logoSize={32} />
@@ -48,7 +55,7 @@ export function AuthCard({ title, description, children, footer, legalAction }: 
             <CardContent>{children}</CardContent>
             {footer ? <CardFooter className="auth-card__footer">{footer}</CardFooter> : null}
           </Card>
-          {legalAction ? <LegalNotice action={legalAction} {...legal} /> : null}
+          {legalAction ? <LegalNotice action={legalAction} t={t} {...legal} /> : null}
         </div>
       </AuthBackdrop>
     </main>

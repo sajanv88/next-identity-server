@@ -507,6 +507,28 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("offers English only unless LOCALES names more, each a language it ships", () => {
+    const plain = parseEnv(valid);
+    expect(plain.ok && plain.env.locales).toEqual({ enabled: ["en"], defaultLocale: "en" });
+    const three = parseEnv({ ...valid, LOCALES: "ta, en,nl,ta" });
+    // In the shipped order, once each; the default is the first named.
+    expect(three.ok && three.env.locales).toEqual({
+      enabled: ["en", "nl", "ta"],
+      defaultLocale: "ta",
+    });
+    const dutch = parseEnv({ ...valid, LOCALES: "en,nl", DEFAULT_LOCALE: "nl" });
+    expect(dutch.ok && dutch.env.locales.defaultLocale).toBe("nl");
+    expect(errorsFor({ ...valid, LOCALES: "en,fr" })).toEqual([
+      "LOCALES.1 must be one of the languages it ships: en, nl, ta",
+    ]);
+    expect(errorsFor({ ...valid, LOCALES: "" })).toEqual([
+      "LOCALES must name at least one language",
+    ]);
+    expect(errorsFor({ ...valid, LOCALES: "en", DEFAULT_LOCALE: "nl" })).toEqual([
+      "DEFAULT_LOCALE must be one of LOCALES",
+    ]);
+  });
+
   it("calls the product Next-Identity Server unless APP_NAME names it, on one line", () => {
     for (const APP_NAME of [undefined, "", "   "]) {
       const result = parseEnv({ ...valid, APP_NAME });

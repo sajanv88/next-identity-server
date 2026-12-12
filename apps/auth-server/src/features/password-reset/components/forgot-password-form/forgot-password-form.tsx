@@ -12,6 +12,8 @@ import {
 } from "@nuvui/react";
 import type { Route } from "next";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
@@ -25,21 +27,24 @@ const INITIAL: ForgotPasswordState = { status: "editing", attempt: 0, email: "" 
  * Asks for a reset link. The answer is the same whether or not the address has an account:
  * Better Auth answers alike, and so does this page.
  */
-export function ForgotPasswordForm({ next, retryHref }: ResetDestination & { retryHref: Route }) {
+export function ForgotPasswordForm({
+  next,
+  retryHref,
+  t,
+}: ResetDestination & { retryHref: Route; t: Dictionary["forgotPassword"] }) {
   const [state, action, pending] = useActionState(requestResetAction, INITIAL);
 
   if (state.status === "sent") {
     return (
       <div className="forgot-password-form__sent">
         <Alert intent="success" role="status">
-          <AlertTitle>Check your email</AlertTitle>
+          <AlertTitle>{t.sentTitle}</AlertTitle>
           <AlertDescription>
-            If <strong>{state.email}</strong> has an account, we sent it a link to choose a new
-            password. It works once, for 15 minutes.
+            {rich(t.sentBody, { email: <strong>{state.email}</strong> })}
           </AlertDescription>
         </Alert>
         <p className="forgot-password-form__note">
-          Nothing arrived? <TextLink href={retryHref}>Try again</TextLink>
+          {rich(t.nothingArrived, { link: <TextLink href={retryHref}>{t.tryAgain}</TextLink> })}
         </p>
       </div>
     );
@@ -54,7 +59,7 @@ export function ForgotPasswordForm({ next, retryHref }: ResetDestination & { ret
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Email</FieldLabel>
+        <FieldLabel>{t.email}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -67,8 +72,8 @@ export function ForgotPasswordForm({ next, retryHref }: ResetDestination & { ret
         <FieldError>{state.error}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Sending…">
-        Send reset link
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

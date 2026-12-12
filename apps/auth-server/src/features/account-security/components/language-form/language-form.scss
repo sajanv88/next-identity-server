@@ -1,0 +1,9 @@
+@use "abstracts" as a;
+
+// The select and its button on one line once there's room, the button level with the select.
+.language-form__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: a.space(3);
+  align-items: flex-end;
+}

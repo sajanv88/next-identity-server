@@ -1,30 +1,38 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
 } from "../components/email-layout";
 
-export type AccountEnabledProps = Brand & { loginUrl: string };
-
-export const accountEnabledSubject = "Your account is enabled again";
+export type AccountEnabledProps = Brand & { loginUrl: string; words?: EmailWords | undefined };
 
 /** To someone whose disabled account an admin enabled. */
-export default function AccountEnabled({ appName, logoUrl, loginUrl }: AccountEnabledProps) {
+export default function AccountEnabled({
+  appName,
+  logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
+  loginUrl,
+}: AccountEnabledProps) {
+  const t = words.accountEnabled;
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={loginUrl}
-      preview={`You can sign in to ${appName} again.`}
-      heading={accountEnabledSubject}
+      preview={format(t.preview, { appName })}
+      heading={t.subject}
     >
-      <EmailText>
-        An administrator enabled your {appName} account again. You can sign in as before.
-      </EmailText>
-      <EmailAction href={loginUrl}>Sign in</EmailAction>
-      <EmailNote>If you think this is a mistake, ask your administrator.</EmailNote>
+      <EmailText>{format(t.text, { appName })}</EmailText>
+      <EmailAction href={loginUrl}>{t.action}</EmailAction>
+      <EmailNote>{words.layout.askAdmin}</EmailNote>
     </EmailLayout>
   );
 }

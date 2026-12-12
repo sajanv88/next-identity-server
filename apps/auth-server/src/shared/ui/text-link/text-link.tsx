@@ -25,11 +25,19 @@ export function TextLink({ href, children }: TextLinkProps) {
  * A link to another site inside a line of text, drawn like a TextLink. It opens in a new tab,
  * so whatever was typed on this page is still there, and says so to a screen reader.
  */
-export function ExternalTextLink({ href, children }: { href: string; children: ReactNode }) {
+export function ExternalTextLink({
+  href,
+  newTabNote,
+  children,
+}: {
+  href: string;
+  newTabNote: string;
+  children: ReactNode;
+}) {
   return (
     <a className="text-link" href={href} target="_blank" rel="noopener noreferrer">
       {children}
-      <VisuallyHidden> (opens in a new tab)</VisuallyHidden>
+      <VisuallyHidden> {newTabNote}</VisuallyHidden>
     </a>
   );
 }

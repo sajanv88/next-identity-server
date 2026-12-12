@@ -1,6 +1,6 @@
 import * as v from "valibot";
 import type { FieldErrors } from "@/shared/validation/field-errors";
-import { EmailSchema, NewPasswordSchema } from "@/shared/validation/fields";
+import { EmailSchema, message, NewPasswordSchema } from "@/shared/validation/fields";
 
 export const ForgotPasswordSchema = v.object({ email: EmailSchema });
 
@@ -9,7 +9,7 @@ export type ForgotPasswordInput = v.InferOutput<typeof ForgotPasswordSchema>;
 /** Field order is the order focus moves through. */
 export const ResetPasswordSchema = v.object({
   password: NewPasswordSchema,
-  confirmPassword: v.pipe(v.string(), v.nonEmpty("Type the new password again.")),
+  confirmPassword: v.pipe(v.string(), v.nonEmpty(message("confirmPasswordRequired"))),
 });
 
 export type ResetPasswordInput = v.InferOutput<typeof ResetPasswordSchema>;
@@ -23,5 +23,5 @@ export const RESET_PASSWORD_FIELDS = [
 export function mismatchErrors(input: ResetPasswordInput): FieldErrors<ResetPasswordField> {
   return input.password === input.confirmPassword
     ? {}
-    : { confirmPassword: "The passwords don't match. Type the same password twice." };
+    : { confirmPassword: message("passwordsDiffer") };
 }

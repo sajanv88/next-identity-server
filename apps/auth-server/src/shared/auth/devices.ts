@@ -42,7 +42,17 @@ function first(table: [RegExp, string][], userAgent: string): string | undefined
   return table.find(([pattern]) => pattern.test(userAgent))?.[1];
 }
 
-export function describeDevice(userAgent: string | null | undefined): {
+export type DeviceWords = { deviceOn: string; unknownDevice: string };
+
+const ENGLISH_DEVICE_WORDS: DeviceWords = {
+  deviceOn: "{browser} on {system}",
+  unknownDevice: "Unknown device",
+};
+
+export function describeDevice(
+  userAgent: string | null | undefined,
+  words: DeviceWords = ENGLISH_DEVICE_WORDS,
+): {
   kind: DeviceKind;
   label: string;
 } {
@@ -57,15 +67,21 @@ export function describeDevice(userAgent: string | null | undefined): {
         ? "computer"
         : "unknown";
   const label =
-    browser && system ? `${browser} on ${system}` : (browser ?? system ?? "Unknown device");
+    browser && system
+      ? words.deviceOn.replace("{browser}", browser).replace("{system}", system)
+      : (browser ?? system ?? words.unknownDevice);
   return { kind, label };
 }
 
 /** A session as a list shows it. `currentId` marks the one the page was opened with, if any. */
-export function toSessionRow(session: SessionSummary, currentId?: string): SessionRow {
+export function toSessionRow(
+  session: SessionSummary,
+  currentId?: string,
+  words?: DeviceWords,
+): SessionRow {
   return {
     id: session.id,
-    device: describeDevice(session.userAgent),
+    device: describeDevice(session.userAgent, words),
     ipAddress: session.ipAddress,
     signedInAt: session.createdAt.toISOString(),
     lastActiveAt: session.updatedAt.toISOString(),

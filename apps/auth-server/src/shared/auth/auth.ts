@@ -2,6 +2,7 @@ import "server-only";
 import { db, syncSelfRegisteredClientResources, trustedOriginValues } from "@repo/db";
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
+import { getLocaleSettingsCache } from "@/shared/i18n/settings-cache";
 import { type Auth, createAuth } from "./auth-config";
 import { scheduleUnusedRegistrationCleanup } from "./client-registration";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
@@ -38,6 +39,7 @@ export function getAuth(): Auth {
       database: db,
       sendEmail: sendEmailInBackground,
       addedOrigins: getAddedOrigins(),
+      localeSettings: getLocaleSettingsCache(),
     });
     // The MCP servers are settings: on start, the APIs of every client that registered itself
     // (a metadata document, a registration) are made those. Not awaited; a failure is logged

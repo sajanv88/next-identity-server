@@ -6,6 +6,8 @@ import { signedOidcQuery } from "@/shared/auth/oidc-query";
 import { safeReturnPath } from "@/shared/auth/return-path";
 import { callAuth, continueTo } from "@/shared/auth/server-endpoint";
 import { redirectToSafePath } from "@/shared/auth/session";
+import { errorText, localizeErrors } from "@/shared/i18n/messages";
+import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
 import { fieldsOf, text } from "@/shared/validation/form-data";
@@ -21,12 +23,17 @@ import type { VerifyState } from "../types";
 // it checks itself. Next has checked the Origin; valibot checks the method and the code.
 export async function verifyAction(previous: VerifyState, form: FormData): Promise<VerifyState> {
   const attempt = previous.attempt + 1;
+  const { t } = await getI18n();
   const method = v.safeParse(SecondFactorMethodSchema, text(form, "method"));
-  if (!method.success) return { status: "editing", attempt, error: "Choose how to confirm." };
+  if (!method.success) {
+    return { status: "editing", attempt, error: errorText(t, "twoFactorMethod") };
+  }
 
   const schema = method.output === "totp" ? VerifyTotpSchema : VerifyBackupCodeSchema;
   const parsed = parseForm(schema, fieldsOf(form));
-  if (!parsed.ok) return { status: "editing", attempt, error: parsed.errors.code };
+  if (!parsed.ok) {
+    return { status: "editing", attempt, error: localizeErrors(parsed.errors, t).code };
+  }
 
   const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
   const outcome = await traceFlow(
@@ -45,9 +52,18 @@ export async function verifyAction(previous: VerifyState, form: FormData): Promi
   );
   switch (outcome.kind) {
     case "field":
-      return { status: "editing", attempt, error: outcome.message };
-    case "problem":
-      return { status: "editing", attempt, problem: outcome.problem };
+      return { status: "editing", attempt, error: errorText(t, outcome.message) };
+    case "problem": {
+      const { problem } = outcome;
+      return {
+        status: "editing",
+        attempt,
+        problem:
+          problem.kind === "message"
+            ? { kind: "message", text: errorText(t, problem.message) }
+            : problem,
+      };
+    }
     case "continue":
       return { status: "leaving", attempt, url: continueTo(outcome.url).away };
     case "verified":

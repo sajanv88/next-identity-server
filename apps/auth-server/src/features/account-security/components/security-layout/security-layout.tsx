@@ -8,15 +8,16 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { SECURITY_PAGES, type SecurityPage } from "@/shared/auth/account-pages";
+import { getI18n } from "@/shared/i18n/server";
 import { signInMethodsForAccount } from "../../server/sign-in-methods";
 import type { AccountUser } from "../../types";
 import { ProfileHeader } from "../profile-header/profile-header";
 import "./security-layout.scss";
 
-const TABS: { page: SecurityPage; label: string; Icon: typeof KeyIcon }[] = [
-  { page: "password", label: "Password", Icon: KeyIcon },
-  { page: "twoFactor", label: "Two-factor", Icon: ShieldCheckIcon },
-  { page: "sessions", label: "Sessions", Icon: MonitorIcon },
+const TABS: { page: SecurityPage; Icon: typeof KeyIcon }[] = [
+  { page: "password", Icon: KeyIcon },
+  { page: "twoFactor", Icon: ShieldCheckIcon },
+  { page: "sessions", Icon: MonitorIcon },
 ];
 
 /**
@@ -33,27 +34,27 @@ export async function SecurityLayout({
   active: SecurityPage;
   children: ReactNode;
 }) {
-  const methods = await signInMethodsForAccount(active);
-  const signInWith = new Intl.ListFormat("en", { type: "conjunction" }).format([
-    ...(methods.hasPassword ? ["Password"] : []),
+  const [methods, { locale, t }] = await Promise.all([signInMethodsForAccount(active), getI18n()]);
+  const signInWith = new Intl.ListFormat(locale, { type: "conjunction" }).format([
+    ...(methods.hasPassword ? [t.profile.passwordMethod] : []),
     ...methods.providers,
   ]);
   return (
     <div className="security-layout">
-      <ProfileHeader user={user} signInWith={signInWith} />
+      <ProfileHeader user={user} signInWith={signInWith} locale={locale} t={t.profile} />
       <div className="security-layout__body">
         <NavigationMenu
-          aria-label="Profile settings"
+          aria-label={t.profile.settings}
           orientation="vertical"
           className="security-layout__nav"
         >
           <NavigationMenuList className="security-layout__tabs">
-            {TABS.map(({ page, label, Icon }) => (
+            {TABS.map(({ page, Icon }) => (
               <NavigationMenuItem key={page}>
                 <NavigationMenuLink asChild active={page === active}>
                   <Link href={SECURITY_PAGES[page]} className="security-layout__tab">
                     <Icon size={16} aria-hidden="true" />
-                    {label}
+                    {t.profile.tabs[page]}
                   </Link>
                 </NavigationMenuLink>
               </NavigationMenuItem>
