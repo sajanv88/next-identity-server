@@ -36,6 +36,12 @@ export {
 } from "./queries/client-registration-tokens";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
+  getLocaleSettings,
+  type NewLocaleSettings,
+  type StoredLocaleSettings,
+  saveLocaleSettings,
+} from "./queries/locale-settings";
+export {
   type ClientRequestFilter,
   countClientManagementRequests,
   countManagementRequests,
@@ -117,6 +123,7 @@ export {
   activeAdminEmails,
   confirmUserEmail,
   getUserSecurityByEmail,
+  setUserLocale,
   type UserAccess,
   type UserSecurity,
   updateUserAccess,

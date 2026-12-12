@@ -5,7 +5,10 @@ import { type User, users } from "../schema/users";
 // No business rules here: what a query does, not who may run it.
 // Reads and writes Better Auth owns (sign-up, sessions, tokens) go through Better Auth.
 
-export type UserSecurity = Pick<User, "id" | "emailVerified" | "twoFactorEnabled" | "role">;
+export type UserSecurity = Pick<
+  User,
+  "id" | "emailVerified" | "twoFactorEnabled" | "role" | "locale"
+>;
 
 /**
  * The security-relevant flags of the user with this email, or undefined. Better Auth stores
@@ -17,7 +20,7 @@ export async function getUserSecurityByEmail(
 ): Promise<UserSecurity | undefined> {
   return db.query.users.findFirst({
     where: { email: email.trim().toLowerCase() },
-    columns: { id: true, emailVerified: true, twoFactorEnabled: true, role: true },
+    columns: { id: true, emailVerified: true, twoFactorEnabled: true, role: true, locale: true },
   });
 }
 
@@ -46,6 +49,7 @@ export async function updateUserAccess(
       emailVerified: users.emailVerified,
       twoFactorEnabled: users.twoFactorEnabled,
       role: users.role,
+      locale: users.locale,
     });
   return user;
 }
@@ -66,4 +70,21 @@ export async function activeAdminEmails(db: Executor, now = new Date()): Promise
       ),
     );
   return rows.map((row) => row.email);
+}
+
+/**
+ * Sets the language a person's pages and emails use, or clears it (null). The caller checks
+ * the code is one the server ships. False when there's no such user.
+ */
+export async function setUserLocale(
+  db: Executor,
+  id: string,
+  locale: string | null,
+): Promise<boolean> {
+  const updated = await db
+    .update(users)
+    .set({ locale })
+    .where(eq(users.id, id))
+    .returning({ id: users.id });
+  return updated.length > 0;
 }

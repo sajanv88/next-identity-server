@@ -34,8 +34,11 @@ export type UserSummary = Pick<
   lastActiveAt: Date | null;
 };
 
-/** A user as an admin sees them on their own page: the summary, and why they're disabled. */
-export type UserDetail = UserSummary & Pick<User, "banReason">;
+/**
+ * A user as an admin sees them on their own page: the summary, why they're disabled, and the
+ * language their emails go out in.
+ */
+export type UserDetail = UserSummary & Pick<User, "banReason" | "locale">;
 
 export type UserFilter = {
   /** Part of the name or email, any case. */
@@ -126,6 +129,7 @@ export async function getUserDetail(db: Executor, id: string): Promise<UserDetai
     .select({
       ...summaryColumns(),
       banReason: users.banReason,
+      locale: users.locale,
       lastActiveAt: activity.lastActiveAt,
     })
     .from(users)

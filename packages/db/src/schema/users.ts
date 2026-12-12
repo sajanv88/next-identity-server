@@ -7,8 +7,9 @@ import { createdAt, timestamptz, updatedAt } from "./_columns";
 export const userRole = pgEnum("user_role", ["user", "admin"]);
 
 // Better Auth model "user", plus twoFactor's `twoFactorEnabled`, the admin plugin's `role`,
-// `banned`, `banReason` and `banExpires` (a disabled account), and our `twoFactorRequired`
-// (an admin requires two-factor for this person).
+// `banned`, `banReason` and `banExpires` (a disabled account), our `twoFactorRequired`
+// (an admin requires two-factor for this person) and `locale` (the language of their pages
+// and emails).
 // Better Auth lowercases emails before writing, so the unique index is case-insensitive in
 // practice.
 export const users = snakeCase.table(
@@ -28,6 +29,10 @@ export const users = snakeCase.table(
     // When a disabled account opens again by itself; null while it's disabled until an admin
     // enables it.
     banExpires: timestamptz(),
+    // A language code the server ships ("en", "nl", "ta"), set at sign-up from the page's
+    // language and changed on My profile; null when they never chose one. The app checks the
+    // code before writing it.
+    locale: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
