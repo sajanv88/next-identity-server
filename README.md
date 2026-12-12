@@ -29,7 +29,7 @@
 - OpenID Connect: the code flow with PKCE, rotating refresh tokens, consent, pushed authorization requests and logout
 - JWT access tokens for your own APIs, client credentials for services, and token exchange for MCP servers
 - MCP clients such as Claude and Cursor, signing in through Client ID Metadata Documents or registering themselves
-- SDKs: [nextidp](packages/nextidp) for Node.js and [nextidp for Python](packages/nextidp-py), where sign-in, sessions and API tokens are one call each
+- SDKs: [nextidp](packages/nextidp) for Node.js and [nextidp for Python](packages/nextidp-py), where sign-in, sessions and API tokens are one call each, and a sign-in link can ask for the person's language (`ui_locales`)
 
 **For your admins**
 - One admin area: an overview of every part, and a sidebar to each

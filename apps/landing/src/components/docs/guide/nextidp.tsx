@@ -117,6 +117,12 @@ export default async function Dashboard() {
         <C>state_mismatch</C>, <C>token_failed</C>, <C>invalid_id_token</C> or <C>refresh_failed</C>
         , for your page to explain. The <a href={NPM}>README</a> lists every setting.
       </p>
+      <p className="article__text">
+        To show sign-in in the language your app shows the person in, add <C>ui_locales</C> to the
+        sign-in link (<C>/auth/login?ui_locales=nl</C>, or{" "}
+        <C>{'auth.signInPath("/", { uiLocales: "nl" })'}</C>): the auth server uses it when that
+        language is on (<a href="#languages">Languages</a>).
+      </p>
 
       <Subheading id="nextidp-node">Express and Node apps</Subheading>
       <p className="article__text">

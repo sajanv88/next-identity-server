@@ -47,7 +47,7 @@ const PACKAGES = [
 const SHARED = [
   {
     title: "Sign-in, the whole of it",
-    text: "The code flow with PKCE, the ID token's checks, tokens refreshed before they expire, and sign-out of the app or of this server too.",
+    text: "The code flow with PKCE, the ID token's checks, tokens refreshed before they expire, sign-in in the person's language, and sign-out of the app or of this server too.",
   },
   {
     title: "Sessions in a cookie or a store",
