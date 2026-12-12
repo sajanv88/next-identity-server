@@ -10,6 +10,7 @@ import { SECURITY_PAGES } from "@/shared/auth/account-pages";
 import type { Auth } from "@/shared/auth/auth-config";
 import { toSessionRow } from "@/shared/auth/devices";
 import { requireSession } from "@/shared/auth/session";
+import { getI18n } from "@/shared/i18n/server";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
 import type { SessionProblem, SessionsPage } from "../types";
 
@@ -27,6 +28,7 @@ export const SESSIONS_PER_PAGE = 10;
  */
 export async function listSessionsForAccount(page: number): Promise<SessionsPage> {
   const session = await requireSession(SECURITY_PAGES.sessions);
+  const { t } = await getI18n();
   const userId = session.user.id;
   const window = pageWindow(page, await countActiveSessions(db, userId), SESSIONS_PER_PAGE);
   const rows = await listActiveSessions(db, userId, {
@@ -34,7 +36,10 @@ export async function listSessionsForAccount(page: number): Promise<SessionsPage
     offset: pageOffset(window),
     first: session.session.id,
   });
-  return { ...window, sessions: rows.map((row) => toSessionRow(row, session.session.id)) };
+  return {
+    ...window,
+    sessions: rows.map((row) => toSessionRow(row, session.session.id, t.sessionList)),
+  };
 }
 
 type Who = { userId: string; currentSessionId: string };

@@ -1,6 +1,7 @@
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nuvui/react";
 import type { ReactNode } from "react";
 import { authPageHref } from "@/shared/auth/auth-pages";
+import { getI18n } from "@/shared/i18n/server";
 import { signInMethodsForAccount } from "../server/sign-in-methods";
 import type { AccountUser } from "../types";
 import { SecurityLayout } from "./security-layout/security-layout";
@@ -13,7 +14,7 @@ type SecurityTwoFactorScreenProps = {
 
 /** /account/security/two-factor: turning it on or off, and new backup codes. */
 export async function SecurityTwoFactorScreen({ user, twoFactor }: SecurityTwoFactorScreenProps) {
-  const methods = await signInMethodsForAccount("twoFactor");
+  const [methods, { t }] = await Promise.all([signInMethodsForAccount("twoFactor"), getI18n()]);
   return (
     <SecurityLayout user={user} active="twoFactor">
       {methods.hasPassword ? (
@@ -22,17 +23,15 @@ export async function SecurityTwoFactorScreen({ user, twoFactor }: SecurityTwoFa
         <Card>
           <CardHeader>
             <CardTitle asChild>
-              <h2>Two-factor authentication</h2>
+              <h2>{t.profile.twoFactorTitle}</h2>
             </CardTitle>
-            <CardDescription>
-              It asks for your password before it turns on, so add a password first.
-            </CardDescription>
+            <CardDescription>{t.profile.twoFactorNeedsPassword}</CardDescription>
           </CardHeader>
           <CardContent>
             {/* A reset link creates the password: it proves the email is theirs first. It's
                 an auth page, so it opens even while two-factor is required and not on yet. */}
             <Button asChild intent="secondary">
-              <a href={authPageHref("forgotPassword")}>Set a password</a>
+              <a href={authPageHref("forgotPassword")}>{t.profile.setPassword}</a>
             </Button>
           </CardContent>
         </Card>

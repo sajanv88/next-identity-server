@@ -8,6 +8,7 @@ import {
 } from "@/shared/auth/oidc-query";
 import { getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
+import { getI18n } from "@/shared/i18n/server";
 import type { ConsentPageContext, ConsentRequest } from "../types";
 import { returnDestination, selfRegistration } from "./destination";
 import { consentScopes, type ScopeWording } from "./scopes";
@@ -45,9 +46,11 @@ export async function consentPageContext(
   searchParams: SearchParamsInput,
 ): Promise<ConsentPageContext> {
   const { betterAuthSecret, oauth, appName } = env();
+  const { t } = await getI18n();
   const request = await readConsentRequest(searchParams, betterAuthSecret, {
     apiScopes: oauth.apiScopes,
     appName,
+    t: t.consent.scopes,
   });
   if (request.status !== "valid") return request;
 

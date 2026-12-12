@@ -1,9 +1,12 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
 } from "../components/email-layout";
 
 export type TwoFactorResetProps = Brand & {
@@ -11,9 +14,8 @@ export type TwoFactorResetProps = Brand & {
   settingsUrl: string;
   /** Whether it's required of them, so they set it up again at their next sign-in. */
   required: boolean;
+  words?: EmailWords | undefined;
 };
-
-export const twoFactorResetSubject = "Two-factor authentication was turned off";
 
 /**
  * To someone whose two-factor an admin reset, usually because they lost their phone. If they
@@ -22,31 +24,26 @@ export const twoFactorResetSubject = "Two-factor authentication was turned off";
 export default function TwoFactorReset({
   appName,
   logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
   settingsUrl,
   required,
 }: TwoFactorResetProps) {
+  const t = words.twoFactorReset;
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={settingsUrl}
-      preview={`An administrator turned off two-factor authentication for your ${appName} account.`}
-      heading={twoFactorResetSubject}
+      preview={format(t.preview, { appName })}
+      heading={t.subject}
     >
-      <EmailText>
-        An administrator turned off two-factor authentication for your {appName} account. Your
-        authenticator app and backup codes no longer work for it.
-      </EmailText>
-      <EmailText>
-        {required
-          ? "It's required for your account, so you'll set it up again the next time you sign in."
-          : "Set it up again to keep your account safe."}
-      </EmailText>
-      <EmailAction href={settingsUrl}>Set up two-factor</EmailAction>
-      <EmailNote>
-        If you didn't ask for this, tell your administrator now: someone may be trying to get into
-        your account.
-      </EmailNote>
+      <EmailText>{format(t.text, { appName })}</EmailText>
+      <EmailText>{required ? t.required : t.optional}</EmailText>
+      <EmailAction href={settingsUrl}>{t.action}</EmailAction>
+      <EmailNote>{t.note}</EmailNote>
     </EmailLayout>
   );
 }

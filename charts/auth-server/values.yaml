@@ -176,6 +176,12 @@ config:
   # to set it up first, before any other page or app. Admins can also require it of anyone
   # on the Users screens.
   TWO_FACTOR_REQUIRED_FOR_ADMINS: "false"
+  # The languages people may see, of those the server ships (en, nl, ta), comma-separated, and
+  # the one they see when nothing else picks one (one of LOCALES; empty for the first). Admins
+  # change both on /admin/languages, which then wins. The translations other than English are
+  # new: have a native speaker read them before turning one on.
+  LOCALES: "en"
+  DEFAULT_LOCALE: ""
   # The product's name on every page, in titles, emails and authenticator apps (one line, up
   # to 50 characters). Empty for "Next-Identity Server".
   APP_NAME: ""

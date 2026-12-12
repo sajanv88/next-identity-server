@@ -5,6 +5,8 @@ import { captchaToken, withCaptcha } from "@/shared/auth/captcha";
 import { signedOidcQuery } from "@/shared/auth/oidc-query";
 import { safeReturnPath } from "@/shared/auth/return-path";
 import { callAuth } from "@/shared/auth/server-endpoint";
+import { errorText, localizeErrors } from "@/shared/i18n/messages";
+import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
 import { text } from "@/shared/validation/form-data";
@@ -21,8 +23,11 @@ export async function ssoSignInAction(
 ): Promise<SsoSignInState> {
   const attempt = previous.attempt + 1;
   const email = text(form, "email");
+  const { t } = await getI18n();
   const parsed = parseForm(SsoSignInSchema, { email });
-  if (!parsed.ok) return { status: "editing", attempt, email, error: parsed.errors.email };
+  if (!parsed.ok) {
+    return { status: "editing", attempt, email, error: localizeErrors(parsed.errors, t).email };
+  }
 
   const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
   const returnTo = safeReturnPath(text(form, "returnTo"));
@@ -45,7 +50,7 @@ export async function ssoSignInAction(
     attempt,
     email,
     ...(outcome.kind === "no-provider"
-      ? { error: "Your organization doesn't sign in here with single sign-on." }
-      : { formError: outcome.message }),
+      ? { error: errorText(t, "ssoNotHere") }
+      : { formError: errorText(t, outcome.message) }),
   };
 }

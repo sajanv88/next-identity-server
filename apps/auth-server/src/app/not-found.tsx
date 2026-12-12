@@ -8,8 +8,10 @@ import {
   EmptyTitle,
 } from "@nuvui/react";
 import Link from "next/link";
+import { getI18n } from "@/shared/i18n/server";
 
-export default function NotFound() {
+export default async function NotFound() {
+  const { t } = await getI18n();
   return (
     <main className="page page--centered" id="content">
       <Empty>
@@ -17,12 +19,12 @@ export default function NotFound() {
           <CompassIcon />
         </EmptyMedia>
         <EmptyTitle asChild>
-          <h1>Page not found</h1>
+          <h1>{t.common.notFoundTitle}</h1>
         </EmptyTitle>
-        <EmptyDescription>The address may be mistyped, or the page has moved.</EmptyDescription>
+        <EmptyDescription>{t.common.notFoundBody}</EmptyDescription>
         <EmptyActions>
           <Button asChild intent="secondary">
-            <Link href="/">Back to the start</Link>
+            <Link href="/">{t.common.backToStart}</Link>
           </Button>
         </EmptyActions>
       </Empty>

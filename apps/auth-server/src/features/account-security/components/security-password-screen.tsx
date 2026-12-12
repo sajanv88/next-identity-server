@@ -8,36 +8,44 @@ import {
   CardTitle,
 } from "@nuvui/react";
 import { authPageHref } from "@/shared/auth/auth-pages";
+import { format } from "@/shared/i18n/format";
+import { getI18n, languageChoices } from "@/shared/i18n/server";
 import { signInMethodsForAccount } from "../server/sign-in-methods";
 import type { AccountUser } from "../types";
 import { ChangePasswordForm } from "./change-password-form/change-password-form";
+import { LanguageForm } from "./language-form/language-form";
 import { SecurityLayout } from "./security-layout/security-layout";
 import "./security-password-screen.scss";
 
 /** /account/security: the password, and the providers linked to the account. */
 export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
-  const methods = await signInMethodsForAccount("password");
-  const others = new Intl.ListFormat("en", { type: "conjunction" }).format(methods.providers);
+  const [methods, { locale, t }, languages] = await Promise.all([
+    signInMethodsForAccount("password"),
+    getI18n(),
+    languageChoices(),
+  ]);
+  const text = t.profile;
+  const others = new Intl.ListFormat(locale, { type: "conjunction" }).format(methods.providers);
   return (
     <SecurityLayout user={user} active="password">
       <Card>
         <CardHeader>
           <CardTitle asChild>
-            <h2>Password</h2>
+            <h2>{text.passwordTitle}</h2>
           </CardTitle>
           <CardDescription>
             {methods.hasPassword
-              ? "Changing it signs you out on every other device."
-              : `You sign in with ${others}. Add a password to sign in with your email too, and to turn on two-factor authentication.`}
+              ? text.passwordDescription
+              : format(text.noPasswordDescription, { providers: others })}
           </CardDescription>
         </CardHeader>
         <CardContent>
           {methods.hasPassword ? (
-            <ChangePasswordForm />
+            <ChangePasswordForm t={text} />
           ) : (
             // A reset link creates the password: it proves the email is theirs first.
             <Button asChild intent="secondary">
-              <a href={authPageHref("forgotPassword")}>Set a password</a>
+              <a href={authPageHref("forgotPassword")}>{text.setPassword}</a>
             </Button>
           )}
         </CardContent>
@@ -47,11 +55,9 @@ export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
         <Card>
           <CardHeader>
             <CardTitle asChild>
-              <h2>Linked accounts</h2>
+              <h2>{text.linkedTitle}</h2>
             </CardTitle>
-            <CardDescription>
-              Linked the first time you signed in with them, to the same email.
-            </CardDescription>
+            <CardDescription>{text.linkedDescription}</CardDescription>
           </CardHeader>
           <CardContent>
             <ul className="security-password-screen__providers">
@@ -61,6 +67,20 @@ export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {languages.length > 1 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle asChild>
+              <h2>{text.languageTitle}</h2>
+            </CardTitle>
+            <CardDescription>{text.languageDescription}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <LanguageForm current={locale} choices={languages} t={text} />
           </CardContent>
         </Card>
       ) : null}

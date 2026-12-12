@@ -1,12 +1,15 @@
 import type { ReactNode } from "react";
 import { env } from "@/shared/config/env";
+import { format } from "@/shared/i18n/format";
+import { rich } from "@/shared/i18n/rich";
+import { getI18n } from "@/shared/i18n/server";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import type { LoginContext } from "../types";
 import { LoginForm } from "./login-form/login-form";
 
 /** Its links keep the OIDC query (or returnTo) the page was opened with. */
-export function LoginScreen({
+export async function LoginScreen({
   social,
   ...context
 }: LoginContext & {
@@ -14,23 +17,26 @@ export function LoginScreen({
   social?: ReactNode;
 }) {
   const { appName } = env();
+  const { t } = await getI18n();
   return (
     <AuthCard
-      title="Sign in"
-      description={`Use your ${appName} account.`}
-      legalAction="By signing in"
+      title={t.login.title}
+      description={format(t.login.description, { appName })}
+      legalAction="signIn"
       footer={
         <>
           <p>
-            <TextLink href={context.magicLinkHref}>Email me a sign-in link instead</TextLink>
+            <TextLink href={context.magicLinkHref}>{t.login.magicLink}</TextLink>
           </p>
           {context.ssoHref ? (
             <p>
-              <TextLink href={context.ssoHref}>Sign in with single sign-on</TextLink>
+              <TextLink href={context.ssoHref}>{t.login.singleSignOn}</TextLink>
             </p>
           ) : null}
           <p>
-            New here? <TextLink href={context.signUpHref}>Create an account</TextLink>
+            {rich(t.login.newHere, {
+              link: <TextLink href={context.signUpHref}>{t.login.createAccount}</TextLink>,
+            })}
           </p>
         </>
       }
@@ -41,6 +47,7 @@ export function LoginScreen({
         returnTo={context.returnTo}
         restartUrl={context.restartUrl}
         forgotPasswordHref={context.forgotPasswordHref}
+        t={t.login}
       />
     </AuthCard>
   );

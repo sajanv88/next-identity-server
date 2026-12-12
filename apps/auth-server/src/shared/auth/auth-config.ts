@@ -3,6 +3,7 @@ import { type ClientMetadataResourceFetch, oauthProvider } from "@better-auth/oa
 import {
   createAuthAdapter,
   type Executor,
+  getLocaleSettings,
   getUserSecurityByEmail,
   trustedOriginValues,
 } from "@repo/db";
@@ -17,6 +18,8 @@ import {
   resetPasswordTemplate,
   verifyEmailTemplate,
 } from "@/shared/email";
+import { createLocaleSettings, type LocaleSettingsCache } from "@/shared/i18n/locale-settings";
+import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
 import { accountPolicy } from "./account-policy";
@@ -148,6 +151,8 @@ export type AuthDeps = {
    * screen clears; by default, a cache of `database`'s.
    */
   addedOrigins?: AddedOrigins;
+  /** The app passes the cache the Languages screen clears. */
+  localeSettings?: LocaleSettingsCache;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -166,6 +171,10 @@ export function allowInsecureRedirectUri(env: Pick<ServerEnv, "isProduction">) {
     url.hostname.endsWith(".localtest.me");
 }
 
+function localeOf(user: object): string | null {
+  return "locale" in user && typeof user.locale === "string" ? user.locale : null;
+}
+
 /**
  * Pure: everything it needs is passed in, so tests build the same configuration against a
  * PGlite database. The app uses getAuth() (auth.ts).
@@ -176,6 +185,7 @@ export function createAuth({
   sendEmail,
   fetchClientMetadata,
   addedOrigins = createAddedOrigins(() => trustedOriginValues(database)),
+  localeSettings = createLocaleSettings(() => getLocaleSettings(database), env.locales),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
@@ -183,6 +193,9 @@ export function createAuth({
   // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
   const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
   const twoFactorPolicy = { requiredForAdmins: env.twoFactorRequiredForAdmins };
+  // Called inside the email's own promise: a settings read must never delay the response.
+  const languageFor = async (account: string | null | undefined, request?: Request) =>
+    emailLocale(account, request, await localeSettings.get());
 
   return betterAuth({
     appName: env.appName,
@@ -204,6 +217,7 @@ export function createAuth({
           required: false,
           defaultValue: false,
         },
+        locale: { type: "string", input: false, required: false },
       },
     },
 
@@ -213,6 +227,14 @@ export function createAuth({
     },
     databaseHooks: {
       session: { create: { before: ssoSessionPolicy } },
+      // Reads nothing: it runs inside the sign-up's transaction.
+      user: {
+        create: {
+          before: async (user, context) => ({
+            data: { ...user, locale: requestedLocale(context?.request) },
+          }),
+        },
+      },
     },
 
     emailAndPassword: {
@@ -225,24 +247,30 @@ export function createAuth({
       revokeSessionsOnPasswordReset: true,
       // Sign-up answers an existing address exactly like a new one; the owner gets this
       // instead, so "check your email" is true either way and they learn of the attempt.
-      onExistingUserSignUp: async ({ user }) => {
+      onExistingUserSignUp: async ({ user }, request) => {
         sendEmail(
           user.email,
-          existingAccountTemplate({
-            ...brand,
-            loginUrl: `${env.betterAuthUrl}${AUTH_PAGES.login}`,
-            resetUrl: `${env.betterAuthUrl}${AUTH_PAGES.forgotPassword}`,
-          }),
+          languageFor(localeOf(user), request).then((locale) =>
+            existingAccountTemplate({
+              ...brand,
+              locale,
+              loginUrl: `${env.betterAuthUrl}${AUTH_PAGES.login}`,
+              resetUrl: `${env.betterAuthUrl}${AUTH_PAGES.forgotPassword}`,
+            }),
+          ),
         );
       },
-      sendResetPassword: async ({ user, url }) => {
+      sendResetPassword: async ({ user, url }, request) => {
         sendEmail(
           user.email,
-          resetPasswordTemplate({
-            ...brand,
-            url,
-            expiresInMinutes: LIFETIMES.passwordReset / 60,
-          }),
+          languageFor(localeOf(user), request).then((locale) =>
+            resetPasswordTemplate({
+              ...brand,
+              locale,
+              url,
+              expiresInMinutes: LIFETIMES.passwordReset / 60,
+            }),
+          ),
         );
       },
     },
@@ -252,14 +280,17 @@ export function createAuth({
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: LIFETIMES.emailVerification,
-      sendVerificationEmail: async ({ user, url }) => {
+      sendVerificationEmail: async ({ user, url }, request) => {
         sendEmail(
           user.email,
-          verifyEmailTemplate({
-            ...brand,
-            url,
-            expiresInMinutes: LIFETIMES.emailVerification / 60,
-          }),
+          languageFor(localeOf(user), request).then((locale) =>
+            verifyEmailTemplate({
+              ...brand,
+              locale,
+              url,
+              expiresInMinutes: LIFETIMES.emailVerification / 60,
+            }),
+          ),
         );
       },
     },
@@ -309,18 +340,21 @@ export function createAuth({
         storeToken: "hashed",
         disableSignUp: true,
         // The endpoint answers the same whatever happens here, so nothing is revealed.
-        sendMagicLink: async ({ email, url }) => {
+        sendMagicLink: async ({ email, url }, context) => {
           const user = await getUserSecurityByEmail(database, email);
           // No account: nothing to sign in to. Two-factor on: a magic link would bypass it,
           // because Better Auth only asks for the second factor after a password.
           if (!user || user.twoFactorEnabled) return;
           sendEmail(
             email,
-            magicLinkTemplate({
-              ...brand,
-              url,
-              expiresInMinutes: LIFETIMES.magicLink / 60,
-            }),
+            languageFor(user.locale, context?.request).then((locale) =>
+              magicLinkTemplate({
+                ...brand,
+                locale,
+                url,
+                expiresInMinutes: LIFETIMES.magicLink / 60,
+              }),
+            ),
           );
         },
       }),

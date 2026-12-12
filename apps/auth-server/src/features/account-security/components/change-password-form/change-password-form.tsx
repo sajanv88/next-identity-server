@@ -9,11 +9,13 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  PasswordInput,
 } from "@nuvui/react";
 import { useActionState } from "react";
 import { PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
+import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
 import { changePasswordAction } from "../../actions/password";
@@ -27,7 +29,7 @@ const INITIAL: ChangePasswordState = { attempt: 0, errors: {} };
  * Goes through Better Auth's handler, so the rate limiter applies (5 tries in 5 minutes). Every
  * other session is signed out; this one stays.
  */
-export function ChangePasswordForm() {
+export function ChangePasswordForm({ t }: { t: Dictionary["profile"] }) {
   const [state, action, pending] = useActionState(changePasswordAction, INITIAL);
   const { errors } = state;
   return (
@@ -38,8 +40,8 @@ export function ChangePasswordForm() {
     >
       {state.changed ? (
         <Alert intent="success" role="status">
-          <AlertTitle>Password changed</AlertTitle>
-          <AlertDescription>You've been signed out on every other device.</AlertDescription>
+          <AlertTitle>{t.changedTitle}</AlertTitle>
+          <AlertDescription>{t.changedBody}</AlertDescription>
         </Alert>
       ) : null}
       {state.formError ? (
@@ -48,7 +50,7 @@ export function ChangePasswordForm() {
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Current password</FieldLabel>
+        <FieldLabel>{t.currentPassword}</FieldLabel>
         <FieldControl>
           <PasswordInput name="currentPassword" autoComplete="current-password" />
         </FieldControl>
@@ -57,15 +59,17 @@ export function ChangePasswordForm() {
       {/* The new password and its repeat side by side, once there's room for both. */}
       <div className="change-password-form__pair">
         <Field required>
-          <FieldLabel>New password</FieldLabel>
+          <FieldLabel>{t.newPassword}</FieldLabel>
           <FieldControl>
             <PasswordInput name="newPassword" autoComplete="new-password" />
           </FieldControl>
-          <FieldDescription>At least {PASSWORD_MIN_LENGTH} characters.</FieldDescription>
+          <FieldDescription>
+            {format(t.passwordHint, { min: PASSWORD_MIN_LENGTH })}
+          </FieldDescription>
           <FieldError>{errors.newPassword}</FieldError>
         </Field>
         <Field required>
-          <FieldLabel>Type it again</FieldLabel>
+          <FieldLabel>{t.confirmPassword}</FieldLabel>
           <FieldControl>
             <PasswordInput name="confirmPassword" autoComplete="new-password" />
           </FieldControl>
@@ -74,8 +78,8 @@ export function ChangePasswordForm() {
       </div>
       <Turnstile />
       <div className="change-password-form__actions">
-        <SubmitButton pending={pending} pendingLabel="Changing…" fill={false}>
-          Change password
+        <SubmitButton pending={pending} pendingLabel={t.changing} fill={false}>
+          {t.changePassword}
         </SubmitButton>
       </div>
     </AuthForm>

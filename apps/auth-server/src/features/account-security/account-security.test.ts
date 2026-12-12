@@ -28,9 +28,9 @@ describe("account-security rules", () => {
     ).toEqual({
       ok: false,
       errors: {
-        currentPassword: "Enter your password.",
-        newPassword: "Use at least 12 characters.",
-        confirmPassword: "Type the new password again.",
+        currentPassword: "passwordRequired",
+        newPassword: "passwordTooShort",
+        confirmPassword: "confirmPasswordRequired",
       },
     });
     expect(
@@ -39,10 +39,10 @@ describe("account-security rules", () => {
         newPassword: password,
         confirmPassword: password,
       }),
-    ).toEqual({ newPassword: "Choose a password different from the current one." });
+    ).toEqual({ newPassword: "passwordUnchanged" });
     expect(
       crossFieldErrors({ currentPassword: password, newPassword, confirmPassword: "other" }),
-    ).toEqual({ confirmPassword: "The passwords don't match. Type the same password twice." });
+    ).toEqual({ confirmPassword: "passwordsDiffer" });
     expect(
       crossFieldErrors({ currentPassword: password, newPassword, confirmPassword: newPassword }),
     ).toEqual({});
@@ -221,7 +221,7 @@ describe("the change-password action's server side", () => {
     ).toEqual({
       kind: "field",
       field: "currentPassword",
-      message: "That isn't your current password.",
+      message: "wrongCurrentPassword",
     });
     expect(
       await changePassword(laptop.caller(), {

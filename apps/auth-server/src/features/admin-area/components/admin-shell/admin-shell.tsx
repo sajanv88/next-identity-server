@@ -5,6 +5,7 @@ import {
   GlobeIcon,
   GridIcon,
   InboxIcon,
+  LanguagesIcon,
   LayoutDashboardIcon,
   UsersIcon,
 } from "@nuvui/icons";
@@ -46,7 +47,13 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { page: "origins", label: "Trusted origins", Icon: GlobeIcon },
     ],
   },
-  { label: "Sign-in", items: [{ page: "sso", label: "Single sign-on", Icon: BuildingIcon }] },
+  {
+    label: "Sign-in",
+    items: [
+      { page: "sso", label: "Single sign-on", Icon: BuildingIcon },
+      { page: "languages", label: "Languages", Icon: LanguagesIcon },
+    ],
+  },
 ];
 
 /** The page that's open: the overview only at /admin itself, any other by its prefix. */
@@ -101,7 +108,9 @@ export function AdminShell({
   children: ReactNode;
 }) {
   return (
+    // English whatever the page's language, so screen readers read it as English.
     <SidebarProvider
+      lang="en"
       className="admin-shell"
       defaultOpen={defaultOpen}
       cookieName={ADMIN_SIDEBAR_COOKIE}

@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { SignUpScreen, signUpPageContext } from "@/features/signup";
 import { SocialSignIn, socialSignInPageContext } from "@/features/social-sign-in";
+import { getI18n } from "@/shared/i18n/server";
 
-export const metadata: Metadata = { title: "Create an account" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.signUp.pageTitle };
+}
 
 // Reads the session to send signed-in visitors on: blocks on it, by design.
 export const instant = false;

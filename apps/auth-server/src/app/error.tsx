@@ -9,6 +9,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@nuvui/react";
+import { useI18n } from "@/shared/i18n/client";
+import { format } from "@/shared/i18n/format";
 
 // The error itself is logged on the server by onRequestError in instrumentation.ts. The user
 // sees the digest, which support can match to that log line, and never the message.
@@ -19,6 +21,7 @@ export default function ErrorPage({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { common } = useI18n();
   return (
     <main className="page page--centered" id="content">
       <Empty>
@@ -26,15 +29,15 @@ export default function ErrorPage({
           <AlertTriangleIcon />
         </EmptyMedia>
         <EmptyTitle asChild>
-          <h1>Something went wrong</h1>
+          <h1>{common.errorTitle}</h1>
         </EmptyTitle>
         <EmptyDescription>
-          Try again in a moment.
-          {error.digest ? ` If it keeps happening, quote reference ${error.digest}.` : null}
+          {common.errorBody}
+          {error.digest ? ` ${format(common.errorReference, { digest: error.digest })}` : null}
         </EmptyDescription>
         <EmptyActions>
           <Button type="button" onClick={reset}>
-            Try again
+            {common.tryAgain}
           </Button>
         </EmptyActions>
       </Empty>

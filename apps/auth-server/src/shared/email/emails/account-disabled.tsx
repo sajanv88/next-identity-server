@@ -1,31 +1,40 @@
-import { type Brand, EmailLayout, EmailNote, EmailText } from "../components/email-layout";
+import { format } from "@/shared/i18n/format";
+import {
+  type Brand,
+  EmailLayout,
+  EmailNote,
+  EmailText,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
+} from "../components/email-layout";
 
 export type AccountDisabledProps = Brand & {
   /** When it opens again by itself, as the email says it ("1 December 2026"), or none. */
   until?: string | undefined;
+  words?: EmailWords | undefined;
 };
 
-export const accountDisabledSubject = "Your account has been disabled";
-
 /** To someone whose account an admin disabled. Never the admin's reason: that's theirs. */
-export default function AccountDisabled({ appName, logoUrl, until }: AccountDisabledProps) {
+export default function AccountDisabled({
+  appName,
+  logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
+  until,
+}: AccountDisabledProps) {
+  const t = words.accountDisabled;
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
-      preview={`An administrator disabled your ${appName} account.`}
-      heading={accountDisabledSubject}
+      locale={locale}
+      words={words}
+      preview={format(t.preview, { appName })}
+      heading={t.subject}
     >
-      <EmailText>
-        An administrator disabled your {appName} account. You've been signed out everywhere, and
-        apps you signed in to with it can no longer act for you.
-      </EmailText>
-      <EmailText>
-        {until
-          ? `You can sign in again from ${until}.`
-          : "You can't sign in until an administrator enables it again."}
-      </EmailText>
-      <EmailNote>If you think this is a mistake, ask your administrator.</EmailNote>
+      <EmailText>{format(t.text, { appName })}</EmailText>
+      <EmailText>{until ? format(t.until, { until }) : t.untilEnabled}</EmailText>
+      <EmailNote>{words.layout.askAdmin}</EmailNote>
     </EmailLayout>
   );
 }

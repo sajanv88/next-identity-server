@@ -73,7 +73,7 @@ const SETUPS = {
     "admin-requests-decided",
   ],
   sso: ["new-sso-provider", "sso-provider", "sso-provider-saml", "admin-sso", "sso-sign-in"],
-  admin: ["add-origin", "admin-origins", "admin-overview"],
+  admin: ["add-origin", "admin-origins", "admin-overview", "admin-languages"],
 } as const;
 /** The rest are PNG. */
 const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent", "sso-sign-in"]);
@@ -503,7 +503,11 @@ async function main(): Promise<void> {
       // Its own data too, for --only: the cards count every part.
       managementData();
       ssoData();
-      await startAuth({ MANAGEMENT_API: "true", TRUSTED_ORIGINS: DEPLOYMENT_ORIGINS });
+      await startAuth({
+        MANAGEMENT_API: "true",
+        TRUSTED_ORIGINS: DEPLOYMENT_ORIGINS,
+        LOCALES: "en,nl,ta",
+      });
       await captureAdmin(capture);
     }
   } finally {

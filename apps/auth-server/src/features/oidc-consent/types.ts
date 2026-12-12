@@ -55,4 +55,8 @@ export type ConsentState =
   /** Answered: the browser is on its way back to the app, at its redirect URI. */
   | { status: "leaving"; attempt: number; url: string };
 
+import type { ErrorKey } from "@/shared/i18n/messages";
+
+export type ConsentRefusal = { kind: "message"; message: ErrorKey } | { kind: "expired" };
+
 export type ConsentProblem = { kind: "message"; text: string } | { kind: "expired" };

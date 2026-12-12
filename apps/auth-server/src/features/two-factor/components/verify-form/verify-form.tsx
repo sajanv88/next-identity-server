@@ -11,25 +11,36 @@ import {
   FieldError,
   FieldLabel,
   Input,
-  OtpField,
 } from "@nuvui/react";
 import type { Route } from "next";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { LeavingFor } from "@/shared/ui/leaving-for/leaving-for";
+import { OtpField } from "@/shared/ui/localized/localized-inputs";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { verifyAction } from "../../actions/verify";
 import type { SecondFactorMethod, VerifyProblem, VerifyState } from "../../types";
 
-function Problem({ problem, loginHref }: { problem: VerifyProblem; loginHref: Route }) {
+type TwoFactorStrings = Dictionary["twoFactor"];
+
+function Problem({
+  problem,
+  loginHref,
+  t,
+}: {
+  problem: VerifyProblem;
+  loginHref: Route;
+  t: TwoFactorStrings;
+}) {
   if (problem.kind === "expired") {
     return (
       <Alert intent="warning">
-        <AlertTitle>Your sign-in timed out</AlertTitle>
+        <AlertTitle>{t.expiredTitle}</AlertTitle>
         <AlertDescription>
-          The second step has to follow the first within 10 minutes.{" "}
-          <TextLink href={loginHref}>Sign in again</TextLink>
+          {rich(t.expiredBody, { link: <TextLink href={loginHref}>{t.signInAgain}</TextLink> })}
         </AlertDescription>
       </Alert>
     );
@@ -48,6 +59,7 @@ type VerifyFormProps = {
   oidcQuery: string;
   returnTo: string;
   loginHref: Route;
+  t: TwoFactorStrings;
 };
 
 /**
@@ -55,7 +67,7 @@ type VerifyFormProps = {
  * query goes along and Better Auth continues to consent (a page here) or the app (another site,
  * so the form navigates there). Otherwise on to returnTo.
  */
-export function VerifyForm({ method, oidcQuery, returnTo, loginHref }: VerifyFormProps) {
+export function VerifyForm({ method, oidcQuery, returnTo, loginHref, t }: VerifyFormProps) {
   const [state, action, pending] = useActionState(verifyAction, INITIAL);
 
   if (state.status === "leaving") return <LeavingFor url={state.url} />;
@@ -66,22 +78,22 @@ export function VerifyForm({ method, oidcQuery, returnTo, loginHref }: VerifyFor
       <input type="hidden" name="method" value={method} />
       <input type="hidden" name="oidcQuery" value={oidcQuery} />
       <input type="hidden" name="returnTo" value={returnTo} />
-      {problem ? <Problem problem={problem} loginHref={loginHref} /> : null}
+      {problem ? <Problem problem={problem} loginHref={loginHref} t={t} /> : null}
       {method === "totp" ? (
         <Field required>
           {/* A row of boxes isn't something a <label> can point at. */}
           <FieldLabel asChild>
-            <span>Code from your authenticator app</span>
+            <span>{t.appCode}</span>
           </FieldLabel>
           <FieldControl>
             <OtpField name="code" groupSize={3} autoComplete="one-time-code" />
           </FieldControl>
-          <FieldDescription>It changes every 30 seconds.</FieldDescription>
+          <FieldDescription>{t.appCodeHint}</FieldDescription>
           <FieldError>{error}</FieldError>
         </Field>
       ) : (
         <Field required>
-          <FieldLabel>Backup code</FieldLabel>
+          <FieldLabel>{t.backupCode}</FieldLabel>
           <FieldControl>
             <Input
               name="code"
@@ -91,7 +103,7 @@ export function VerifyForm({ method, oidcQuery, returnTo, loginHref }: VerifyFor
               placeholder="xxxxx-xxxxx"
             />
           </FieldControl>
-          <FieldDescription>Each backup code works once.</FieldDescription>
+          <FieldDescription>{t.backupCodeHint}</FieldDescription>
           <FieldError>{error}</FieldError>
         </Field>
       )}
@@ -99,11 +111,11 @@ export function VerifyForm({ method, oidcQuery, returnTo, loginHref }: VerifyFor
         <FieldControl>
           <Checkbox name="trustDevice" />
         </FieldControl>
-        <FieldLabel>Don't ask again on this device for 30 days</FieldLabel>
+        <FieldLabel>{t.trustDevice}</FieldLabel>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Checking…">
-        Verify
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

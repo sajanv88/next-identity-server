@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { env } from "@/shared/config/env";
+import { getLocale } from "@/shared/i18n/server";
 import { getAuth } from "./auth";
 import { type AuthCaller, callEndpoint } from "./endpoint";
 import { safeReturnPath } from "./return-path";
@@ -20,7 +21,7 @@ function isCode(value: string | undefined): value is string {
  * cookies Better Auth sets come back to it through `cookies()`.
  */
 export const callAuth: AuthCaller = async (call) => {
-  const incoming = await headers();
+  const [incoming, locale] = await Promise.all([headers(), getLocale()]);
   const result = await callEndpoint(
     getAuth(),
     env().betterAuthUrl,
@@ -28,6 +29,7 @@ export const callAuth: AuthCaller = async (call) => {
       cookie: incoming.get("cookie"),
       forwardedFor: incoming.get("x-forwarded-for"),
       userAgent: incoming.get("user-agent"),
+      locale,
     },
     call,
   );

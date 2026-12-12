@@ -12,6 +12,8 @@ import {
   Input,
 } from "@nuvui/react";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
@@ -29,21 +31,23 @@ export function MagicLinkForm({
   callbackURL,
   errorCallbackURL,
   retryHref,
-}: Pick<MagicLinkContext, "callbackURL" | "errorCallbackURL" | "retryHref">) {
+  t,
+}: Pick<MagicLinkContext, "callbackURL" | "errorCallbackURL" | "retryHref"> & {
+  t: Dictionary["magicLink"];
+}) {
   const [state, action, pending] = useActionState(requestMagicLinkAction, INITIAL);
 
   if (state.status === "sent") {
     return (
       <div className="magic-link-form__sent">
         <Alert intent="success" role="status">
-          <AlertTitle>Check your email</AlertTitle>
+          <AlertTitle>{t.sentTitle}</AlertTitle>
           <AlertDescription>
-            If <strong>{state.email}</strong> has an account, we sent it a sign-in link. It works
-            once, for 5 minutes, in this browser or any other.
+            {rich(t.sentBody, { email: <strong>{state.email}</strong> })}
           </AlertDescription>
         </Alert>
         <p className="magic-link-form__note">
-          Nothing arrived? <TextLink href={retryHref}>Try again</TextLink>
+          {rich(t.nothingArrived, { link: <TextLink href={retryHref}>{t.tryAgain}</TextLink> })}
         </p>
       </div>
     );
@@ -59,7 +63,7 @@ export function MagicLinkForm({
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Email</FieldLabel>
+        <FieldLabel>{t.email}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -69,14 +73,12 @@ export function MagicLinkForm({
             defaultValue={state.email}
           />
         </FieldControl>
-        <FieldDescription>
-          Accounts with two-factor authentication sign in with their password.
-        </FieldDescription>
+        <FieldDescription>{t.emailHint}</FieldDescription>
         <FieldError>{state.error}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Sending…">
-        Email me a link
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

@@ -406,7 +406,7 @@ function htmlOf(message: string): string {
 /**
  * The admin area, with the requests and providers loaded (run.ts): an admin adds the billing
  * console's origin beside the deployment's two (TRUSTED_ORIGINS, locked), then the overview,
- * with the management API on, so Requests has its card.
+ * with the management API on, so Requests has its card, and the Languages screen.
  */
 export async function captureAdmin(c: Capture): Promise<void> {
   const page = await (await c.browser.newContext(CONTEXT)).newPage();
@@ -431,11 +431,18 @@ export async function captureAdmin(c: Capture): Promise<void> {
   await settle(page);
   await shoot(c, page, "admin-origins", { fullPage: true });
 
-  // A window as tall as the five cards, not a full-page shot: the sidebar is one window tall,
+  // A window as tall as the six cards, not a full-page shot: the sidebar is one window tall,
   // so on a longer image its edge would stop halfway down.
   await page.setViewportSize({ width: 1280, height: 1380 });
   await page.goto(`${c.auth}/admin`);
-  await visible(page.getByRole("heading", { level: 2, name: "Trusted origins" }));
+  await visible(page.getByRole("heading", { level: 2, name: "Languages" }));
   await settle(page);
   await shoot(c, page, "admin-overview");
+
+  // The Languages screen, with all three on (LOCALES in run.ts) and English the default.
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto(`${c.auth}/admin/languages`);
+  await visible(page.getByRole("heading", { level: 1, name: "Languages" }));
+  await settle(page);
+  await shoot(c, page, "admin-languages");
 }

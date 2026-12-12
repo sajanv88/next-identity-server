@@ -45,6 +45,7 @@ function createAuth(db: TestDb, sentLinks: string[]) {
           required: false,
           defaultValue: false,
         },
+        locale: { type: "string", input: false, required: false },
       },
     },
     session: {
@@ -115,6 +116,7 @@ describe("Better Auth on the @repo/db schema", () => {
       id: user.id,
       role: "user",
       twoFactorEnabled: false,
+      locale: null,
     });
   });
 
