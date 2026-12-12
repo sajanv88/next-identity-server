@@ -1,7 +1,8 @@
 import type { Route } from "next";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
 
-/** Why the last sign-in through a company didn't go through, in words for the person. */
-export type SsoProblem = { title?: string | undefined; text: string };
+/** A key of ssoSignIn.problems. */
+export type SsoProblem = keyof Dictionary["ssoSignIn"]["problems"];
 
 /** What /login/sso hands its form and links: plain values, so they cross to the client. */
 export type SsoSignInContext = {

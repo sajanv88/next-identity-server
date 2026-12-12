@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@nuvui/react";
 import { useState } from "react";
+import { useI18n } from "@/shared/i18n/client";
 import {
   APPEARANCE_COOKIE,
   type Appearance,
@@ -55,6 +56,8 @@ function apply(appearance: Appearance): void {
 
 /** Light or dark, and the theme: from the navigation bar and the auth pages. */
 export function AppearanceMenu() {
+  const { common } = useI18n();
+  const text = common.appearance;
   const [appearance, setAppearance] = useState<Appearance | null>(null);
 
   function choose(next: Partial<Appearance>) {
@@ -66,7 +69,7 @@ export function AppearanceMenu() {
   return (
     <DropdownMenu onOpenChange={(open) => open && setAppearance(currentAppearance())}>
       <DropdownMenuTrigger asChild>
-        <Button intent="ghost" size="sm" aria-label="Appearance">
+        <Button intent="ghost" size="sm" aria-label={text.label}>
           <PaletteIcon size={16} />
         </Button>
       </DropdownMenuTrigger>
@@ -75,10 +78,10 @@ export function AppearanceMenu() {
           value={appearance?.mode ?? ""}
           onValueChange={(mode) => choose({ mode: mode as Appearance["mode"] })}
         >
-          <DropdownMenuLabel>Mode</DropdownMenuLabel>
+          <DropdownMenuLabel>{text.mode}</DropdownMenuLabel>
           {MODES.map((mode) => (
             <DropdownMenuRadioItem key={mode.value} value={mode.value}>
-              {mode.label}
+              {text.modes[mode.value]}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -87,10 +90,10 @@ export function AppearanceMenu() {
           value={appearance?.preset ?? ""}
           onValueChange={(preset) => choose({ preset: preset as Appearance["preset"] })}
         >
-          <DropdownMenuLabel>Theme</DropdownMenuLabel>
+          <DropdownMenuLabel>{text.theme}</DropdownMenuLabel>
           {PRESETS.map((preset) => (
             <DropdownMenuRadioItem key={preset.value} value={preset.value}>
-              {preset.label}
+              {text.presets[preset.value]}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

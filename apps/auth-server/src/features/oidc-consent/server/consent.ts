@@ -1,7 +1,7 @@
 import "server-only";
-import { authErrorMessage } from "@/shared/auth/auth-errors";
+import { authErrorKey } from "@/shared/auth/auth-errors";
 import { type AuthCaller, continuationUrl } from "@/shared/auth/endpoint";
-import type { ConsentProblem } from "../types";
+import type { ConsentRefusal } from "../types";
 
 /**
  * Allow or deny an app's request. Better Auth checks the signed query again, records consent,
@@ -11,7 +11,7 @@ export async function decide(
   call: AuthCaller,
   accept: boolean,
   oauthQuery: string,
-): Promise<{ ok: true; url: string } | { ok: false; problem: ConsentProblem }> {
+): Promise<{ ok: true; url: string } | { ok: false; problem: ConsentRefusal }> {
   const result = await call({ path: "/oauth2/consent", body: { accept }, oauthQuery });
   if (!result.ok) {
     // The signed request outlived its 10 minutes, or the session ended meanwhile.
@@ -20,13 +20,7 @@ export async function decide(
     }
     return {
       ok: false,
-      problem: {
-        kind: "message",
-        text: authErrorMessage(
-          result.error,
-          "Your answer didn't go through. Try again in a moment.",
-        ),
-      },
+      problem: { kind: "message", message: authErrorKey(result.error, "consentFailed") },
     };
   }
   const url = continuationUrl(result.data);
@@ -34,7 +28,7 @@ export async function decide(
     ? { ok: true, url }
     : {
         ok: false,
-        problem: { kind: "message", text: "Your answer didn't go through. Try again." },
+        problem: { kind: "message", message: "consentRetry" },
       };
 }
 

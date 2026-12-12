@@ -11,6 +11,7 @@ import {
 } from "@nuvui/react";
 import type { ReactNode } from "react";
 import type { DeviceKind, SessionRow } from "@/shared/auth/devices";
+import { rich } from "@/shared/i18n/rich";
 import "./session-list.scss";
 
 const ICONS: Record<DeviceKind, typeof LaptopIcon> = {
@@ -20,13 +21,14 @@ const ICONS: Record<DeviceKind, typeof LaptopIcon> = {
   unknown: GlobeIcon,
 };
 
-const when = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+export type SessionListWords = { thisDevice: string; activity: string };
 
-function At({ iso }: { iso: string }) {
+const ENGLISH: SessionListWords = {
+  thisDevice: "This device",
+  activity: "Signed in {signedIn}, last active {lastActive}",
+};
+
+function At({ iso, when }: { iso: string; when: Intl.DateTimeFormat }) {
   return <time dateTime={iso}>{when.format(new Date(iso))} UTC</time>;
 }
 
@@ -39,11 +41,20 @@ export function SessionList({
   sessions,
   labelledBy,
   actionFor,
+  words = ENGLISH,
+  locale = "en",
 }: {
   sessions: SessionRow[];
   labelledBy: string;
   actionFor?: ((session: SessionRow, titleId: string) => ReactNode) | undefined;
+  words?: SessionListWords | undefined;
+  locale?: string | undefined;
 }) {
+  const when = new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
   return (
     <ItemGroup variant="outline" aria-labelledby={labelledBy}>
       {sessions.map((session) => {
@@ -60,14 +71,16 @@ export function SessionList({
                 {session.device.label}
                 {session.current ? (
                   <Badge intent="success" variant="outline" className="session-list__badge">
-                    This device
+                    {words.thisDevice}
                   </Badge>
                 ) : null}
               </ItemTitle>
               <ItemDescription>
                 {session.ipAddress ? `${session.ipAddress} · ` : null}
-                Signed in <At iso={session.signedInAt} />, last active{" "}
-                <At iso={session.lastActiveAt} />
+                {rich(words.activity, {
+                  signedIn: <At iso={session.signedInAt} when={when} />,
+                  lastActive: <At iso={session.lastActiveAt} when={when} />,
+                })}
               </ItemDescription>
             </ItemContent>
             {action ? <ItemActions>{action}</ItemActions> : null}

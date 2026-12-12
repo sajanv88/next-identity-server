@@ -17,7 +17,11 @@ import {
   toast,
 } from "@nuvui/react";
 import { type MouseEvent, useState, useTransition } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
 import { revokeSessionAction, signOutEverywhereAction } from "../../actions/sessions";
+
+type ProfileStrings = Dictionary["profile"];
 
 /**
  * Signs one other session out. No confirmation: it costs that device a sign-in, nothing more.
@@ -27,10 +31,12 @@ export function RevokeSessionButton({
   sessionId,
   label,
   labelledBy,
+  t,
 }: {
   sessionId: string;
   label: string;
   labelledBy: string;
+  t: ProfileStrings;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -38,13 +44,10 @@ export function RevokeSessionButton({
     startTransition(async () => {
       const result = await revokeSessionAction(sessionId);
       if (result.ok || result.problem === "not-found") {
-        toast(`Signed out of ${label}`);
+        toast(format(t.signedOutOf, { device: label }));
         return;
       }
-      toast("Couldn't sign that session out", {
-        intent: "danger",
-        description: "Try again in a moment.",
-      });
+      toast(t.revokeFailed, { intent: "danger", description: t.tryAgainLater });
     });
   }
 
@@ -58,12 +61,12 @@ export function RevokeSessionButton({
       aria-describedby={labelledBy}
     >
       {pending ? <Spinner size="sm" label="" /> : <LogOutIcon size={16} />}
-      {pending ? "Signing out…" : "Sign out"}
+      {pending ? t.signingOut : t.signOut}
     </Button>
   );
 }
 
-export function SignOutEverywhereButton() {
+export function SignOutEverywhereButton({ t }: { t: ProfileStrings }) {
   const [open, setOpen] = useState(false);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState("");
@@ -75,7 +78,7 @@ export function SignOutEverywhereButton() {
     setProblem("");
     const result = await signOutEverywhereAction();
     setWorking(false);
-    if (!result.ok) setProblem("That didn't work. Try again in a moment.");
+    if (!result.ok) setProblem(t.tryAgainLater);
   }
 
   return (
@@ -88,24 +91,21 @@ export function SignOutEverywhereButton() {
     >
       <AlertDialogTrigger asChild>
         <Button intent="danger" size="sm">
-          Sign out everywhere
+          {t.signOutEverywhere}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent size="sm">
-        <AlertDialogTitle>Sign out everywhere?</AlertDialogTitle>
-        <AlertDialogDescription>
-          Every device signed in to your account is signed out, this one included. Access you've
-          given to apps isn't changed.
-        </AlertDialogDescription>
+        <AlertDialogTitle>{t.everywhereTitle}</AlertDialogTitle>
+        <AlertDialogDescription>{t.everywhereBody}</AlertDialogDescription>
         {problem ? (
           <Alert intent="danger">
             <AlertDescription>{problem}</AlertDescription>
           </Alert>
         ) : null}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={working}>Stay signed in</AlertDialogCancel>
+          <AlertDialogCancel disabled={working}>{t.staySignedIn}</AlertDialogCancel>
           <AlertDialogAction intent="danger" disabled={working} onClick={signOut}>
-            {working ? "Signing out…" : "Sign out everywhere"}
+            {working ? t.signingOut : t.signOutEverywhere}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

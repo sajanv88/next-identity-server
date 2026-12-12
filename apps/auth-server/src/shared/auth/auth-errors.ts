@@ -1,5 +1,8 @@
 // Turning Better Auth's refusals into words for people. Never shows the server's own
-// message: it's written for developers, and can say more than a visitor should learn.
+// message: it's written for developers, and can say more than a visitor should learn. The
+// admin screens, in English, use authErrorMessage; the rest authErrorKey.
+
+import type { ErrorKey } from "@/shared/i18n/messages";
 
 export type AuthClientError = {
   status: number;
@@ -49,5 +52,12 @@ export function authErrorMessage(error: AuthClientError, fallback: string): stri
   if (error.status === 429) return RATE_LIMITED_MESSAGE;
   if (isCaptchaRefusal(error)) return CAPTCHA_MESSAGE;
   if (error.code === SSO_REQUIRED) return SSO_REQUIRED_TEXT;
+  return fallback;
+}
+
+export function authErrorKey(error: AuthClientError, fallback: ErrorKey): ErrorKey {
+  if (error.status === 429) return "rateLimited";
+  if (isCaptchaRefusal(error)) return "captcha";
+  if (error.code === SSO_REQUIRED) return "ssoRequired";
   return fallback;
 }

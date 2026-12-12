@@ -209,7 +209,7 @@ describe("the two-factor actions' server side, as the actions call it", () => {
 
     expect(await startSetup(call, "not my password", 1)).toEqual({
       ok: false,
-      failure: { attempt: 1, error: "That isn't your password." },
+      failure: { attempt: 1, error: "wrongPassword" },
     });
     const started = await startSetup(call, password, 2);
     if (!started.ok) throw new Error("expected setup to start");

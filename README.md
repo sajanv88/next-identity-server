@@ -43,6 +43,7 @@
 - Every setting checked at startup, with a message that names what's wrong
 - Rate limits, optional Cloudflare Turnstile, and optional OpenTelemetry traces and metrics
 - Your name and logo on every page and email, light and dark, six color themes
+- The sign-in pages, profile and emails in English, Dutch and Tamil: admins choose which are on, apps ask with `ui_locales`, and people pick in a menu
 
 Built with Next.js 16, [Better Auth](https://www.better-auth.com), PostgreSQL 17 and Drizzle ORM, and the nuvui component library.
 
@@ -182,6 +183,7 @@ charts/auth-server     the Helm chart
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | config | Port 465 is TLS from the first byte; any other port must offer STARTTLS. The certificate is always verified. |
 | `SMTP_PASSWORD` | **secret** | The SMTP password or API token. |
 | `TWO_FACTOR_REQUIRED_FOR_ADMINS` | config | `true` makes every admin set up two-factor before anything else. |
+| `LOCALES`, `DEFAULT_LOCALE` | config | The languages people may see, of those shipped (`en`, `nl`, `ta`), and the default; English only by default. Admins change them on **/admin/languages**. |
 | `APP_NAME`, `LOGO_URL` | config | Your product's name and a square logo (https), on every page and in the emails. |
 | `EMAIL_LOGO_URL` | config | The logo in the emails when `LOGO_URL` is an SVG, which Gmail and Outlook don't show. |
 | `PRIVACY_POLICY_URL`, `TERMS_OF_SERVICE_URL` | config | Linked under the sign-in and sign-up forms, each when it's set. |

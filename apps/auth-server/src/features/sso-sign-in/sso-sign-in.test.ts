@@ -100,9 +100,8 @@ describe("signing in through a company", () => {
   });
 
   it("explains only the refusals it knows", () => {
-    expect(ssoProblem(SSO_REFUSALS.notProvisioned).title).toBe(
-      "You don't have an account here yet",
-    );
-    expect(ssoProblem("toString").text).toBe(ssoProblem("anything").text);
+    expect(ssoProblem(SSO_REFUSALS.notProvisioned)).toBe("notProvisioned");
+    expect(ssoProblem("toString")).toBe("general");
+    expect(ssoProblem("anything")).toBe("general");
   });
 });

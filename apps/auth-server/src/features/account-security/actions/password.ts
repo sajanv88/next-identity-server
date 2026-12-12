@@ -5,6 +5,8 @@ import { SECURITY_PAGES } from "@/shared/auth/account-pages";
 import { captchaToken, withCaptcha } from "@/shared/auth/captcha";
 import { callAuth } from "@/shared/auth/server-endpoint";
 import { requireSession } from "@/shared/auth/session";
+import { errorText, localizeErrors } from "@/shared/i18n/messages";
+import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
 import { text } from "@/shared/validation/form-data";
@@ -20,13 +22,16 @@ export async function changePasswordAction(
 ): Promise<ChangePasswordState> {
   await requireSession(SECURITY_PAGES.password);
   const attempt = previous.attempt + 1;
+  const { t } = await getI18n();
   const parsed = parseForm(ChangePasswordSchema, {
     currentPassword: text(form, "currentPassword"),
     newPassword: text(form, "newPassword"),
     confirmPassword: text(form, "confirmPassword"),
   });
   const errors = parsed.ok ? crossFieldErrors(parsed.value) : parsed.errors;
-  if (!parsed.ok || Object.keys(errors).length > 0) return { attempt, errors };
+  if (!parsed.ok || Object.keys(errors).length > 0) {
+    return { attempt, errors: localizeErrors(errors, t) };
+  }
 
   const outcome = await traceFlow("account.password.change", () =>
     changePassword(withCaptcha(callAuth, captchaToken(form)), parsed.value),
@@ -37,8 +42,8 @@ export async function changePasswordAction(
       refresh();
       return { attempt, errors: {}, changed: true };
     case "field":
-      return { attempt, errors: { [outcome.field]: outcome.message } };
+      return { attempt, errors: { [outcome.field]: errorText(t, outcome.message) } };
     case "failed":
-      return { attempt, errors: {}, formError: outcome.message };
+      return { attempt, errors: {}, formError: errorText(t, outcome.message) };
   }
 }

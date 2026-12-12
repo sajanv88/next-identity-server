@@ -8,6 +8,7 @@ export const ADMIN_PAGES = {
   clients: "/admin/clients",
   origins: "/admin/origins",
   sso: "/admin/sso",
+  languages: "/admin/languages",
 } as const satisfies Record<string, Route>;
 
 export type AdminPage = keyof typeof ADMIN_PAGES;

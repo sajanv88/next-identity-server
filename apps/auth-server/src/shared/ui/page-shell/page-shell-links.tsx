@@ -6,7 +6,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 /** A link of the bar; `waiting` is how many things there wait for the person, as a badge. */
-export type ShellLink = { href: Route; label: string; waiting?: number };
+export type ShellLink = {
+  href: Route;
+  label: string;
+  waiting?: number;
+  waitingLabel?: string;
+};
 
 /**
  * The shell's links, marked `current` from the router. Rendered twice by PageShell, in the bar
@@ -25,7 +30,7 @@ export function PageShellLinks({ links }: { links: ShellLink[] }) {
         {link.waiting ? (
           <Badge intent="primary" className="page-shell__waiting">
             {link.waiting}
-            <VisuallyHidden> waiting</VisuallyHidden>
+            <VisuallyHidden> {link.waitingLabel ?? "waiting"}</VisuallyHidden>
           </Badge>
         ) : null}
       </Link>

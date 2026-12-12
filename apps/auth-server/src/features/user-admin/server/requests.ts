@@ -13,7 +13,7 @@ import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { accountDisabledTemplate, accountEnabledTemplate } from "@/shared/email";
 import type { DecideRequestInput } from "../schemas/requests";
 import type { RequestProblem, RequestResult } from "../types";
-import { type AdminDeps, brand, OK, run, untilFormat } from "./manage";
+import { type AdminDeps, brand, languageOf, OK, run, untilText } from "./manage";
 
 // An admin's decision on what a service asked the management API to do. Nothing a service
 // asks for happens until an admin approves it here; then it's done as the Users screen does
@@ -42,6 +42,10 @@ async function blocker(
     if (!disabled?.actorClientId) return "disabled-by-admin";
   }
   return undefined;
+}
+
+async function targetLanguage(deps: AdminDeps, userId: string) {
+  return languageOf(deps, (await getUserDetail(deps.db, userId))?.locale);
 }
 
 /** Does what the approved request asks, and records it. */
@@ -76,10 +80,13 @@ async function carryOut(
     });
     deps.sendEmail(
       request.targetEmail,
-      accountDisabledTemplate({
-        ...brand(deps.env),
-        until: until ? `${untilFormat.format(until)} UTC` : undefined,
-      }),
+      targetLanguage(deps, userId).then((locale) =>
+        accountDisabledTemplate({
+          ...brand(deps.env),
+          locale,
+          until: until ? untilText(until, locale) : undefined,
+        }),
+      ),
     );
     return OK;
   }
@@ -89,10 +96,13 @@ async function carryOut(
   await recordAdminAction(deps.db, { action: "user.enable", targetUserId: userId, actor });
   deps.sendEmail(
     request.targetEmail,
-    accountEnabledTemplate({
-      ...brand(deps.env),
-      loginUrl: `${deps.env.betterAuthUrl}${AUTH_PAGES.login}`,
-    }),
+    targetLanguage(deps, userId).then((locale) =>
+      accountEnabledTemplate({
+        ...brand(deps.env),
+        locale,
+        loginUrl: `${deps.env.betterAuthUrl}${AUTH_PAGES.login}`,
+      }),
+    ),
   );
   return OK;
 }

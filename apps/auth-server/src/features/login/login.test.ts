@@ -2,7 +2,6 @@
 // LoginForm makes and the answers it acts on.
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { DISABLED_ACCOUNT_TEXT } from "@/shared/auth/auth-errors";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
 import { parseForm } from "@/shared/validation/field-errors";
@@ -29,7 +28,7 @@ describe("login form rules", () => {
   it("asks for both fields, without judging the password's shape", () => {
     expect(parseForm(LoginSchema, { email: "", password: "" })).toEqual({
       ok: false,
-      errors: { email: "Enter your email address.", password: "Enter your password." },
+      errors: { email: "emailRequired", password: "passwordRequired" },
     });
   });
 });
@@ -246,7 +245,7 @@ describe("the sign-in action's outcomes (signIn, as signInAction calls it)", () 
     const unknown = await signIn(browser.caller(), input("nobody@example.com"), "");
     expect(wrong).toEqual({
       kind: "problem",
-      problem: { kind: "message", text: "Email or password is incorrect." },
+      problem: { kind: "message", message: "loginIncorrect" },
     });
     expect(unknown).toEqual(wrong);
   });
@@ -257,7 +256,7 @@ describe("the sign-in action's outcomes (signIn, as signInAction calls it)", () 
     const right = await signIn(h.browser("203.0.113.198").caller(), input("gone@example.com"), "");
     expect(right).toEqual({
       kind: "problem",
-      problem: { kind: "message", text: DISABLED_ACCOUNT_TEXT },
+      problem: { kind: "message", message: "accountDisabled" },
     });
     const wrong = await signIn(
       h.browser("203.0.113.199").caller(),
@@ -266,7 +265,7 @@ describe("the sign-in action's outcomes (signIn, as signInAction calls it)", () 
     );
     expect(wrong).toEqual({
       kind: "problem",
-      problem: { kind: "message", text: "Email or password is incorrect." },
+      problem: { kind: "message", message: "loginIncorrect" },
     });
   });
 });

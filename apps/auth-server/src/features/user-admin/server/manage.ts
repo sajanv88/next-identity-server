@@ -21,6 +21,8 @@ import {
   type EmailContent,
   twoFactorResetTemplate,
 } from "@/shared/email";
+import type { Locale, LocaleSettings } from "@/shared/i18n/locales";
+import { accountLocale } from "@/shared/i18n/negotiate";
 import {
   type ChangeRoleInput,
   type DeleteUserInput,
@@ -42,19 +44,30 @@ export type AdminDeps = {
   /** The admin acting, as the audit log records them. */
   actor: { userId: string };
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
-  env: Pick<ServerEnv, "appName" | "emailLogoUrl" | "betterAuthUrl" | "twoFactorRequiredForAdmins">;
+  env: Pick<
+    ServerEnv,
+    "appName" | "emailLogoUrl" | "betterAuthUrl" | "twoFactorRequiredForAdmins" | "locales"
+  >;
+  /** The Languages screen's settings; the deployment's by default. */
+  localeSettings?: (() => Promise<LocaleSettings>) | undefined;
 };
 
 const NOT_FOUND = { ok: false, problem: "not-found" } as const;
 const SELF = { ok: false, problem: "self" } as const;
 export const OK = { ok: true } as const;
 
-/** When a disabled account opens again, as the email writes it. */
-export const untilFormat = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: "UTC",
-});
+export function untilText(until: Date, locale: Locale): string {
+  const when = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
+  return `${when.format(until)} UTC`;
+}
+
+export async function languageOf(deps: AdminDeps, saved: string | null | undefined) {
+  return accountLocale(saved, deps.localeSettings ? await deps.localeSettings() : deps.env.locales);
+}
 
 export function brand(env: AdminDeps["env"]) {
   return { appName: env.appName, logoUrl: env.emailLogoUrl };
@@ -121,10 +134,13 @@ export async function disableUser(deps: AdminDeps, input: DisableUserInput): Pro
   });
   deps.sendEmail(
     found.user.email,
-    accountDisabledTemplate({
-      ...brand(deps.env),
-      until: until ? `${untilFormat.format(until)} UTC` : undefined,
-    }),
+    languageOf(deps, found.user.locale).then((locale) =>
+      accountDisabledTemplate({
+        ...brand(deps.env),
+        locale,
+        until: until ? untilText(until, locale) : undefined,
+      }),
+    ),
   );
   return OK;
 }
@@ -140,10 +156,13 @@ export async function enableUser(deps: AdminDeps, userId: string): Promise<Admin
   if (wasDisabled) {
     deps.sendEmail(
       found.user.email,
-      accountEnabledTemplate({
-        ...brand(deps.env),
-        loginUrl: `${deps.env.betterAuthUrl}${AUTH_PAGES.login}`,
-      }),
+      languageOf(deps, found.user.locale).then((locale) =>
+        accountEnabledTemplate({
+          ...brand(deps.env),
+          locale,
+          loginUrl: `${deps.env.betterAuthUrl}${AUTH_PAGES.login}`,
+        }),
+      ),
     );
   }
   return OK;
@@ -200,15 +219,19 @@ export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promi
   if (!found.user.twoFactorEnabled) return OK;
   if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
   await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
+  const required = twoFactorRequired(found.user, {
+    requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
+  });
   deps.sendEmail(
     found.user.email,
-    twoFactorResetTemplate({
-      ...brand(deps.env),
-      settingsUrl: `${deps.env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
-      required: twoFactorRequired(found.user, {
-        requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
+    languageOf(deps, found.user.locale).then((locale) =>
+      twoFactorResetTemplate({
+        ...brand(deps.env),
+        locale,
+        settingsUrl: `${deps.env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
+        required,
       }),
-    }),
+    ),
   );
   return OK;
 }
@@ -229,6 +252,11 @@ export async function deleteUser(deps: AdminDeps, input: DeleteUserInput): Promi
   const result = await run(deps, "/admin/remove-user", { userId: input.userId });
   if (!result.ok) return result;
   await record(deps, { action: "user.delete", targetUserId: input.userId });
-  deps.sendEmail(found.user.email, accountDeletedTemplate(brand(deps.env)));
+  deps.sendEmail(
+    found.user.email,
+    languageOf(deps, found.user.locale).then((locale) =>
+      accountDeletedTemplate({ ...brand(deps.env), locale }),
+    ),
+  );
   return OK;
 }

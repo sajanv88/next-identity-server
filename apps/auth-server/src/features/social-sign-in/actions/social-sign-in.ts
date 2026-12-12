@@ -5,6 +5,8 @@ import { safeReturnPath } from "@/shared/auth/return-path";
 import { callAuth } from "@/shared/auth/server-endpoint";
 import { configuredSocialProviders } from "@/shared/auth/social-providers";
 import { env } from "@/shared/config/env";
+import { errorText } from "@/shared/i18n/messages";
+import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
 import { fieldsOf, text } from "@/shared/validation/form-data";
@@ -24,8 +26,9 @@ export async function socialSignInAction(
   const provider = parsed.ok
     ? configuredSocialProviders(env().social).find((item) => item.id === parsed.value.provider)
     : undefined;
+  const { t } = await getI18n();
   if (!provider) {
-    return { status: "failed", attempt, message: "That way of signing in isn't available." };
+    return { status: "failed", attempt, message: errorText(t, "socialUnavailable") };
   }
 
   const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
@@ -40,6 +43,8 @@ export async function socialSignInAction(
       ),
     { "auth.provider": provider.id, "auth.oidc_flow": oidcQuery !== "" },
   );
-  if (outcome.kind === "failed") return { status: "failed", attempt, message: outcome.message };
+  if (outcome.kind === "failed") {
+    return { status: "failed", attempt, message: errorText(t, outcome.message) };
+  }
   return { status: "leaving", attempt, url: outcome.url, providerName: provider.name };
 }

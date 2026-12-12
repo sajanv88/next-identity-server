@@ -15,6 +15,10 @@ import {
   Section,
   Text,
 } from "react-email";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import en from "@/shared/i18n/dictionaries/en.json";
+import { plural } from "@/shared/i18n/format";
+import { LOCALE_INFO, type Locale } from "@/shared/i18n/locales";
 
 // Email clients ignore stylesheets and CSS variables, so every style is inline, in hex: nuvui's
 // default light theme (Tailwind's palette), the colours of the sign-in pages.
@@ -32,18 +36,20 @@ const color = {
 const font =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-/** Who the email is from: APP_NAME, and LOGO_URL when it's set. */
+/** Who the email is from (APP_NAME, and LOGO_URL when it's set), and its language. */
 export type Brand = {
   appName: string;
   logoUrl?: string | undefined;
+  locale?: Locale | undefined;
 };
 
-/** One minute, 15 minutes. */
-export function minutes(value: number): string {
-  return `${value} minute${value === 1 ? "" : "s"}`;
-}
+export type EmailWords = Dictionary["emails"];
 
-export const IGNORE_IF_NOT_YOU = "If you didn't ask for this, you can ignore this email.";
+export const ENGLISH_EMAIL_WORDS: EmailWords = en.emails;
+
+export function minutes(value: number, locale: Locale, words: EmailWords): string {
+  return plural(locale, value, words.layout.minutes);
+}
 
 /**
  * Gmail and Outlook don't show SVG images, so an SVG logo is left out and the name stands
@@ -91,17 +97,25 @@ export function EmailLayout({
   heading,
   fallbackUrl,
   children,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
 }: Brand & {
   preview: string;
   heading: string;
   fallbackUrl?: string | undefined;
   children: ReactNode;
+  words?: EmailWords | undefined;
 }) {
   return (
-    <Html lang="en" dir="ltr">
+    <Html lang={locale} dir={LOCALE_INFO[locale].dir}>
       <Head />
       <Preview>{preview}</Preview>
-      <Body style={{ margin: 0, backgroundColor: color.background, fontFamily: font }}>
+      {/* React Email's Body says lang="en" unless told otherwise. */}
+      <Body
+        lang={locale}
+        dir={LOCALE_INFO[locale].dir}
+        style={{ margin: 0, backgroundColor: color.background, fontFamily: font }}
+      >
         <Container style={{ maxWidth: 560, padding: "40px 16px" }}>
           <EmailHeader appName={appName} logoUrl={logoUrl} />
           <Section
@@ -137,7 +151,7 @@ export function EmailLayout({
                   color: color.subtle,
                 }}
               >
-                Button not working? Paste this address into your browser:{" "}
+                {words.layout.buttonNotWorking}{" "}
                 <Link
                   href={fallbackUrl}
                   style={{

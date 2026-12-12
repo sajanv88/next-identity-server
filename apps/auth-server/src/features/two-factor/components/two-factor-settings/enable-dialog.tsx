@@ -16,13 +16,16 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  OtpField,
   Spinner,
   toast,
 } from "@nuvui/react";
 import Form from "next/form";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useI18n } from "@/shared/i18n/client";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
+import { OtpField } from "@/shared/ui/localized/localized-inputs";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { setupAction } from "../../actions/settings";
 import type { SetupStep } from "../../types";
@@ -34,14 +37,18 @@ import { setupKeyFrom } from "./setup-key";
 const INITIAL: SetupStep = { step: "password", attempt: 0 };
 
 /** The dialog's content, one step per server action answer. Mounted only while it's open. */
+type SettingsStrings = Dictionary["twoFactorSettings"];
+
 function SetupPanel({
   appName,
   onEnabled,
   onFinish,
+  t,
 }: {
   appName: string;
   onEnabled: () => void;
   onFinish: () => void;
+  t: SettingsStrings;
 }) {
   const [setup, action, pending] = useActionState(setupAction, INITIAL);
   const codeField = useRef<HTMLFormElement>(null);
@@ -58,18 +65,16 @@ function SetupPanel({
   if (setup.step === "password") {
     return (
       <>
-        <DialogTitle>Set up two-factor authentication</DialogTitle>
-        <DialogDescription>
-          You'll need an authenticator app, such as 1Password, Google Authenticator or Authy. First,
-          confirm your password.
-        </DialogDescription>
+        <DialogTitle>{t.setupTitle}</DialogTitle>
+        <DialogDescription>{t.setupDescription}</DialogDescription>
         <PasswordForm
           key={setup.attempt}
           action={action}
           pending={pending}
           attempt={setup}
-          submitLabel="Continue"
-          pendingLabel="Checking…"
+          submitLabel={t.continue}
+          pendingLabel={t.checking}
+          t={t}
         />
       </>
     );
@@ -78,11 +83,8 @@ function SetupPanel({
   if (setup.step === "scan") {
     return (
       <>
-        <DialogTitle>Add this account to your app</DialogTitle>
-        <DialogDescription>
-          Scan the code with your authenticator app, or type the setup key into it. Then enter the
-          6-digit code it shows.
-        </DialogDescription>
+        <DialogTitle>{t.scanTitle}</DialogTitle>
+        <DialogDescription>{t.scanDescription}</DialogDescription>
         <Form
           key={setup.attempt}
           ref={codeField}
@@ -91,25 +93,21 @@ function SetupPanel({
           noValidate
         >
           <div className="enable-dialog__key">
-            <QRCode
-              value={setup.totpURI}
-              size={176}
-              aria-label={`Add ${appName} to your authenticator app`}
-            />
+            <QRCode value={setup.totpURI} size={176} aria-label={format(t.qrLabel, { appName })} />
             <div className="enable-dialog__manual">
-              <p className="enable-dialog__label">Setup key</p>
+              <p className="enable-dialog__label">{t.setupKey}</p>
               <code className="enable-dialog__secret">{setupKeyFrom(setup.totpURI)}</code>
-              <p className="enable-dialog__hint">Time-based, 6 digits, every 30 seconds.</p>
+              <p className="enable-dialog__hint">{t.setupKeyHint}</p>
             </div>
           </div>
           <Field required>
             <FieldLabel asChild>
-              <span>Code from the app</span>
+              <span>{t.appCode}</span>
             </FieldLabel>
             <FieldControl>
               <OtpField name="code" groupSize={3} autoComplete="one-time-code" />
             </FieldControl>
-            <FieldDescription>Two-factor turns on once this code is accepted.</FieldDescription>
+            <FieldDescription>{t.appCodeHint}</FieldDescription>
             <FieldError>{setup.error}</FieldError>
           </Field>
           <Turnstile />
@@ -118,10 +116,10 @@ function SetupPanel({
               {pending ? (
                 <>
                   <Spinner size="sm" label="" />
-                  Checking…
+                  {t.checking}
                 </>
               ) : (
-                "Turn on two-factor"
+                t.turnOn
               )}
             </Button>
           </DialogFooter>
@@ -132,18 +130,15 @@ function SetupPanel({
 
   return (
     <>
-      <DialogTitle>Save your backup codes</DialogTitle>
-      <DialogDescription>
-        If you lose your phone, each of these signs you in once instead of an app code. They won't
-        be shown again.
-      </DialogDescription>
+      <DialogTitle>{t.saveTitle}</DialogTitle>
+      <DialogDescription>{t.saveDescription}</DialogDescription>
       <Alert intent="success" role="status">
-        <AlertDescription>Two-factor authentication is on.</AlertDescription>
+        <AlertDescription>{t.isOn}</AlertDescription>
       </Alert>
-      <BackupCodesList codes={setup.backupCodes} appName={appName} />
+      <BackupCodesList codes={setup.backupCodes} appName={appName} t={t} />
       <DialogFooter>
         <Button type="button" onClick={onFinish}>
-          I've saved them
+          {t.saved}
         </Button>
       </DialogFooter>
     </>
@@ -158,8 +153,17 @@ function SetupPanel({
  * `available`: two-factor is off, so the button shows. Once it's on, the dialog stays open
  * until the backup codes have been seen. `appName` (APP_NAME) labels the QR code and the codes.
  */
-export function EnableDialog({ available, appName }: { available: boolean; appName: string }) {
+export function EnableDialog({
+  available,
+  appName,
+  t,
+}: {
+  available: boolean;
+  appName: string;
+  t: SettingsStrings;
+}) {
   const router = useRouter();
+  const { common } = useI18n();
   const [open, setOpen] = useState(false);
   const finished = useRef(false);
 
@@ -171,7 +175,7 @@ export function EnableDialog({ available, appName }: { available: boolean; appNa
     }
     // Closing after the codes were shown: the account has two-factor now.
     if (finished.current) {
-      toast("Two-factor authentication is on", { intent: "success" });
+      toast(t.turnedOn, { intent: "success" });
       router.refresh();
     }
   }
@@ -181,16 +185,17 @@ export function EnableDialog({ available, appName }: { available: boolean; appNa
     <Dialog open={open} onOpenChange={changeOpen}>
       {available ? (
         <DialogTrigger asChild>
-          <Button>Set up two-factor</Button>
+          <Button>{t.setUp}</Button>
         </DialogTrigger>
       ) : null}
-      <DialogContent>
+      <DialogContent closeLabel={common.close}>
         <SetupPanel
           appName={appName}
           onEnabled={() => {
             finished.current = true;
           }}
           onFinish={() => changeOpen(false)}
+          t={t}
         />
       </DialogContent>
     </Dialog>

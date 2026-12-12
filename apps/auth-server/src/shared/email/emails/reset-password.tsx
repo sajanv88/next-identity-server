@@ -1,36 +1,46 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
-  IGNORE_IF_NOT_YOU,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
   minutes,
 } from "../components/email-layout";
 
-export type ResetPasswordProps = Brand & { url: string; expiresInMinutes: number };
-
-export const resetPasswordSubject = "Reset your password";
+export type ResetPasswordProps = Brand & {
+  url: string;
+  expiresInMinutes: number;
+  words?: EmailWords | undefined;
+};
 
 export default function ResetPassword({
   appName,
   logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
   url,
   expiresInMinutes,
 }: ResetPasswordProps) {
+  const t = words.resetPassword;
+  const text = format(t.text, { appName });
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={url}
-      preview={`Someone asked to reset the password for your ${appName} account.`}
-      heading={resetPasswordSubject}
+      preview={text}
+      heading={t.subject}
     >
-      <EmailText>Someone asked to reset the password for your {appName} account.</EmailText>
-      <EmailAction href={url}>Choose a new password</EmailAction>
+      <EmailText>{text}</EmailText>
+      <EmailAction href={url}>{t.action}</EmailAction>
       <EmailNote>
-        The link works once, for {minutes(expiresInMinutes)}. Resetting signs you out everywhere.{" "}
-        {IGNORE_IF_NOT_YOU}
+        {format(t.note, { minutes: minutes(expiresInMinutes, locale, words) })}{" "}
+        {words.layout.ignoreIfNotYou}
       </EmailNote>
     </EmailLayout>
   );

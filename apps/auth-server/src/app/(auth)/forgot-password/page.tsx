@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { ForgotPasswordScreen, forgotPasswordPageContext } from "@/features/password-reset";
+import { getI18n } from "@/shared/i18n/server";
 
-export const metadata: Metadata = { title: "Reset your password" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.forgotPassword.pageTitle };
+}
 
 // Reads the query (returnTo, the OIDC request, the emailed token): rendered per request.
 export const instant = false;

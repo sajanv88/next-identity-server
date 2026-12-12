@@ -1,13 +1,13 @@
 import "server-only";
-import { authErrorMessage } from "@/shared/auth/auth-errors";
-import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
+import { authErrorKey } from "@/shared/auth/auth-errors";
 import type { AuthCaller } from "@/shared/auth/endpoint";
+import type { ErrorKey } from "@/shared/i18n/messages";
 import type { ChangePasswordField, ChangePasswordInput } from "../schemas/account";
 
 export type ChangePasswordOutcome =
   | { kind: "changed" }
-  | { kind: "field"; field: ChangePasswordField; message: string }
-  | { kind: "failed"; message: string };
+  | { kind: "field"; field: ChangePasswordField; message: ErrorKey }
+  | { kind: "failed"; message: ErrorKey };
 
 /**
  * Changes the password through Better Auth (rate limited: 5 tries in 5 minutes). Every other
@@ -27,24 +27,10 @@ export async function changePassword(
   });
   if (result.ok) return { kind: "changed" };
   if (result.error.code === "INVALID_PASSWORD") {
-    return {
-      kind: "field",
-      field: "currentPassword",
-      message: "That isn't your current password.",
-    };
+    return { kind: "field", field: "currentPassword", message: "wrongCurrentPassword" };
   }
   if (result.error.code === "PASSWORD_TOO_SHORT" || result.error.code === "PASSWORD_TOO_LONG") {
-    return {
-      kind: "field",
-      field: "newPassword",
-      message: `Use ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters.`,
-    };
+    return { kind: "field", field: "newPassword", message: "passwordLength" };
   }
-  return {
-    kind: "failed",
-    message: authErrorMessage(
-      result.error,
-      "We couldn't change your password. Try again in a moment.",
-    ),
-  };
+  return { kind: "failed", message: authErrorKey(result.error, "passwordNotChanged") };
 }

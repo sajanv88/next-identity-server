@@ -11,13 +11,16 @@ import {
   FieldDescription,
   FieldError,
   FieldLabel,
-  PasswordInput,
 } from "@nuvui/react";
 import type { Route } from "next";
 import { useActionState, useEffect } from "react";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
+import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
@@ -32,13 +35,14 @@ type ResetPasswordFormProps = {
   /** Where Continue goes once it's done. */
   next: string;
   forgotPasswordHref: Route;
+  t: Dictionary["resetPassword"];
 };
 
 /**
  * The new password, typed twice. The token is single-use and lasts 15 minutes; resetting signs
  * the account out everywhere (Better Auth config).
  */
-export function ResetPasswordForm({ token, next, forgotPasswordHref }: ResetPasswordFormProps) {
+export function ResetPasswordForm({ token, next, forgotPasswordHref, t }: ResetPasswordFormProps) {
   const [state, action, pending] = useActionState(resetPasswordAction, INITIAL);
 
   // Keep the token out of the address bar, history and screenshots once the page has it.
@@ -53,14 +57,12 @@ export function ResetPasswordForm({ token, next, forgotPasswordHref }: ResetPass
   if (state.status === "done") {
     return (
       <Alert intent="success" role="status">
-        <AlertTitle>Your password is changed</AlertTitle>
-        <AlertDescription>
-          For safety you've been signed out everywhere. Sign in with your new password.
-        </AlertDescription>
+        <AlertTitle>{t.doneTitle}</AlertTitle>
+        <AlertDescription>{t.doneBody}</AlertDescription>
         <AlertActions>
           <Button asChild size="sm">
             {/* `next` may be a route handler (an app's authorization request): a plain link. */}
-            <a href={next}>Continue</a>
+            <a href={next}>{t.continue}</a>
           </Button>
         </AlertActions>
       </Alert>
@@ -70,10 +72,11 @@ export function ResetPasswordForm({ token, next, forgotPasswordHref }: ResetPass
   if (state.status === "expired") {
     return (
       <Alert intent="warning">
-        <AlertTitle>This link has expired or was already used</AlertTitle>
+        <AlertTitle>{t.expiredTitle}</AlertTitle>
         <AlertDescription>
-          Each link works once, for 15 minutes.{" "}
-          <TextLink href={forgotPasswordHref}>Get a new link</TextLink>
+          {rich(t.expiredBody, {
+            link: <TextLink href={forgotPasswordHref}>{t.getNewLink}</TextLink>,
+          })}
         </AlertDescription>
       </Alert>
     );
@@ -94,23 +97,23 @@ export function ResetPasswordForm({ token, next, forgotPasswordHref }: ResetPass
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>New password</FieldLabel>
+        <FieldLabel>{t.newPassword}</FieldLabel>
         <FieldControl>
           <PasswordInput name="password" autoComplete="new-password" />
         </FieldControl>
-        <FieldDescription>At least {PASSWORD_MIN_LENGTH} characters.</FieldDescription>
+        <FieldDescription>{format(t.passwordHint, { min: PASSWORD_MIN_LENGTH })}</FieldDescription>
         <FieldError>{errors.password}</FieldError>
       </Field>
       <Field required>
-        <FieldLabel>Type it again</FieldLabel>
+        <FieldLabel>{t.confirmPassword}</FieldLabel>
         <FieldControl>
           <PasswordInput name="confirmPassword" autoComplete="new-password" />
         </FieldControl>
         <FieldError>{errors.confirmPassword}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Changing password…">
-        Change password
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

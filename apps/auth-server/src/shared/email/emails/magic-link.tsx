@@ -1,30 +1,46 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
-  IGNORE_IF_NOT_YOU,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
   minutes,
 } from "../components/email-layout";
 
-export type MagicLinkProps = Brand & { url: string; expiresInMinutes: number };
+export type MagicLinkProps = Brand & {
+  url: string;
+  expiresInMinutes: number;
+  words?: EmailWords | undefined;
+};
 
-export const magicLinkSubject = "Your sign-in link";
-
-export default function MagicLink({ appName, logoUrl, url, expiresInMinutes }: MagicLinkProps) {
+export default function MagicLink({
+  appName,
+  logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
+  url,
+  expiresInMinutes,
+}: MagicLinkProps) {
+  const t = words.magicLink;
+  const text = format(t.text, { appName });
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={url}
-      preview={`Use this link to sign in to ${appName}.`}
-      heading={magicLinkSubject}
+      preview={text}
+      heading={t.subject}
     >
-      <EmailText>Use this link to sign in to {appName}.</EmailText>
-      <EmailAction href={url}>Sign in</EmailAction>
+      <EmailText>{text}</EmailText>
+      <EmailAction href={url}>{t.action}</EmailAction>
       <EmailNote>
-        The link works once, for {minutes(expiresInMinutes)}. {IGNORE_IF_NOT_YOU}
+        {format(t.note, { minutes: minutes(expiresInMinutes, locale, words) })}{" "}
+        {words.layout.ignoreIfNotYou}
       </EmailNote>
     </EmailLayout>
   );

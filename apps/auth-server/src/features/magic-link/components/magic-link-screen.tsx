@@ -1,4 +1,6 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
+import { rich } from "@/shared/i18n/rich";
+import { getI18n } from "@/shared/i18n/server";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import type { MagicLinkContext } from "../types";
@@ -6,30 +8,32 @@ import { MagicLinkForm } from "./magic-link-form/magic-link-form";
 import "./magic-link-screen.scss";
 
 /** /magic-link: ask for a link, after explaining one that didn't work if that's how we got here. */
-export function MagicLinkScreen(context: MagicLinkContext) {
+export async function MagicLinkScreen(context: MagicLinkContext) {
+  const { t } = await getI18n();
   return (
     <AuthCard
-      title="Sign in with a link"
-      description="We'll email you a link that signs you in, no password needed."
+      title={t.magicLink.title}
+      description={t.magicLink.description}
       footer={
         <p>
-          Rather use your password? <TextLink href={context.loginHref}>Sign in</TextLink>
+          {rich(t.magicLink.usePassword, {
+            link: <TextLink href={context.loginHref}>{t.magicLink.signIn}</TextLink>,
+          })}
         </p>
       }
     >
       <div className="magic-link-screen">
         {context.linkFailed ? (
           <Alert intent="warning">
-            <AlertTitle>That link didn't work</AlertTitle>
-            <AlertDescription>
-              Each link works once, for 5 minutes. Ask for a new one below.
-            </AlertDescription>
+            <AlertTitle>{t.magicLink.failedTitle}</AlertTitle>
+            <AlertDescription>{t.magicLink.failedBody}</AlertDescription>
           </Alert>
         ) : null}
         <MagicLinkForm
           callbackURL={context.callbackURL}
           errorCallbackURL={context.errorCallbackURL}
           retryHref={context.retryHref}
+          t={t.magicLink}
         />
       </div>
     </AuthCard>
