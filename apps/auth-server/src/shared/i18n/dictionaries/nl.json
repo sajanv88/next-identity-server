@@ -1,0 +1,553 @@
+{
+  "common": {
+    "appearance": {
+      "label": "Weergave",
+      "mode": "Modus",
+      "theme": "Thema",
+      "modes": {
+        "system": "Systeem",
+        "light": "Licht",
+        "dark": "Donker"
+      },
+      "presets": {
+        "default": "Standaard",
+        "ink": "Ink",
+        "ledger": "Ledger",
+        "meadow": "Meadow",
+        "ember": "Ember",
+        "high-contrast": "Hoog contrast"
+      }
+    },
+    "language": {
+      "label": "Taal"
+    },
+    "pauseBackground": "Achtergrond pauzeren",
+    "opensInNewTab": "(opent in een nieuw tabblad)",
+    "skipToContent": "Naar de inhoud",
+    "mainNavigation": "Hoofdmenu",
+    "loading": "Laden",
+    "close": "Sluiten",
+    "leaving": {
+      "title": "We sturen je terug naar de app",
+      "body": "Gebeurt er niets? Ga dan zelf verder.",
+      "continue": "Doorgaan"
+    },
+    "turnstileFailed": "De beveiligingscontrole is niet geladen. Controleer je verbinding en laad de pagina daarna opnieuw.",
+    "requestExpired": {
+      "title": "Dit inlogverzoek is verlopen",
+      "body": "Verzoeken van apps zijn 10 minuten geldig. Begin opnieuw voor een nieuw verzoek.",
+      "restart": "Opnieuw beginnen"
+    },
+    "showPassword": "Wachtwoord tonen",
+    "hidePassword": "Wachtwoord verbergen",
+    "codeCharacter": "Teken {position} van {length}",
+    "menu": "Menu",
+    "notification": "Melding",
+    "pagination": "Paginering",
+    "previous": "Vorige",
+    "next": "Volgende",
+    "morePages": "Meer pagina's",
+    "errorTitle": "Er is iets misgegaan",
+    "errorBody": "Probeer het zo opnieuw.",
+    "errorReference": "Blijft dit gebeuren? Noem dan referentie {digest}.",
+    "tryAgain": "Opnieuw proberen",
+    "notFoundTitle": "Pagina niet gevonden",
+    "notFoundBody": "Het adres is misschien verkeerd getypt, of de pagina is verplaatst.",
+    "backToStart": "Terug naar het begin"
+  },
+  "validation": {
+    "emailRequired": "Vul je e-mailadres in.",
+    "emailTooLong": "Gebruik een e-mailadres van maximaal 254 tekens.",
+    "emailInvalid": "Vul een e-mailadres in zoals name@example.com.",
+    "passwordTooShort": "Gebruik minstens {min} tekens.",
+    "passwordTooLong": "Gebruik maximaal {max} tekens.",
+    "passwordRequired": "Vul je wachtwoord in.",
+    "nameRequired": "Vul je naam in.",
+    "nameTooLong": "Gebruik maximaal 100 tekens.",
+    "confirmPasswordRequired": "Typ het nieuwe wachtwoord nog een keer.",
+    "passwordsDiffer": "De wachtwoorden komen niet overeen. Typ twee keer hetzelfde wachtwoord.",
+    "passwordUnchanged": "Kies een ander wachtwoord dan je huidige.",
+    "signInMethod": "Kies hoe je wilt inloggen.",
+    "totpRequired": "Vul de 6-cijferige code uit je authenticator-app in.",
+    "totpDigits": "Vul alle 6 cijfers uit je authenticator-app in.",
+    "backupCodeRequired": "Vul een van je back-upcodes in.",
+    "backupCodeFormat": "Vul een back-upcode in zoals Ab3dE-f9Hk2, met het streepje.",
+    "consentDecision": "Kies Toestaan of Weigeren."
+  },
+  "errors": {
+    "rateLimited": "Te veel pogingen. Wacht een minuut en probeer het dan opnieuw.",
+    "captcha": "Voltooi de beveiligingscontrole en probeer het dan opnieuw.",
+    "accountDisabled": "Dit account is uitgeschakeld. Denk je dat dit een vergissing is? Neem dan contact op met je beheerder.",
+    "ssoRequired": "Je bedrijf regelt hier het inloggen. Kies in plaats daarvan Inloggen met single sign-on.",
+    "loginIncorrect": "E-mailadres of wachtwoord is onjuist.",
+    "loginFailed": "We konden je niet inloggen. Probeer het zo opnieuw.",
+    "linkNotSent": "We konden de link niet versturen. Probeer het zo opnieuw.",
+    "passwordLength": "Gebruik {min} tot {max} tekens.",
+    "passwordNotChanged": "We konden je wachtwoord niet wijzigen. Probeer het zo opnieuw.",
+    "signUpFailed": "We konden je account niet aanmaken. Probeer het zo opnieuw.",
+    "socialUnavailable": "Deze manier van inloggen is niet beschikbaar.",
+    "socialUnreachable": "We konden deze inlogdienst niet bereiken. Probeer het zo opnieuw.",
+    "ssoNotHere": "Je organisatie logt hier niet in met single sign-on.",
+    "ssoUnreachable": "We konden de inlogpagina van je bedrijf niet bereiken. Probeer het zo opnieuw.",
+    "twoFactorMethod": "Kies hoe je wilt bevestigen.",
+    "totpMismatch": "Die code klopt niet. Controleer of de app dit account toont en probeer de huidige code.",
+    "backupCodeMismatch": "Die back-upcode klopt niet, of hij is al gebruikt.",
+    "twoFactorLocked": "Te veel verkeerde codes. Wacht voor je veiligheid 15 minuten en probeer het dan opnieuw.",
+    "codeCheckFailed": "We konden de code niet controleren. Probeer het zo opnieuw.",
+    "setupCodeMismatch": "Die code klopt niet. Controleer of de app dit account heeft toegevoegd en vul de huidige code in.",
+    "wrongPassword": "Dat is niet je wachtwoord.",
+    "wrongCurrentPassword": "Dat is niet je huidige wachtwoord.",
+    "tryAgain": "Dat is niet gelukt. Probeer het zo opnieuw.",
+    "consentFailed": "Je antwoord is niet aangekomen. Probeer het zo opnieuw.",
+    "consentRetry": "Je antwoord is niet aangekomen. Probeer het opnieuw."
+  },
+  "legal": {
+    "signIn": {
+      "both": "Door in te loggen ga je akkoord met de {terms} en het {privacy}.",
+      "termsOnly": "Door in te loggen ga je akkoord met de {terms}."
+    },
+    "signUp": {
+      "both": "Door een account aan te maken ga je akkoord met de {terms} en het {privacy}.",
+      "termsOnly": "Door een account aan te maken ga je akkoord met de {terms}."
+    },
+    "privacyOnly": "Lees in het {privacy} hoe je gegevens worden gebruikt.",
+    "terms": "gebruiksvoorwaarden",
+    "privacy": "privacybeleid"
+  },
+  "login": {
+    "pageTitle": "Inloggen",
+    "title": "Inloggen",
+    "description": "Gebruik je account bij {appName}.",
+    "magicLink": "Stuur me liever een inloglink",
+    "singleSignOn": "Inloggen met single sign-on",
+    "newHere": "Nieuw hier? {link}",
+    "createAccount": "Maak een account aan",
+    "email": "E-mailadres",
+    "password": "Wachtwoord",
+    "forgotPassword": "Wachtwoord vergeten?",
+    "rememberMe": "Ingelogd blijven op dit apparaat",
+    "submit": "Inloggen",
+    "submitting": "Bezig met inloggen…",
+    "unverifiedTitle": "Bevestig eerst je e-mailadres",
+    "unverifiedBody": "We hebben een nieuwe link gestuurd naar {email}. Open die en log daarna in."
+  },
+  "signUp": {
+    "pageTitle": "Account aanmaken",
+    "title": "Account aanmaken",
+    "description": "Eén account voor alle apps waarvoor je hier inlogt.",
+    "haveAccount": "Heb je al een account? {link}",
+    "signIn": "Inloggen",
+    "name": "Naam",
+    "email": "E-mailadres",
+    "password": "Wachtwoord",
+    "passwordHint": "Minstens {min} tekens.",
+    "submit": "Account aanmaken",
+    "submitting": "Account wordt aangemaakt…",
+    "sentTitle": "Check je e-mail",
+    "sentBody": "We hebben een link gestuurd naar {email}. Open die om je adres te bevestigen en je aanmelding af te ronden. De link werkt 60 minuten.",
+    "wrongAddress": "Verkeerd adres? {link}",
+    "useDifferentEmail": "Gebruik een ander e-mailadres"
+  },
+  "verifyEmail": {
+    "pageTitle": "Bevestig je e-mailadres",
+    "title": "Die link werkt niet",
+    "alreadyConfirmed": "Al bevestigd? {link}",
+    "signIn": "Inloggen",
+    "expiredTitle": "De link is verlopen of al gebruikt",
+    "expiredBody": "Elke link werkt één keer, 60 minuten lang. Vul je e-mailadres in en we sturen je een nieuwe.",
+    "email": "E-mailadres",
+    "submit": "Stuur een nieuwe link",
+    "submitting": "Bezig met versturen…",
+    "sentTitle": "Check je e-mail",
+    "sentBody": "Als {email} nog bevestigd moet worden, is er een nieuwe link onderweg."
+  },
+  "magicLink": {
+    "pageTitle": "Inloggen met een link",
+    "title": "Inloggen met een link",
+    "description": "We mailen je een link waarmee je inlogt, zonder wachtwoord.",
+    "usePassword": "Toch liever je wachtwoord? {link}",
+    "signIn": "Inloggen",
+    "failedTitle": "Die link werkt niet",
+    "failedBody": "Elke link werkt één keer, 5 minuten lang. Vraag hieronder een nieuwe aan.",
+    "sentTitle": "Check je e-mail",
+    "sentBody": "Als {email} een account heeft, hebben we er een inloglink naartoe gestuurd. Die werkt één keer, 5 minuten lang, in deze browser of een andere.",
+    "nothingArrived": "Niets ontvangen? {link}",
+    "tryAgain": "Probeer het opnieuw",
+    "email": "E-mailadres",
+    "emailHint": "Accounts met tweestapsverificatie loggen in met hun wachtwoord.",
+    "submit": "Mail me een link",
+    "submitting": "Bezig met versturen…"
+  },
+  "forgotPassword": {
+    "pageTitle": "Wachtwoord opnieuw instellen",
+    "title": "Wachtwoord opnieuw instellen",
+    "description": "Vul je e-mailadres in en we sturen je een link om een nieuw wachtwoord te kiezen.",
+    "remembered": "Weet je het weer? {link}",
+    "signIn": "Inloggen",
+    "sentTitle": "Check je e-mail",
+    "sentBody": "Als {email} een account heeft, hebben we er een link naartoe gestuurd om een nieuw wachtwoord te kiezen. Die werkt één keer, 15 minuten lang.",
+    "nothingArrived": "Niets ontvangen? {link}",
+    "tryAgain": "Probeer het opnieuw",
+    "email": "E-mailadres",
+    "submit": "Stuur resetlink",
+    "submitting": "Bezig met versturen…"
+  },
+  "resetPassword": {
+    "pageTitle": "Kies een nieuw wachtwoord",
+    "title": "Kies een nieuw wachtwoord",
+    "invalidTitle": "Die link werkt niet",
+    "getNewLink": "Vraag een nieuwe link aan",
+    "invalidAlertTitle": "De link is verlopen of al gebruikt",
+    "invalidAlertBody": "Elke link werkt één keer, 15 minuten lang. Vraag een nieuwe aan en gebruik de nieuwste e-mail.",
+    "doneTitle": "Je wachtwoord is gewijzigd",
+    "doneBody": "Voor de veiligheid ben je overal uitgelogd. Log in met je nieuwe wachtwoord.",
+    "continue": "Doorgaan",
+    "expiredTitle": "Deze link is verlopen of al gebruikt",
+    "expiredBody": "Elke link werkt één keer, 15 minuten lang. {link}",
+    "newPassword": "Nieuw wachtwoord",
+    "passwordHint": "Minstens {min} tekens.",
+    "confirmPassword": "Typ het nog een keer",
+    "submit": "Wachtwoord wijzigen",
+    "submitting": "Wachtwoord wordt gewijzigd…"
+  },
+  "socialSignIn": {
+    "continueWith": "Doorgaan met {provider}",
+    "orEmail": "of gebruik je e-mailadres",
+    "takingYouTo": "We sturen je naar {provider}",
+    "problems": {
+      "twoFactor": {
+        "title": "Tweestapsverificatie staat aan",
+        "text": "Je account vraagt om een code uit je authenticator-app. Log in met je wachtwoord en daarna met de code."
+      },
+      "unverified": {
+        "title": "Bevestig eerst je e-mailadres",
+        "text": "We hebben een link gestuurd naar het adres dat je account ons heeft gegeven. Open die en log daarna opnieuw in."
+      },
+      "notLinked": {
+        "title": "Je hebt al een account",
+        "text": "Er bestaat al een account met dit e-mailadres, en we konden niet bevestigen dat de andere inlogmethode van jou is. Log in plaats daarvan in met je wachtwoord."
+      },
+      "noEmail": {
+        "title": "",
+        "text": "Dat account heeft geen e-mailadres gedeeld, en we hebben er een nodig. Probeer een andere manier om in te loggen."
+      },
+      "cancelled": {
+        "title": "",
+        "text": "Inloggen is geannuleerd. Kies een manier om in te loggen."
+      },
+      "disabled": {
+        "title": "Dit account is uitgeschakeld",
+        "text": "Dit account is uitgeschakeld. Denk je dat dit een vergissing is? Neem dan contact op met je beheerder."
+      },
+      "ssoRequired": {
+        "title": "Gebruik single sign-on",
+        "text": "Je bedrijf regelt hier het inloggen. Kies in plaats daarvan Inloggen met single sign-on."
+      },
+      "general": {
+        "title": "",
+        "text": "We konden je niet op die manier inloggen. Probeer het opnieuw, of gebruik je e-mailadres en wachtwoord."
+      }
+    }
+  },
+  "ssoSignIn": {
+    "pageTitle": "Inloggen met single sign-on",
+    "title": "Inloggen met single sign-on",
+    "description": "Regelt je bedrijf het inloggen? Gebruik dan je werk-e-mailadres.",
+    "usePassword": "Toch liever je wachtwoord? {link}",
+    "signIn": "Inloggen",
+    "workEmail": "Werk-e-mailadres",
+    "workEmailHint": "We sturen je naar de inlogpagina van je bedrijf.",
+    "submit": "Doorgaan",
+    "submitting": "Je bedrijf zoeken…",
+    "takingYouTo": "We sturen je naar {provider}",
+    "problems": {
+      "disabled": {
+        "title": "",
+        "text": "Inloggen via je bedrijf is nu niet beschikbaar. Neem contact op met je beheerder."
+      },
+      "notProvisioned": {
+        "title": "Je hebt hier nog geen account",
+        "text": "Je bedrijf regelt het inloggen, maar alleen voor mensen die het heeft toegevoegd. Neem contact op met je beheerder."
+      },
+      "notLinked": {
+        "title": "Je hebt al een account",
+        "text": "Er bestaat al een account met dit e-mailadres, en we konden niet bevestigen dat het het account is waarmee je bedrijf je laat inloggen. Log in plaats daarvan in met je wachtwoord."
+      },
+      "cancelled": {
+        "title": "",
+        "text": "Inloggen is geannuleerd."
+      },
+      "accountDisabled": {
+        "title": "Dit account is uitgeschakeld",
+        "text": "Dit account is uitgeschakeld. Denk je dat dit een vergissing is? Neem dan contact op met je beheerder."
+      },
+      "general": {
+        "title": "",
+        "text": "We konden je niet via je bedrijf inloggen. Probeer het opnieuw, of neem contact op met je beheerder."
+      }
+    }
+  },
+  "twoFactor": {
+    "pageTitle": "Tweestapsverificatie",
+    "title": "Tweestapsverificatie",
+    "description": "Je wachtwoord klopt. Bevestig nu dat jij het bent.",
+    "notYou": "Niet jij, of een ander account? {link}",
+    "signInAgain": "Log opnieuw in",
+    "methods": "Hoe je bevestigt",
+    "app": "Authenticator-app",
+    "backup": "Back-upcode",
+    "expiredTitle": "Je inlogpoging is verlopen",
+    "expiredBody": "De tweede stap moet binnen 10 minuten na de eerste volgen. {link}",
+    "appCode": "Code uit je authenticator-app",
+    "appCodeHint": "Die verandert elke 30 seconden.",
+    "backupCode": "Back-upcode",
+    "backupCodeHint": "Elke back-upcode werkt één keer.",
+    "trustDevice": "30 dagen niet meer vragen op dit apparaat",
+    "submit": "Verifiëren",
+    "submitting": "Bezig met controleren…"
+  },
+  "twoFactorSettings": {
+    "title": "Tweestapsverificatie",
+    "description": "Een code uit een authenticator-app, gevraagd na je wachtwoord.",
+    "on": "Aan",
+    "off": "Uit",
+    "required": "Verplicht",
+    "requiredOn": "Het is verplicht voor je account, dus het blijft aan. Bewaar je back-upcodes op een veilige plek: met elke code kun je één keer inloggen als je je telefoon kwijtraakt.",
+    "requiredOff": "Je account vereist het. Stel het in om verder te gaan: zolang het niet aan staat, is dit de enige pagina die je kunt gebruiken en kunnen apps je niet laten inloggen.",
+    "optionalOn": "Bewaar je back-upcodes op een veilige plek: met elke code kun je één keer inloggen als je je telefoon kwijtraakt.",
+    "optionalOff": "Zet het aan, zodat een gestolen wachtwoord niet genoeg is om in je account te komen.",
+    "setUp": "Tweestapsverificatie instellen",
+    "newBackupCodes": "Nieuwe back-upcodes",
+    "turnOff": "Uitzetten",
+    "yourPassword": "Je wachtwoord",
+    "cancel": "Annuleren",
+    "setupTitle": "Tweestapsverificatie instellen",
+    "setupDescription": "Je hebt een authenticator-app nodig, zoals 1Password, Google Authenticator of Authy. Bevestig eerst je wachtwoord.",
+    "continue": "Doorgaan",
+    "checking": "Bezig met controleren…",
+    "scanTitle": "Voeg dit account toe aan je app",
+    "scanDescription": "Scan de code met je authenticator-app, of typ de instelsleutel erin. Vul daarna de 6-cijferige code in die de app toont.",
+    "qrLabel": "Voeg {appName} toe aan je authenticator-app",
+    "setupKey": "Instelsleutel",
+    "setupKeyHint": "Tijdgebaseerd, 6 cijfers, elke 30 seconden.",
+    "appCode": "Code uit de app",
+    "appCodeHint": "Tweestapsverificatie gaat aan zodra deze code is geaccepteerd.",
+    "turnOn": "Tweestapsverificatie aanzetten",
+    "saveTitle": "Bewaar je back-upcodes",
+    "saveDescription": "Als je je telefoon kwijtraakt, kun je met elk van deze codes één keer inloggen in plaats van met een code uit de app. Ze worden niet nog een keer getoond.",
+    "isOn": "Tweestapsverificatie staat aan.",
+    "saved": "Ik heb ze bewaard",
+    "turnedOn": "Tweestapsverificatie staat aan",
+    "turnedOff": "Tweestapsverificatie staat uit",
+    "newCodesTitle": "Nieuwe back-upcodes aanvragen",
+    "newCodesDescription": "Je huidige back-upcodes werken dan niet meer. Bevestig je wachtwoord om door te gaan.",
+    "newCodesDoneTitle": "Bewaar je nieuwe back-upcodes",
+    "newCodesDoneDescription": "Je oude back-upcodes werken niet meer. Deze worden niet nog een keer getoond.",
+    "getNewCodes": "Nieuwe codes aanvragen",
+    "generating": "Bezig met aanmaken…",
+    "disableTitle": "Tweestapsverificatie uitzetten?",
+    "disableDescription": "Voor inloggen is dan alleen je wachtwoord nodig, en je back-upcodes werken niet meer.",
+    "disableSubmit": "Tweestapsverificatie uitzetten",
+    "disabling": "Bezig met uitzetten…",
+    "codesHeading": "Back-upcodes voor {appName}. Elke code werkt één keer.",
+    "codesLabel": "Back-upcodes",
+    "copy": "Kopiëren",
+    "download": "Downloaden",
+    "copied": "Back-upcodes gekopieerd",
+    "copyFailed": "Kopiëren is niet gelukt. Selecteer de codes en kopieer ze zelf.",
+    "continueTitleOn": "Tweestapsverificatie staat aan",
+    "continueTitleNotYet": "Tweestapsverificatie staat nog niet aan",
+    "continueBodyOn": "Je kunt verder met inloggen bij de app die je hierheen stuurde.",
+    "continueBodyNotYet": "Rond het instellen af en ga dan verder.",
+    "continueToApp": "Verder naar de app",
+    "continuing": "Bezig met doorgaan…"
+  },
+  "consent": {
+    "pageTitle": "Toegang toestaan",
+    "invalidTitle": "Niets om goed te keuren",
+    "invalidBody": "Deze link is geen verzoek van een app, of de app bestaat niet meer. Ga terug naar de app en log daar in.",
+    "expiredTitle": "Dit verzoek is verlopen",
+    "expiredBody": "Het is 10 minuten geldig. Begin opnieuw om een nieuw verzoek van de app te krijgen.",
+    "restart": "Opnieuw beginnen",
+    "title": "Mag {client} je account gebruiken?",
+    "description": "{client} vraagt het volgende van je account bij {appName}:",
+    "deny": "Weigeren",
+    "allow": "Toestaan",
+    "sending": "Bezig met versturen…",
+    "signedInAs": "Ingelogd als {email}. {switch}",
+    "useAnotherAccount": "Een ander account gebruiken",
+    "scopes": {
+      "openid": {
+        "title": "Weten dat jij het bent",
+        "description": "Je account-ID bij {appName}, zodat de app je de volgende keer herkent."
+      },
+      "profile": {
+        "title": "Je naam en foto",
+        "description": "Zoals ze in je account staan."
+      },
+      "email": {
+        "title": "Je e-mailadres",
+        "description": "En of je het hebt bevestigd."
+      },
+      "offline_access": {
+        "title": "Verbonden blijven",
+        "description": "Toegang houden terwijl je weg bent, tot je uitlogt bij de app of de app verwijdert."
+      },
+      "api": {
+        "title": "Namens jou handelen in {scope}",
+        "description": "Lezen en wijzigen wat jij daar kunt, met je eigen rechten, zolang je bent ingelogd."
+      }
+    },
+    "returnNotice": {
+      "site": "Daarna ga je terug naar {host}.",
+      "thisDevice": "Daarna ga je terug naar een app op dit apparaat, op {host}.",
+      "app": "Daarna ga je terug naar de app die links met {scheme} opent.",
+      "notAddedTitle": "Je beheerders hebben deze app niet toegevoegd",
+      "fromHost": "De app zegt dat hij van {host} komt.",
+      "registeredItself": "De app heeft zichzelf hier geregistreerd, dus de naam is alleen hoe hij zichzelf noemt.",
+      "otherSite": "De app stuurt je terug naar een andere site, {host}.",
+      "runsOnDevice": "De app draait op dit apparaat: sta hem alleen toe als je hem net zelf hebt gestart, vanuit een app die je vertrouwt.",
+      "trustedOnly": "Sta de app alleen toe als je dit vanuit een app hebt gestart die je vertrouwt."
+    }
+  },
+  "shell": {
+    "myProfile": "Mijn profiel",
+    "admin": "Beheer",
+    "waiting": "wachtend",
+    "signOut": "Uitloggen",
+    "signingOut": "Bezig met uitloggen…"
+  },
+  "profile": {
+    "pageTitle": "Mijn profiel",
+    "sessionsPageTitle": "Sessies",
+    "settings": "Profielinstellingen",
+    "tabs": {
+      "password": "Wachtwoord",
+      "twoFactor": "Tweestapsverificatie",
+      "sessions": "Sessies"
+    },
+    "memberSince": "Lid sinds",
+    "twoFactor": "Tweestapsverificatie",
+    "on": "Aan",
+    "off": "Uit",
+    "signsInWith": "Logt in met",
+    "passwordMethod": "Wachtwoord",
+    "admin": "Beheerder",
+    "signedInAs": "Ingelogd als {email}.",
+    "passwordTitle": "Wachtwoord",
+    "passwordDescription": "Als je het wijzigt, word je op alle andere apparaten uitgelogd.",
+    "noPasswordDescription": "Je logt in met {providers}. Voeg een wachtwoord toe om ook met je e-mailadres in te loggen, en om tweestapsverificatie aan te zetten.",
+    "setPassword": "Wachtwoord instellen",
+    "linkedTitle": "Gekoppelde accounts",
+    "linkedDescription": "Gekoppeld de eerste keer dat je ermee inlogde, aan hetzelfde e-mailadres.",
+    "twoFactorTitle": "Tweestapsverificatie",
+    "twoFactorNeedsPassword": "Bij het aanzetten wordt om je wachtwoord gevraagd, dus voeg eerst een wachtwoord toe.",
+    "changedTitle": "Wachtwoord gewijzigd",
+    "changedBody": "Je bent op alle andere apparaten uitgelogd.",
+    "currentPassword": "Huidig wachtwoord",
+    "newPassword": "Nieuw wachtwoord",
+    "passwordHint": "Minstens {min} tekens.",
+    "confirmPassword": "Typ het nog een keer",
+    "changePassword": "Wachtwoord wijzigen",
+    "changing": "Bezig met wijzigen…",
+    "sessionsTitle": "Waar je bent ingelogd",
+    "sessionsDescription": "Log een apparaat uit dat je niet herkent, en wijzig daarna je wachtwoord.",
+    "loadingSessions": "Je sessies worden geladen",
+    "sessionsFailed": "Je sessies konden niet worden geladen",
+    "signOut": "Uitloggen",
+    "signingOut": "Bezig met uitloggen…",
+    "signedOutOf": "Uitgelogd op {device}",
+    "revokeFailed": "Die sessie kon niet worden uitgelogd",
+    "tryAgainLater": "Probeer het zo opnieuw.",
+    "signOutEverywhere": "Overal uitloggen",
+    "everywhereTitle": "Overal uitloggen?",
+    "everywhereBody": "Elk apparaat dat op je account is ingelogd, wordt uitgelogd, ook dit apparaat. Toegang die je aan apps hebt gegeven, verandert niet.",
+    "staySignedIn": "Ingelogd blijven",
+    "languageTitle": "Taal",
+    "languageDescription": "De taal van deze pagina's en van de e-mails die we je sturen.",
+    "languageLabel": "Taal",
+    "save": "Opslaan",
+    "saving": "Bezig met opslaan…",
+    "languageSaved": "Taal opgeslagen",
+    "sessionsSummary": "{first}–{last} van {total} sessies",
+    "sessionsPages": "Pagina's met sessies"
+  },
+  "sessionList": {
+    "thisDevice": "Dit apparaat",
+    "activity": "Ingelogd {signedIn}, laatst actief {lastActive}",
+    "deviceOn": "{browser} op {system}",
+    "unknownDevice": "Onbekend apparaat"
+  },
+  "pagination": {
+    "page": "Pagina {page}"
+  },
+  "sectionError": {
+    "body": "Er is niets gewijzigd, en het is veilig om het opnieuw te proberen.",
+    "reference": "Blijft dit gebeuren? Noem dan referentie {digest}.",
+    "retry": "Opnieuw proberen"
+  },
+  "emails": {
+    "layout": {
+      "buttonNotWorking": "Werkt de knop niet? Plak dit adres in je browser:",
+      "ignoreIfNotYou": "Heb je hier niet om gevraagd? Dan kun je deze e-mail negeren.",
+      "minutes": {
+        "one": "1 minuut",
+        "other": "{count} minuten"
+      },
+      "askAdmin": "Denk je dat dit een vergissing is? Neem dan contact op met je beheerder."
+    },
+    "verifyEmail": {
+      "subject": "Bevestig je e-mailadres",
+      "text": "Bevestig je e-mailadres om het aanmaken van je account bij {appName} af te ronden.",
+      "action": "E-mailadres bevestigen",
+      "note": "De link werkt één keer, {minutes} lang."
+    },
+    "resetPassword": {
+      "subject": "Stel je wachtwoord opnieuw in",
+      "text": "Iemand heeft gevraagd om het wachtwoord van je account bij {appName} opnieuw in te stellen.",
+      "action": "Kies een nieuw wachtwoord",
+      "note": "De link werkt één keer, {minutes} lang. Als je je wachtwoord opnieuw instelt, word je overal uitgelogd."
+    },
+    "magicLink": {
+      "subject": "Je inloglink",
+      "text": "Gebruik deze link om in te loggen bij {appName}.",
+      "action": "Inloggen",
+      "note": "De link werkt één keer, {minutes} lang."
+    },
+    "existingAccount": {
+      "subject": "Je hebt al een account",
+      "preview": "Iemand probeerde met dit e-mailadres een account bij {appName} aan te maken.",
+      "text": "Iemand probeerde met dit e-mailadres een account bij {appName} aan te maken, maar dit adres heeft er al een. Er is geen nieuw account aangemaakt.",
+      "action": "Inloggen",
+      "forgotPassword": "Wachtwoord vergeten? Kies een nieuw wachtwoord op"
+    },
+    "accountDisabled": {
+      "subject": "Je account is uitgeschakeld",
+      "preview": "Een beheerder heeft je account bij {appName} uitgeschakeld.",
+      "text": "Een beheerder heeft je account bij {appName} uitgeschakeld. Je bent overal uitgelogd, en apps waarbij je met dit account bent ingelogd, kunnen niet langer namens jou handelen.",
+      "until": "Je kunt vanaf {until} weer inloggen.",
+      "untilEnabled": "Je kunt pas weer inloggen als een beheerder je account weer inschakelt."
+    },
+    "accountEnabled": {
+      "subject": "Je account is weer ingeschakeld",
+      "preview": "Je kunt weer inloggen bij {appName}.",
+      "text": "Een beheerder heeft je account bij {appName} weer ingeschakeld. Je kunt inloggen zoals voorheen.",
+      "action": "Inloggen"
+    },
+    "accountDeleted": {
+      "subject": "Je account is verwijderd",
+      "preview": "Je account bij {appName} is verwijderd.",
+      "text": "Een beheerder heeft je account bij {appName} verwijderd. Je profiel, inlogmethoden, sessies en de toegang die je aan apps hebt gegeven, zijn verwijderd en kunnen niet worden hersteld.",
+      "note": "Denk je dat dit een vergissing is? Neem dan contact op met je beheerder. Je kunt je opnieuw aanmelden met dit e-mailadres."
+    },
+    "twoFactorReset": {
+      "subject": "Tweestapsverificatie is uitgezet",
+      "preview": "Een beheerder heeft tweestapsverificatie uitgezet voor je account bij {appName}.",
+      "text": "Een beheerder heeft tweestapsverificatie uitgezet voor je account bij {appName}. Je authenticator-app en back-upcodes werken er niet meer voor.",
+      "required": "Het is verplicht voor je account, dus je stelt het opnieuw in de volgende keer dat je inlogt.",
+      "optional": "Stel het opnieuw in om je account veilig te houden.",
+      "action": "Tweestapsverificatie instellen",
+      "note": "Heb je hier niet om gevraagd? Laat het je beheerder dan meteen weten: iemand probeert misschien in je account te komen."
+    }
+  }
+}

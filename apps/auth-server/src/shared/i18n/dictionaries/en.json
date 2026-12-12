@@ -1,0 +1,553 @@
+{
+  "common": {
+    "appearance": {
+      "label": "Appearance",
+      "mode": "Mode",
+      "theme": "Theme",
+      "modes": {
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark"
+      },
+      "presets": {
+        "default": "Default",
+        "ink": "Ink",
+        "ledger": "Ledger",
+        "meadow": "Meadow",
+        "ember": "Ember",
+        "high-contrast": "High contrast"
+      }
+    },
+    "language": {
+      "label": "Language"
+    },
+    "pauseBackground": "Pause the background",
+    "opensInNewTab": "(opens in a new tab)",
+    "skipToContent": "Skip to content",
+    "mainNavigation": "Main",
+    "loading": "Loading",
+    "close": "Close",
+    "leaving": {
+      "title": "Taking you back to the app",
+      "body": "If nothing happens, continue yourself.",
+      "continue": "Continue"
+    },
+    "turnstileFailed": "The security check didn't load. Check your connection, then reload the page.",
+    "requestExpired": {
+      "title": "This sign-in request has expired",
+      "body": "Requests from apps are valid for 10 minutes. Start again to get a fresh one.",
+      "restart": "Start again"
+    },
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "codeCharacter": "Character {position} of {length}",
+    "menu": "Menu",
+    "notification": "Notification",
+    "pagination": "Pagination",
+    "previous": "Previous",
+    "next": "Next",
+    "morePages": "More pages",
+    "errorTitle": "Something went wrong",
+    "errorBody": "Try again in a moment.",
+    "errorReference": "If it keeps happening, quote reference {digest}.",
+    "tryAgain": "Try again",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The address may be mistyped, or the page has moved.",
+    "backToStart": "Back to the start"
+  },
+  "validation": {
+    "emailRequired": "Enter your email address.",
+    "emailTooLong": "Use an email address of at most 254 characters.",
+    "emailInvalid": "Enter an email address like name@example.com.",
+    "passwordTooShort": "Use at least {min} characters.",
+    "passwordTooLong": "Use at most {max} characters.",
+    "passwordRequired": "Enter your password.",
+    "nameRequired": "Enter your name.",
+    "nameTooLong": "Use at most 100 characters.",
+    "confirmPasswordRequired": "Type the new password again.",
+    "passwordsDiffer": "The passwords don't match. Type the same password twice.",
+    "passwordUnchanged": "Choose a password different from the current one.",
+    "signInMethod": "Choose a way to sign in.",
+    "totpRequired": "Enter the 6-digit code from your authenticator app.",
+    "totpDigits": "Enter all 6 digits from your authenticator app.",
+    "backupCodeRequired": "Enter one of your backup codes.",
+    "backupCodeFormat": "Enter a backup code like Ab3dE-f9Hk2, with the dash.",
+    "consentDecision": "Choose Allow or Deny."
+  },
+  "errors": {
+    "rateLimited": "Too many attempts. Wait a minute, then try again.",
+    "captcha": "Complete the security check, then try again.",
+    "accountDisabled": "This account is disabled. If you think that's a mistake, ask your administrator.",
+    "ssoRequired": "Your company signs you in here. Use Sign in with single sign-on instead.",
+    "loginIncorrect": "Email or password is incorrect.",
+    "loginFailed": "We couldn't sign you in. Try again in a moment.",
+    "linkNotSent": "We couldn't send the link. Try again in a moment.",
+    "passwordLength": "Use {min} to {max} characters.",
+    "passwordNotChanged": "We couldn't change your password. Try again in a moment.",
+    "signUpFailed": "We couldn't create your account. Try again in a moment.",
+    "socialUnavailable": "That way of signing in isn't available.",
+    "socialUnreachable": "We couldn't reach that sign-in. Try again in a moment.",
+    "ssoNotHere": "Your organization doesn't sign in here with single sign-on.",
+    "ssoUnreachable": "We couldn't reach your company's sign-in. Try again in a moment.",
+    "twoFactorMethod": "Choose how to confirm.",
+    "totpMismatch": "That code didn't match. Check the app shows this account, and try the current code.",
+    "backupCodeMismatch": "That backup code didn't match, or it was already used.",
+    "twoFactorLocked": "Too many wrong codes. For your safety, wait 15 minutes, then try again.",
+    "codeCheckFailed": "We couldn't check the code. Try again in a moment.",
+    "setupCodeMismatch": "That code didn't match. Check the app added this account, and enter its current code.",
+    "wrongPassword": "That isn't your password.",
+    "wrongCurrentPassword": "That isn't your current password.",
+    "tryAgain": "That didn't work. Try again in a moment.",
+    "consentFailed": "Your answer didn't go through. Try again in a moment.",
+    "consentRetry": "Your answer didn't go through. Try again."
+  },
+  "legal": {
+    "signIn": {
+      "both": "By signing in, you agree to the {terms} and the {privacy}.",
+      "termsOnly": "By signing in, you agree to the {terms}."
+    },
+    "signUp": {
+      "both": "By creating an account, you agree to the {terms} and the {privacy}.",
+      "termsOnly": "By creating an account, you agree to the {terms}."
+    },
+    "privacyOnly": "See the {privacy} for how your data is used.",
+    "terms": "terms of service",
+    "privacy": "privacy policy"
+  },
+  "login": {
+    "pageTitle": "Sign in",
+    "title": "Sign in",
+    "description": "Use your {appName} account.",
+    "magicLink": "Email me a sign-in link instead",
+    "singleSignOn": "Sign in with single sign-on",
+    "newHere": "New here? {link}",
+    "createAccount": "Create an account",
+    "email": "Email",
+    "password": "Password",
+    "forgotPassword": "Forgot your password?",
+    "rememberMe": "Keep me signed in on this device",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "unverifiedTitle": "Confirm your email first",
+    "unverifiedBody": "We sent a new link to {email}. Open it, then sign in."
+  },
+  "signUp": {
+    "pageTitle": "Create an account",
+    "title": "Create an account",
+    "description": "One account for every app that signs you in here.",
+    "haveAccount": "Already have an account? {link}",
+    "signIn": "Sign in",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least {min} characters.",
+    "submit": "Create account",
+    "submitting": "Creating account…",
+    "sentTitle": "Check your email",
+    "sentBody": "We sent a link to {email}. Open it to confirm your address and finish signing up. It works for 60 minutes.",
+    "wrongAddress": "Wrong address? {link}",
+    "useDifferentEmail": "Use a different email"
+  },
+  "verifyEmail": {
+    "pageTitle": "Confirm your email",
+    "title": "That link didn't work",
+    "alreadyConfirmed": "Already confirmed? {link}",
+    "signIn": "Sign in",
+    "expiredTitle": "The link has expired or was already used",
+    "expiredBody": "Each link works once, for 60 minutes. Enter your email and we'll send a new one.",
+    "email": "Email",
+    "submit": "Send a new link",
+    "submitting": "Sending…",
+    "sentTitle": "Check your email",
+    "sentBody": "If {email} is waiting to be confirmed, a new link is on its way."
+  },
+  "magicLink": {
+    "pageTitle": "Sign in with a link",
+    "title": "Sign in with a link",
+    "description": "We'll email you a link that signs you in, no password needed.",
+    "usePassword": "Rather use your password? {link}",
+    "signIn": "Sign in",
+    "failedTitle": "That link didn't work",
+    "failedBody": "Each link works once, for 5 minutes. Ask for a new one below.",
+    "sentTitle": "Check your email",
+    "sentBody": "If {email} has an account, we sent it a sign-in link. It works once, for 5 minutes, in this browser or any other.",
+    "nothingArrived": "Nothing arrived? {link}",
+    "tryAgain": "Try again",
+    "email": "Email",
+    "emailHint": "Accounts with two-factor authentication sign in with their password.",
+    "submit": "Email me a link",
+    "submitting": "Sending…"
+  },
+  "forgotPassword": {
+    "pageTitle": "Reset your password",
+    "title": "Reset your password",
+    "description": "Enter your email and we'll send you a link to choose a new one.",
+    "remembered": "Remembered it? {link}",
+    "signIn": "Sign in",
+    "sentTitle": "Check your email",
+    "sentBody": "If {email} has an account, we sent it a link to choose a new password. It works once, for 15 minutes.",
+    "nothingArrived": "Nothing arrived? {link}",
+    "tryAgain": "Try again",
+    "email": "Email",
+    "submit": "Send reset link",
+    "submitting": "Sending…"
+  },
+  "resetPassword": {
+    "pageTitle": "Choose a new password",
+    "title": "Choose a new password",
+    "invalidTitle": "That link didn't work",
+    "getNewLink": "Get a new link",
+    "invalidAlertTitle": "The link has expired or was already used",
+    "invalidAlertBody": "Each link works once, for 15 minutes. Ask for a new one and use the latest email.",
+    "doneTitle": "Your password is changed",
+    "doneBody": "For safety you've been signed out everywhere. Sign in with your new password.",
+    "continue": "Continue",
+    "expiredTitle": "This link has expired or was already used",
+    "expiredBody": "Each link works once, for 15 minutes. {link}",
+    "newPassword": "New password",
+    "passwordHint": "At least {min} characters.",
+    "confirmPassword": "Type it again",
+    "submit": "Change password",
+    "submitting": "Changing password…"
+  },
+  "socialSignIn": {
+    "continueWith": "Continue with {provider}",
+    "orEmail": "or use your email",
+    "takingYouTo": "Taking you to {provider}",
+    "problems": {
+      "twoFactor": {
+        "title": "Two-factor authentication is on",
+        "text": "Your account asks for a code from your authenticator app. Sign in with your password, then the code."
+      },
+      "unverified": {
+        "title": "Confirm your email first",
+        "text": "We sent a link to the address your account gave us. Open it, then sign in again."
+      },
+      "notLinked": {
+        "title": "You already have an account",
+        "text": "An account with this email exists, and we couldn't confirm the other sign-in is yours. Sign in with your password instead."
+      },
+      "noEmail": {
+        "title": "",
+        "text": "That account didn't share an email address, and we need one. Try another way to sign in."
+      },
+      "cancelled": {
+        "title": "",
+        "text": "Sign-in was cancelled. Choose a way to sign in."
+      },
+      "disabled": {
+        "title": "This account is disabled",
+        "text": "This account is disabled. If you think that's a mistake, ask your administrator."
+      },
+      "ssoRequired": {
+        "title": "Use single sign-on",
+        "text": "Your company signs you in here. Use Sign in with single sign-on instead."
+      },
+      "general": {
+        "title": "",
+        "text": "We couldn't sign you in that way. Try again, or use your email and password."
+      }
+    }
+  },
+  "ssoSignIn": {
+    "pageTitle": "Sign in with single sign-on",
+    "title": "Sign in with single sign-on",
+    "description": "If your company signs you in, use your work email.",
+    "usePassword": "Rather use your password? {link}",
+    "signIn": "Sign in",
+    "workEmail": "Work email",
+    "workEmailHint": "We'll send you to your company's sign-in page.",
+    "submit": "Continue",
+    "submitting": "Finding your company…",
+    "takingYouTo": "Taking you to {provider}",
+    "problems": {
+      "disabled": {
+        "title": "",
+        "text": "Signing in through your company isn't available right now. Ask your administrator."
+      },
+      "notProvisioned": {
+        "title": "You don't have an account here yet",
+        "text": "Your company signs you in, but only people it added can. Ask your administrator."
+      },
+      "notLinked": {
+        "title": "You already have an account",
+        "text": "An account with this email exists, and we couldn't confirm it's the one your company signs in. Sign in with your password instead."
+      },
+      "cancelled": {
+        "title": "",
+        "text": "Sign-in was cancelled."
+      },
+      "accountDisabled": {
+        "title": "This account is disabled",
+        "text": "This account is disabled. If you think that's a mistake, ask your administrator."
+      },
+      "general": {
+        "title": "",
+        "text": "We couldn't sign you in through your company. Try again, or ask your administrator."
+      }
+    }
+  },
+  "twoFactor": {
+    "pageTitle": "Two-factor authentication",
+    "title": "Two-factor authentication",
+    "description": "Your password was right. Now confirm it's you.",
+    "notYou": "Not you, or a different account? {link}",
+    "signInAgain": "Sign in again",
+    "methods": "How to confirm",
+    "app": "Authenticator app",
+    "backup": "Backup code",
+    "expiredTitle": "Your sign-in timed out",
+    "expiredBody": "The second step has to follow the first within 10 minutes. {link}",
+    "appCode": "Code from your authenticator app",
+    "appCodeHint": "It changes every 30 seconds.",
+    "backupCode": "Backup code",
+    "backupCodeHint": "Each backup code works once.",
+    "trustDevice": "Don't ask again on this device for 30 days",
+    "submit": "Verify",
+    "submitting": "Checking…"
+  },
+  "twoFactorSettings": {
+    "title": "Two-factor authentication",
+    "description": "A code from an authenticator app, asked for after your password.",
+    "on": "On",
+    "off": "Off",
+    "required": "Required",
+    "requiredOn": "It's required for your account, so it stays on. Keep your backup codes somewhere safe: each signs you in once if you lose your phone.",
+    "requiredOff": "Your account requires it. Set it up to go on: until it's on, this is the only page you can use, and apps can't sign you in.",
+    "optionalOn": "Keep your backup codes somewhere safe: each signs you in once if you lose your phone.",
+    "optionalOff": "Turn it on so a stolen password isn't enough to get into your account.",
+    "setUp": "Set up two-factor",
+    "newBackupCodes": "New backup codes",
+    "turnOff": "Turn off",
+    "yourPassword": "Your password",
+    "cancel": "Cancel",
+    "setupTitle": "Set up two-factor authentication",
+    "setupDescription": "You'll need an authenticator app, such as 1Password, Google Authenticator or Authy. First, confirm your password.",
+    "continue": "Continue",
+    "checking": "Checking…",
+    "scanTitle": "Add this account to your app",
+    "scanDescription": "Scan the code with your authenticator app, or type the setup key into it. Then enter the 6-digit code it shows.",
+    "qrLabel": "Add {appName} to your authenticator app",
+    "setupKey": "Setup key",
+    "setupKeyHint": "Time-based, 6 digits, every 30 seconds.",
+    "appCode": "Code from the app",
+    "appCodeHint": "Two-factor turns on once this code is accepted.",
+    "turnOn": "Turn on two-factor",
+    "saveTitle": "Save your backup codes",
+    "saveDescription": "If you lose your phone, each of these signs you in once instead of an app code. They won't be shown again.",
+    "isOn": "Two-factor authentication is on.",
+    "saved": "I've saved them",
+    "turnedOn": "Two-factor authentication is on",
+    "turnedOff": "Two-factor authentication is off",
+    "newCodesTitle": "Get new backup codes",
+    "newCodesDescription": "Your current backup codes will stop working. Confirm your password to continue.",
+    "newCodesDoneTitle": "Save your new backup codes",
+    "newCodesDoneDescription": "Your old backup codes no longer work. These won't be shown again.",
+    "getNewCodes": "Get new codes",
+    "generating": "Generating…",
+    "disableTitle": "Turn off two-factor authentication?",
+    "disableDescription": "Signing in will only need your password, and your backup codes will stop working.",
+    "disableSubmit": "Turn off two-factor",
+    "disabling": "Turning off…",
+    "codesHeading": "{appName} backup codes. Each works once.",
+    "codesLabel": "Backup codes",
+    "copy": "Copy",
+    "download": "Download",
+    "copied": "Backup codes copied",
+    "copyFailed": "Couldn't copy. Select the codes and copy them yourself.",
+    "continueTitleOn": "Two-factor is on",
+    "continueTitleNotYet": "Two-factor isn't on yet",
+    "continueBodyOn": "You can go on signing in to the app that sent you here.",
+    "continueBodyNotYet": "Finish setting it up, then continue.",
+    "continueToApp": "Continue to the app",
+    "continuing": "Continuing…"
+  },
+  "consent": {
+    "pageTitle": "Allow access",
+    "invalidTitle": "Nothing to approve",
+    "invalidBody": "This link isn't a request from an app, or the app no longer exists. Go back to the app and sign in from there.",
+    "expiredTitle": "This request has expired",
+    "expiredBody": "It's good for 10 minutes. Start again to get a fresh one from the app.",
+    "restart": "Start again",
+    "title": "Allow {client} to use your account?",
+    "description": "{client} is asking for this from your {appName} account:",
+    "deny": "Deny",
+    "allow": "Allow",
+    "sending": "Sending…",
+    "signedInAs": "Signed in as {email}. {switch}",
+    "useAnotherAccount": "Use another account",
+    "scopes": {
+      "openid": {
+        "title": "Know it's you",
+        "description": "Your {appName} account ID, so the app recognises you next time."
+      },
+      "profile": {
+        "title": "Your name and picture",
+        "description": "As they're set on your account."
+      },
+      "email": {
+        "title": "Your email address",
+        "description": "And whether you've confirmed it."
+      },
+      "offline_access": {
+        "title": "Stay connected",
+        "description": "Keep access while you're away, until you sign out of the app or remove it."
+      },
+      "api": {
+        "title": "Act for you in {scope}",
+        "description": "Read and change what you can there, with your own permissions, while you're signed in."
+      }
+    },
+    "returnNotice": {
+      "site": "Then you go back to {host}.",
+      "thisDevice": "Then you go back to an app on this device, at {host}.",
+      "app": "Then you go back to the app that opens {scheme} links.",
+      "notAddedTitle": "Your administrators haven't added this app",
+      "fromHost": "It says it's from {host}.",
+      "registeredItself": "It registered itself here, so its name is only what it calls itself.",
+      "otherSite": "It sends you back to another site, {host}.",
+      "runsOnDevice": "It runs on this device: allow it only if you've just started it yourself, from an app you trust.",
+      "trustedOnly": "Allow it only if you started this from an app you trust."
+    }
+  },
+  "shell": {
+    "myProfile": "My profile",
+    "admin": "Admin",
+    "waiting": "waiting",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…"
+  },
+  "profile": {
+    "pageTitle": "My profile",
+    "sessionsPageTitle": "Sessions",
+    "settings": "Profile settings",
+    "tabs": {
+      "password": "Password",
+      "twoFactor": "Two-factor",
+      "sessions": "Sessions"
+    },
+    "memberSince": "Member since",
+    "twoFactor": "Two-factor",
+    "on": "On",
+    "off": "Off",
+    "signsInWith": "Signs in with",
+    "passwordMethod": "Password",
+    "admin": "Admin",
+    "signedInAs": "Signed in as {email}.",
+    "passwordTitle": "Password",
+    "passwordDescription": "Changing it signs you out on every other device.",
+    "noPasswordDescription": "You sign in with {providers}. Add a password to sign in with your email too, and to turn on two-factor authentication.",
+    "setPassword": "Set a password",
+    "linkedTitle": "Linked accounts",
+    "linkedDescription": "Linked the first time you signed in with them, to the same email.",
+    "twoFactorTitle": "Two-factor authentication",
+    "twoFactorNeedsPassword": "It asks for your password before it turns on, so add a password first.",
+    "changedTitle": "Password changed",
+    "changedBody": "You've been signed out on every other device.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "passwordHint": "At least {min} characters.",
+    "confirmPassword": "Type it again",
+    "changePassword": "Change password",
+    "changing": "Changing…",
+    "sessionsTitle": "Where you're signed in",
+    "sessionsDescription": "Sign out a device you don't recognise, then change your password.",
+    "loadingSessions": "Loading your sessions",
+    "sessionsFailed": "Couldn't load your sessions",
+    "signOut": "Sign out",
+    "signingOut": "Signing out…",
+    "signedOutOf": "Signed out of {device}",
+    "revokeFailed": "Couldn't sign that session out",
+    "tryAgainLater": "Try again in a moment.",
+    "signOutEverywhere": "Sign out everywhere",
+    "everywhereTitle": "Sign out everywhere?",
+    "everywhereBody": "Every device signed in to your account is signed out, this one included. Access you've given to apps isn't changed.",
+    "staySignedIn": "Stay signed in",
+    "languageTitle": "Language",
+    "languageDescription": "The language of these pages, and of the emails we send you.",
+    "languageLabel": "Language",
+    "save": "Save",
+    "saving": "Saving…",
+    "languageSaved": "Language saved",
+    "sessionsSummary": "{first}–{last} of {total} sessions",
+    "sessionsPages": "Pages of sessions"
+  },
+  "sessionList": {
+    "thisDevice": "This device",
+    "activity": "Signed in {signedIn}, last active {lastActive}",
+    "deviceOn": "{browser} on {system}",
+    "unknownDevice": "Unknown device"
+  },
+  "pagination": {
+    "page": "Page {page}"
+  },
+  "sectionError": {
+    "body": "Nothing was changed, and trying again is safe.",
+    "reference": "If it keeps happening, quote reference {digest}.",
+    "retry": "Try again"
+  },
+  "emails": {
+    "layout": {
+      "buttonNotWorking": "Button not working? Paste this address into your browser:",
+      "ignoreIfNotYou": "If you didn't ask for this, you can ignore this email.",
+      "minutes": {
+        "one": "1 minute",
+        "other": "{count} minutes"
+      },
+      "askAdmin": "If you think this is a mistake, ask your administrator."
+    },
+    "verifyEmail": {
+      "subject": "Confirm your email address",
+      "text": "Confirm your email address to finish creating your {appName} account.",
+      "action": "Confirm email address",
+      "note": "The link works once, for {minutes}."
+    },
+    "resetPassword": {
+      "subject": "Reset your password",
+      "text": "Someone asked to reset the password for your {appName} account.",
+      "action": "Choose a new password",
+      "note": "The link works once, for {minutes}. Resetting signs you out everywhere."
+    },
+    "magicLink": {
+      "subject": "Your sign-in link",
+      "text": "Use this link to sign in to {appName}.",
+      "action": "Sign in",
+      "note": "The link works once, for {minutes}."
+    },
+    "existingAccount": {
+      "subject": "You already have an account",
+      "preview": "Someone tried to create a {appName} account with this email address.",
+      "text": "Someone tried to create a {appName} account with this email address, which already has one. No new account was made.",
+      "action": "Sign in",
+      "forgotPassword": "Forgot your password? Choose a new one at"
+    },
+    "accountDisabled": {
+      "subject": "Your account has been disabled",
+      "preview": "An administrator disabled your {appName} account.",
+      "text": "An administrator disabled your {appName} account. You've been signed out everywhere, and apps you signed in to with it can no longer act for you.",
+      "until": "You can sign in again from {until}.",
+      "untilEnabled": "You can't sign in until an administrator enables it again."
+    },
+    "accountEnabled": {
+      "subject": "Your account is enabled again",
+      "preview": "You can sign in to {appName} again.",
+      "text": "An administrator enabled your {appName} account again. You can sign in as before.",
+      "action": "Sign in"
+    },
+    "accountDeleted": {
+      "subject": "Your account has been deleted",
+      "preview": "Your {appName} account has been deleted.",
+      "text": "An administrator deleted your {appName} account. Your profile, sign-in methods, sessions and the access you gave apps have been removed, and can't be brought back.",
+      "note": "If you think this is a mistake, ask your administrator. You can sign up again with this email address."
+    },
+    "twoFactorReset": {
+      "subject": "Two-factor authentication was turned off",
+      "preview": "An administrator turned off two-factor authentication for your {appName} account.",
+      "text": "An administrator turned off two-factor authentication for your {appName} account. Your authenticator app and backup codes no longer work for it.",
+      "required": "It's required for your account, so you'll set it up again the next time you sign in.",
+      "optional": "Set it up again to keep your account safe.",
+      "action": "Set up two-factor",
+      "note": "If you didn't ask for this, tell your administrator now: someone may be trying to get into your account."
+    }
+  }
+}
