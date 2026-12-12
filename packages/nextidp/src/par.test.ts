@@ -66,7 +66,7 @@ describe("pushedAuthorization: true", () => {
     const { response, authorize } = await login(
       client({ pushedAuthorization: true, resource: "https://api.example.test" }),
       new Browser(),
-      "?prompt=login&login_hint=ada%40acme.test",
+      "?prompt=login&login_hint=ada%40acme.test&ui_locales=ta",
     );
     expect(response.status).toBe(302);
     expect(`${authorize?.origin}${authorize?.pathname}`).toBe(`${ISSUER}/authorize`);
@@ -87,6 +87,7 @@ describe("pushedAuthorization: true", () => {
       resource: "https://api.example.test",
       prompt: "login",
       login_hint: "ada@acme.test",
+      ui_locales: "ta",
     });
     expect(push.form.state).toMatch(/^[\w-]{43}$/);
     expect(push.form.nonce).toMatch(/^[\w-]{43}$/);

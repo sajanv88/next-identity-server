@@ -183,6 +183,11 @@ export type SignInPathOptions = {
    * whose company signs them in straight to the company's sign-in.
    */
   loginHint?: string | undefined;
+  /**
+   * The languages to show sign-in in, best first (`ui_locales`): "nl", or "nl en". The auth
+   * server uses the first it offers.
+   */
+  uiLocales?: string | readonly string[] | undefined;
 };
 
 /**
@@ -204,6 +209,17 @@ function loginHintFrom(value: string | null | undefined): string | undefined {
   const hint = value?.trim();
   if (!hint || hint.length > 254 || /\p{Cc}/u.test(hint)) return undefined;
   return hint;
+}
+
+/** A language tag such as `nl` or `nl-BE` (BCP 47's shape, not its registry). */
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/;
+
+/** `ui_locales`: up to 10 language tags, space-separated; anything else and none at all. */
+function uiLocalesFrom(value: string | readonly string[] | null | undefined): string | undefined {
+  const tags = (typeof value === "string" ? value.split(" ") : (value ?? [])).filter(Boolean);
+  if (tags.length === 0 || tags.length > 10) return undefined;
+  if (!tags.every((tag) => tag.length <= 35 && LANGUAGE_TAG.test(tag))) return undefined;
+  return [...new Set(tags)].join(" ");
 }
 
 /** How long the marker of a sign-out lasts (reauthenticateAfterSignOut): 30 days. */
@@ -579,6 +595,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const returnTo = safePath(url.searchParams.get("returnTo")) ?? s.config.afterSignIn;
     const { prompt, setCookies } = promptOf(s, request, url);
     const loginHint = loginHintFrom(url.searchParams.get("login_hint"));
+    const uiLocales = uiLocalesFrom(url.searchParams.get("ui_locales"));
     let discovery: Discovery;
     try {
       discovery = await s.discovery();
@@ -600,6 +617,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       ...(s.config.resource ? { resource: s.config.resource } : {}),
       ...(prompt ? { prompt } : {}),
       ...(loginHint ? { login_hint: loginHint } : {}),
+      ...(uiLocales ? { ui_locales: uiLocales } : {}),
     });
     const authorize = new URL(discovery.authorization_endpoint);
     const push = pushEndpoint(s, discovery);
@@ -922,9 +940,11 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       const safe = safePath(returnTo);
       const prompt = promptFrom(options.prompt);
       const loginHint = loginHintFrom(options.loginHint);
+      const uiLocales = uiLocalesFrom(options.uiLocales);
       if (safe) query.set("returnTo", safe);
       if (prompt) query.set("prompt", prompt);
       if (loginHint) query.set("login_hint", loginHint);
+      if (uiLocales) query.set("ui_locales", uiLocales);
       if (options.reauthenticate === false) query.set("reauthenticate", "false");
       const login = `${s.config.basePath}/login`;
       return query.size > 0 ? `${login}?${query}` : login;
