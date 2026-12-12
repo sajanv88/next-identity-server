@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - `GET <basePath>/login?ui_locales=nl` passes the languages to show sign-in in on to the auth
   server (OIDC Core 3.1.2.1), pushed with PAR too: up to 10 tags shaped like `nl` or `nl-BE`,
