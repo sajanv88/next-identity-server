@@ -4,6 +4,7 @@ import {
   GlobeIcon,
   GridIcon,
   InboxIcon,
+  LanguagesIcon,
   UsersIcon,
 } from "@nuvui/icons";
 import {
@@ -31,6 +32,7 @@ import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { ADMIN_PAGES, type AdminPage } from "../../paths";
 import { type AdminOverviewCounts, adminOverviewCounts } from "../../server/overview";
 import "./admin-overview.scss";
+import { getLocaleSettings } from "@/shared/i18n/settings-cache";
 
 const TITLE = "Admin";
 const DESCRIPTION = "Everything you look after on this server, in one place.";
@@ -115,6 +117,18 @@ const TILES: Tile[] = [
     }),
     open: "Manage single sign-on",
   },
+  {
+    page: "languages",
+    title: "Languages",
+    about: "The languages of the sign-in pages, My profile and the emails people get.",
+    Icon: LanguagesIcon,
+    stat: ({ languages }) => ({
+      label: "Languages on",
+      value: languages.enabled,
+      note: `${languages.defaultName} by default`,
+    }),
+    open: "Manage languages",
+  },
 ];
 
 /** The tiles this server offers: Requests only with the management API on. */
@@ -180,6 +194,7 @@ export async function AdminOverview() {
   const counts = await adminOverviewCounts(db, {
     managementApi,
     deploymentOrigins: settings.trustedOrigins.length,
+    locales: await getLocaleSettings(),
   });
   return (
     <>

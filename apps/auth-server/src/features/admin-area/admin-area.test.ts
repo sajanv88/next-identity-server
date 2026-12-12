@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createHarness } from "@/shared/auth/test-harness";
 import { adminOverviewCounts } from "./server/overview";
 
+const ENGLISH_ONLY = { enabled: ["en" as const], defaultLocale: "en" as const };
+
 describe("the admin overview's counts", () => {
   it("counts each area, and leaves out requests while the management API is off", async () => {
     const h = await createHarness();
@@ -19,6 +21,7 @@ describe("the admin overview's counts", () => {
     const off = await adminOverviewCounts(h.database, {
       managementApi: false,
       deploymentOrigins: 2,
+      locales: { enabled: ["en", "nl"], defaultLocale: "nl" },
     });
     expect(off).toEqual({
       users: { total: 3, disabled: 1 },
@@ -26,9 +29,14 @@ describe("the admin overview's counts", () => {
       clients: 0,
       origins: { deployment: 2, added: 1 },
       sso: { total: 0, ready: 0 },
+      languages: { enabled: 2, defaultName: "Dutch" },
     });
 
-    const on = await adminOverviewCounts(h.database, { managementApi: true, deploymentOrigins: 0 });
+    const on = await adminOverviewCounts(h.database, {
+      managementApi: true,
+      deploymentOrigins: 0,
+      locales: ENGLISH_ONLY,
+    });
     expect(on.requests).toBe(0);
   });
 
@@ -41,7 +49,7 @@ describe("the admin overview's counts", () => {
     );
     const counts = await adminOverviewCounts(
       h.database,
-      { managementApi: false, deploymentOrigins: 0 },
+      { managementApi: false, deploymentOrigins: 0, locales: ENGLISH_ONLY },
       now,
     );
     expect(counts.users).toEqual({ total: 1, disabled: 0 });

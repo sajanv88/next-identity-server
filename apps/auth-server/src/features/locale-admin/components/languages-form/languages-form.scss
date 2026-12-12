@@ -1,0 +1,7 @@
+@use "abstracts" as a;
+
+.languages-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: a.space(2);
+}
