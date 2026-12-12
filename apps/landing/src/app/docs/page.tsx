@@ -6,6 +6,7 @@ import { ConfidentialSecrets, Pkce, RegisterApp } from "@/components/docs/guide/
 import { Kubernetes, ProductionImage } from "@/components/docs/guide/deploy";
 import { Email } from "@/components/docs/guide/email";
 import { BeforeYouStart, FirstAdmin, RunLocally } from "@/components/docs/guide/getting-started";
+import { Languages } from "@/components/docs/guide/languages";
 import { Nextidp } from "@/components/docs/guide/nextidp";
 import { Resources, Scopes } from "@/components/docs/guide/scopes-resources";
 import { Security } from "@/components/docs/guide/security";
@@ -63,6 +64,9 @@ const contents: TableOfContentsItem[] = [
   { id: "security-management", title: "Services that manage accounts", depth: 2 },
   { id: "email", title: "Email over SMTP" },
   { id: "email-tls", title: "Encrypted, always", depth: 2 },
+  { id: "languages", title: "Languages" },
+  { id: "languages-apps", title: "Asking from an app", depth: 2 },
+  { id: "languages-add", title: "Adding a language", depth: 2 },
   { id: "image", title: "The production image" },
   { id: "kubernetes", title: "Deploy to Kubernetes" },
   { id: "kubernetes-migrations", title: "Migrations and Argo CD", depth: 2 },
@@ -101,6 +105,7 @@ export default function DocsPage() {
           <ConfidentialSecrets />
           <Security />
           <Email />
+          <Languages />
           <ProductionImage />
           <Kubernetes />
         </Article>
