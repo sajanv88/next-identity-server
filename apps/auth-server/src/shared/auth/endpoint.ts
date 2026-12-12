@@ -1,3 +1,4 @@
+import { PAGE_LOCALE_HEADER } from "@/shared/i18n/negotiate";
 import type { Auth } from "./auth-config";
 
 // Running a Better Auth endpoint from server code, through `auth.handler` as if the browser had
@@ -21,6 +22,8 @@ export type RequestContext = {
   /** As the ingress set it: Better Auth takes the client IP from it (trusted proxies). */
   forwardedFor?: string | null | undefined;
   userAgent?: string | null | undefined;
+  /** The language of the page the call is made for, so what it emails is in that language. */
+  locale?: string | null | undefined;
 };
 
 /** A refusal, in the shape `authErrorMessage` reads. */
@@ -59,6 +62,7 @@ export async function callEndpoint(
   if (context.cookie) headers.set("cookie", context.cookie);
   if (context.forwardedFor) headers.set("x-forwarded-for", context.forwardedFor);
   if (context.userAgent) headers.set("user-agent", context.userAgent);
+  if (context.locale) headers.set(PAGE_LOCALE_HEADER, context.locale);
   if (call.captcha) headers.set("x-captcha-response", call.captcha);
 
   const body = {

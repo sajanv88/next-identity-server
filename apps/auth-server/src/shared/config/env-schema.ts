@@ -1,5 +1,6 @@
 import { isIP } from "node:net";
 import * as v from "valibot";
+import { hasLocale, type LocaleSettings, SHIPPED_LOCALES } from "@/shared/i18n/locales";
 import { DEFAULT_APP_NAME } from "./app";
 import { MANAGEMENT_SCOPE_PREFIX, MANAGEMENT_SCOPES, managementResource } from "./management";
 
@@ -462,6 +463,29 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // The languages people may see, of those the server ships (en, nl, ta), comma-separated;
+  // English only by default. Admins change this on the Languages screen, which then wins.
+  LOCALES: v.optional(
+    v.pipe(
+      v.string(),
+      v.transform(commaList),
+      v.array(
+        v.pipe(
+          v.string(),
+          v.check(
+            hasLocale,
+            `must be one of the languages it ships: ${SHIPPED_LOCALES.join(", ")}`,
+          ),
+        ),
+      ),
+      v.minLength(1, "must name at least one language"),
+    ),
+    "en",
+  ),
+  // The language people see when nothing else picks one: one of LOCALES, the first by default.
+  DEFAULT_LOCALE: v.optional(
+    v.pipe(v.unknown(), v.transform(emptyToUndefined), v.optional(v.pipe(v.string(), v.trim()))),
+  ),
   // The product's name on the pages, in titles, in emails and in authenticator apps. No line
   // breaks or other control characters: it goes into email subjects.
   APP_NAME: v.optional(
@@ -556,6 +580,8 @@ export type ServerEnv = {
   twoFactorRequiredForAdmins: boolean;
   /** The product's name: APP_NAME, or "Next-Identity Server". */
   appName: string;
+  /** LOCALES and DEFAULT_LOCALE: what's on until an admin changes it on the Languages screen. */
+  locales: LocaleSettings;
   /** The sign-in pages' logo, or undefined for the default shield. */
   logoUrl: string | undefined;
   /**
@@ -601,6 +627,14 @@ function socialConfig(env: RawEnv): SocialConfig {
   };
 }
 
+/** LOCALES in the shipped order, without repeats; the default is DEFAULT_LOCALE or the first. */
+function localeSettingsFrom(codes: string[], defaultCode: string | undefined): LocaleSettings {
+  const enabled = SHIPPED_LOCALES.filter((locale) => codes.includes(locale));
+  const first = codes.find(hasLocale) ?? "en";
+  const defaultLocale = enabled.find((locale) => locale === defaultCode) ?? first;
+  return { enabled, defaultLocale };
+}
+
 // Rules that span fields. Each issue is attached to the field it's about.
 const EnvSchema = v.pipe(
   RawEnvSchema,
@@ -624,6 +658,9 @@ const EnvSchema = v.pipe(
     }
     if (production && !env.BETTER_AUTH_URL.startsWith("https://")) {
       issue("BETTER_AUTH_URL", "must be https in production");
+    }
+    if (env.DEFAULT_LOCALE && !env.LOCALES.includes(env.DEFAULT_LOCALE)) {
+      issue("DEFAULT_LOCALE", "must be one of LOCALES");
     }
     if (production && env.TRUSTED_ORIGINS.some((origin) => !origin.startsWith("https://"))) {
       issue("TRUSTED_ORIGINS", "must all be https in production");
@@ -786,6 +823,7 @@ const EnvSchema = v.pipe(
       },
       twoFactorRequiredForAdmins: env.TWO_FACTOR_REQUIRED_FOR_ADMINS ?? false,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,
+      locales: localeSettingsFrom(env.LOCALES, env.DEFAULT_LOCALE),
       logoUrl: env.LOGO_URL,
       emailLogoUrl:
         env.EMAIL_LOGO_URL ?? (env.LOGO_URL && !isSvgUrl(env.LOGO_URL) ? env.LOGO_URL : undefined),

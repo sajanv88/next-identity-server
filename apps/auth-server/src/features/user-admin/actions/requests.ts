@@ -7,6 +7,7 @@ import { callAuth } from "@/shared/auth/server-endpoint";
 import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
+import { getLocaleSettings } from "@/shared/i18n/settings-cache";
 import { formPassesTurnstile } from "@/shared/security/turnstile-form";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
@@ -60,6 +61,7 @@ export async function decideRequestAction(
           actor: { userId: session.user.id },
           sendEmail: sendEmailInBackground,
           env: env(),
+          localeSettings: getLocaleSettings,
         },
         parsed.value,
       ),

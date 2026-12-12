@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authErrorMessage, CAPTCHA_MESSAGE, isCaptchaRefusal } from "./auth-errors";
+import { authErrorKey, authErrorMessage, CAPTCHA_MESSAGE, isCaptchaRefusal } from "./auth-errors";
 import { CAPTCHA_FIELD, captchaToken, withCaptcha } from "./captcha";
 import type { EndpointCall, EndpointResult } from "./endpoint";
 
@@ -38,6 +38,8 @@ describe("a captcha refusal, in words", () => {
     expect(isCaptchaRefusal(rejected)).toBe(true);
     expect(authErrorMessage(missing, "fallback")).toBe(CAPTCHA_MESSAGE);
     expect(authErrorMessage(rejected, "fallback")).toBe(CAPTCHA_MESSAGE);
+    expect(authErrorKey(missing, "tryAgain")).toBe("captcha");
+    expect(authErrorKey(rejected, "tryAgain")).toBe("captcha");
   });
 
   it("leaves other refusals to their own messages", () => {

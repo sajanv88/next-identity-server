@@ -1,43 +1,49 @@
+import { format } from "@/shared/i18n/format";
 import {
   type Brand,
   EmailAction,
   EmailLayout,
   EmailNote,
   EmailText,
-  IGNORE_IF_NOT_YOU,
+  type EmailWords,
+  ENGLISH_EMAIL_WORDS,
 } from "../components/email-layout";
 
-export type ExistingAccountProps = Brand & { loginUrl: string; resetUrl: string };
-
-export const existingAccountSubject = "You already have an account";
+export type ExistingAccountProps = Brand & {
+  loginUrl: string;
+  resetUrl: string;
+  words?: EmailWords | undefined;
+};
 
 /** To the owner of an address someone tried to sign up with again. */
 export default function ExistingAccount({
   appName,
   logoUrl,
+  locale = "en",
+  words = ENGLISH_EMAIL_WORDS,
   loginUrl,
   resetUrl,
 }: ExistingAccountProps) {
+  const t = words.existingAccount;
   return (
     <EmailLayout
       appName={appName}
       logoUrl={logoUrl}
+      locale={locale}
+      words={words}
       fallbackUrl={loginUrl}
-      preview={`Someone tried to create a ${appName} account with this email address.`}
-      heading={existingAccountSubject}
+      preview={format(t.preview, { appName })}
+      heading={t.subject}
     >
-      <EmailText>
-        Someone tried to create a {appName} account with this email address, which already has one.
-        No new account was made.
-      </EmailText>
-      <EmailAction href={loginUrl}>Sign in</EmailAction>
+      <EmailText>{format(t.text, { appName })}</EmailText>
+      <EmailAction href={loginUrl}>{t.action}</EmailAction>
       {/* On its own line, so nothing sticks to the address in the plain-text part. */}
       <EmailNote>
-        Forgot your password? Choose a new one at
+        {t.forgotPassword}
         <br />
         {resetUrl}
       </EmailNote>
-      <EmailNote>{IGNORE_IF_NOT_YOU}</EmailNote>
+      <EmailNote>{words.layout.ignoreIfNotYou}</EmailNote>
     </EmailLayout>
   );
 }

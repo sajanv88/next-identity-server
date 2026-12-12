@@ -1373,6 +1373,60 @@ describe("the emails' logo", () => {
   });
 });
 
+/** The language an email says it's in, on <html> and on <body>, which must agree. */
+function languageOf(html: string | undefined): string | undefined {
+  const page = /<html[^>]*\slang="(\w+)"/.exec(html ?? "")?.[1];
+  const body = /<body[^>]*\slang="(\w+)"/.exec(html ?? "")?.[1];
+  return page === body ? page : `${page} but body ${body}`;
+}
+
+describe("languages: a new account's, and its emails'", () => {
+  it("gives a new account the page's language, and confirms its address in it", async () => {
+    const h = await createHarness();
+    await h.browser("203.0.113.91").request("POST", "/api/auth/sign-up/email", {
+      json: { email: "anna@example.com", password, name: "Anna" },
+      // What callAuth adds for a page in Dutch (shared/i18n/negotiate.ts).
+      headers: { "x-locale": "nl" },
+    });
+    const { rows } = await h.sql("select locale from users where email = $1", ["anna@example.com"]);
+    expect(rows).toEqual([{ locale: "nl" }]);
+    expect(languageOf(h.emails.at(-1)?.html)).toBe("nl");
+  });
+
+  it("otherwise takes the browser's, and English when it asks for nothing shipped", async () => {
+    const h = await createHarness();
+    await h.browser("203.0.113.92").request("POST", "/api/auth/sign-up/email", {
+      json: { email: "kavin@example.com", password, name: "Kavin" },
+      headers: { "accept-language": "ta-IN,ta;q=0.9,en;q=0.8" },
+    });
+    await h.browser("203.0.113.93").request("POST", "/api/auth/sign-up/email", {
+      json: { email: "jean@example.com", password, name: "Jean" },
+      headers: { "accept-language": "fr-FR" },
+    });
+    const { rows } = await h.sql("select email, locale from users order by email");
+    expect(rows).toEqual([
+      { email: "jean@example.com", locale: null },
+      { email: "kavin@example.com", locale: "ta" },
+    ]);
+    expect(h.emails.map((email) => languageOf(email.html))).toEqual(["ta", "en"]);
+  });
+
+  it("writes to an account in its own language, whatever page asked, while it's on", async () => {
+    const h = await createHarness({ locales: { enabled: ["en", "ta"], defaultLocale: "en" } });
+    await h.sql(
+      "insert into users (name, email, email_verified, locale) values ('Mei', 'mei@example.com', true, 'ta'), ('Nora', 'nora@example.com', true, 'nl')",
+    );
+    for (const email of ["mei@example.com", "nora@example.com"]) {
+      await h.browser("203.0.113.94").request("POST", "/api/auth/request-password-reset", {
+        json: { email, redirectTo: "/reset-password" },
+        headers: { "x-locale": "en" },
+      });
+    }
+    // Dutch is off here: Nora gets the default.
+    expect(h.emails.map((email) => languageOf(email.html))).toEqual(["ta", "en"]);
+  });
+});
+
 describe("trusted origins: the deployment's, and those admins add", () => {
   const added = "https://billing.example.com";
   let h: Harness;

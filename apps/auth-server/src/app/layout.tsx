@@ -9,7 +9,7 @@ import "@nuvui/barcodes/styles.css";
 import "@nuvui/table/styles.css";
 import "@/shared/styles/globals.scss";
 
-import { Toaster } from "@nuvui/react";
+import { DirectionProvider, Toaster } from "@nuvui/react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
@@ -17,6 +17,8 @@ import { Suspense } from "react";
 import { htmlAttributes } from "@/shared/appearance/appearance";
 import { readAppearance } from "@/shared/appearance/read-appearance";
 import { env } from "@/shared/config/env";
+import { I18nProvider } from "@/shared/i18n/client";
+import { getI18n } from "@/shared/i18n/server";
 import { metricsExportEnabled } from "@/shared/telemetry/config";
 import { WebVitalsReporter } from "@/shared/telemetry/web-vitals-reporter";
 import { NonceProvider } from "@/shared/ui/nonce-provider/nonce-provider";
@@ -52,18 +54,25 @@ async function RequestTime() {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const nonce = (await headers()).get("x-nonce") ?? "";
   const appearance = await readAppearance();
+  // The request's language (shared/i18n/negotiate.ts): its code and direction on <html>, and
+  // nuvui's DirectionProvider, so arrow keys go the right way in a right-to-left language.
+  const { locale, dir, t } = await getI18n();
 
   return (
-    <html lang="en" {...htmlAttributes(appearance)}>
+    <html lang={locale} dir={dir} {...htmlAttributes(appearance)}>
       <body>
         {/* Browsers report web vitals only when there's somewhere to send them. */}
         {metricsExportEnabled(process.env) && <WebVitalsReporter />}
-        <NonceProvider nonce={nonce}>
-          <TurnstileProvider siteKey={env().turnstile?.siteKey}>
-            {children}
-            <Toaster />
-          </TurnstileProvider>
-        </NonceProvider>
+        <DirectionProvider dir={dir}>
+          <I18nProvider locale={locale} common={t.common}>
+            <NonceProvider nonce={nonce}>
+              <TurnstileProvider siteKey={env().turnstile?.siteKey}>
+                {children}
+                <Toaster closeLabel={t.common.close} toastLabel={t.common.notification} />
+              </TurnstileProvider>
+            </NonceProvider>
+          </I18nProvider>
+        </DirectionProvider>
         <Suspense>
           <RequestTime />
         </Suspense>

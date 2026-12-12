@@ -1,35 +1,19 @@
 import type { ReactElement } from "react";
 import { render, toPlainText } from "react-email";
-import AccountDeleted, {
-  type AccountDeletedProps,
-  accountDeletedSubject,
-} from "./emails/account-deleted";
-import AccountDisabled, {
-  type AccountDisabledProps,
-  accountDisabledSubject,
-} from "./emails/account-disabled";
-import AccountEnabled, {
-  type AccountEnabledProps,
-  accountEnabledSubject,
-} from "./emails/account-enabled";
-import ExistingAccount, {
-  type ExistingAccountProps,
-  existingAccountSubject,
-} from "./emails/existing-account";
-import MagicLink, { type MagicLinkProps, magicLinkSubject } from "./emails/magic-link";
+import { getDictionary } from "@/shared/i18n/dictionaries";
+import type { Brand, EmailWords } from "./components/email-layout";
+import AccountDeleted, { type AccountDeletedProps } from "./emails/account-deleted";
+import AccountDisabled, { type AccountDisabledProps } from "./emails/account-disabled";
+import AccountEnabled, { type AccountEnabledProps } from "./emails/account-enabled";
+import ExistingAccount, { type ExistingAccountProps } from "./emails/existing-account";
+import MagicLink, { type MagicLinkProps } from "./emails/magic-link";
 import ManagementRequest, {
   type ManagementRequestProps,
   managementRequestSubject,
 } from "./emails/management-request";
-import ResetPassword, {
-  type ResetPasswordProps,
-  resetPasswordSubject,
-} from "./emails/reset-password";
-import TwoFactorReset, {
-  type TwoFactorResetProps,
-  twoFactorResetSubject,
-} from "./emails/two-factor-reset";
-import VerifyEmail, { type VerifyEmailProps, verifyEmailSubject } from "./emails/verify-email";
+import ResetPassword, { type ResetPasswordProps } from "./emails/reset-password";
+import TwoFactorReset, { type TwoFactorResetProps } from "./emails/two-factor-reset";
+import VerifyEmail, { type VerifyEmailProps } from "./emails/verify-email";
 import type { EmailContent } from "./types";
 
 // The emails are React Email components in ./emails (`pnpm email:dev` previews them). React
@@ -50,38 +34,84 @@ async function renderEmail(
   return { subject: `${subject} · ${appName}`, html, text: toPlainText(html, PLAIN_TEXT) };
 }
 
+/**
+ * An email in the language its props name (the person's; English by default): the dictionary's
+ * `emails` for the body, and its subject.
+ */
+async function localized(
+  props: Brand,
+  subject: (words: EmailWords) => string,
+  email: (words: EmailWords) => ReactElement,
+): Promise<EmailContent> {
+  const words = (await getDictionary(props.locale ?? "en")).emails;
+  return renderEmail(subject(words), props.appName, email(words));
+}
+
 export function verifyEmailTemplate(props: VerifyEmailProps): Promise<EmailContent> {
-  return renderEmail(verifyEmailSubject, props.appName, <VerifyEmail {...props} />);
+  return localized(
+    props,
+    (words) => words.verifyEmail.subject,
+    (words) => <VerifyEmail {...props} words={words} />,
+  );
 }
 
 export function resetPasswordTemplate(props: ResetPasswordProps): Promise<EmailContent> {
-  return renderEmail(resetPasswordSubject, props.appName, <ResetPassword {...props} />);
+  return localized(
+    props,
+    (words) => words.resetPassword.subject,
+    (words) => <ResetPassword {...props} words={words} />,
+  );
 }
 
 export function magicLinkTemplate(props: MagicLinkProps): Promise<EmailContent> {
-  return renderEmail(magicLinkSubject, props.appName, <MagicLink {...props} />);
+  return localized(
+    props,
+    (words) => words.magicLink.subject,
+    (words) => <MagicLink {...props} words={words} />,
+  );
 }
 
 export function existingAccountTemplate(props: ExistingAccountProps): Promise<EmailContent> {
-  return renderEmail(existingAccountSubject, props.appName, <ExistingAccount {...props} />);
+  return localized(
+    props,
+    (words) => words.existingAccount.subject,
+    (words) => <ExistingAccount {...props} words={words} />,
+  );
 }
 
 export function accountDisabledTemplate(props: AccountDisabledProps): Promise<EmailContent> {
-  return renderEmail(accountDisabledSubject, props.appName, <AccountDisabled {...props} />);
+  return localized(
+    props,
+    (words) => words.accountDisabled.subject,
+    (words) => <AccountDisabled {...props} words={words} />,
+  );
 }
 
 export function accountEnabledTemplate(props: AccountEnabledProps): Promise<EmailContent> {
-  return renderEmail(accountEnabledSubject, props.appName, <AccountEnabled {...props} />);
+  return localized(
+    props,
+    (words) => words.accountEnabled.subject,
+    (words) => <AccountEnabled {...props} words={words} />,
+  );
 }
 
 export function twoFactorResetTemplate(props: TwoFactorResetProps): Promise<EmailContent> {
-  return renderEmail(twoFactorResetSubject, props.appName, <TwoFactorReset {...props} />);
+  return localized(
+    props,
+    (words) => words.twoFactorReset.subject,
+    (words) => <TwoFactorReset {...props} words={words} />,
+  );
 }
 
 export function accountDeletedTemplate(props: AccountDeletedProps): Promise<EmailContent> {
-  return renderEmail(accountDeletedSubject, props.appName, <AccountDeleted {...props} />);
+  return localized(
+    props,
+    (words) => words.accountDeleted.subject,
+    (words) => <AccountDeleted {...props} words={words} />,
+  );
 }
 
+/** To the admins, who read the admin screens in English: always English. */
 export function managementRequestTemplate(props: ManagementRequestProps): Promise<EmailContent> {
   return renderEmail(managementRequestSubject, props.appName, <ManagementRequest {...props} />);
 }
