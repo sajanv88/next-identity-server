@@ -267,7 +267,7 @@ All under `basePath` (default `/auth`):
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)) and `login_hint` ([below](#who-is-signing-in)) too. |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)), `login_hint` ([below](#who-is-signing-in)) and `ui_locales` ([below](#in-their-language)) too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. |
 | `POST /auth/refresh` | New tokens now, then back to the form's `returnTo`. |
@@ -280,7 +280,7 @@ The POST routes accept forms from this app's own pages only (they check `Origin`
 session is still live; `consent` shows the consent screen again; `select_account` asks which
 account. Several go together, separated by spaces (`prompt=login consent`). Any other value
 (`none` included) is left out, and nothing else in the query reaches the auth server but
-`login_hint`.
+`login_hint` and `ui_locales`.
 
 Signing out of the app alone leaves the auth server's session live, so by default the next
 sign-in goes straight through: on a shared computer, as the person before. With
@@ -298,7 +298,7 @@ cookie.
 <a href={auth.signInPath("/settings", { prompt: "consent" })}>Review permissions</a>
 ```
 
-`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint })` builds these links.
+`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint, uiLocales })` builds these links.
 
 ### Who is signing in
 
@@ -311,6 +311,19 @@ rest.
 
 ```tsx
 <a href={auth.signInPath("/", { loginHint: email })}>Continue</a>
+```
+
+### In their language
+
+`GET /auth/login?ui_locales=nl` asks the auth server to show sign-in in that language (OIDC
+Core 3.1.2.1): several, best first, separated by spaces (`ui_locales=nl en`). Pass the language
+your app shows the person in. Next-Identity Server uses the first it has turned on, and keeps it
+through sign-up, two-factor and consent; a language the person chose there wins. Up to 10 tags
+shaped like `nl` or `nl-BE` are passed on, each once; anything else and none at all. With PAR
+it's pushed with the rest.
+
+```tsx
+<a href={auth.signInPath("/", { uiLocales: locale })}>Sign in</a>
 ```
 
 ### Pushing the sign-in first (PAR)

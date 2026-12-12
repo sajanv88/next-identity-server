@@ -88,10 +88,16 @@ export async function OidcCard({ error }: { error?: string | undefined }) {
             <SignOutForm />
           </>
         ) : (
-          <Button asChild>
-            {/* A route handler that redirects to the auth server: a plain link. */}
-            <a href="/oidc/login">Sign in with OIDC</a>
-          </Button>
+          <>
+            <Button asChild>
+              {/* A route handler that redirects to the auth server: a plain link. */}
+              <a href="/oidc/login">Sign in with OIDC</a>
+            </Button>
+            {/* ui_locales: shown in Dutch when the auth server has Dutch turned on. */}
+            <Button asChild intent="secondary">
+              <a href="/oidc/login?ui_locales=nl">Sign in in Dutch</a>
+            </Button>
+          </>
         )}
       </CardFooter>
     </Card>

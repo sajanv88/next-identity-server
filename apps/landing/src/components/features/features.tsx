@@ -1,9 +1,11 @@
 import {
   ArrowLeftRightIcon,
   BotIcon,
+  BuildingIcon,
   CpuIcon,
   GaugeIcon,
   KeyIcon,
+  LanguagesIcon,
   LayoutDashboardIcon,
   LinkIcon,
   LogOutIcon,
@@ -13,6 +15,7 @@ import {
   ShieldCheckIcon,
   SmartphoneIcon,
   TerminalIcon,
+  UsersIcon,
   WorkflowIcon,
 } from "@nuvui/icons";
 import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nuvui/react";
@@ -82,6 +85,16 @@ const FEATURES = [
     text: "Register clients on the admin page, or declare them in a file and run one command. Secrets are hashed and shown once.",
   },
   {
+    Icon: BuildingIcon,
+    title: "Single sign-on for companies",
+    text: "A company's people sign in through its own Okta, Entra ID, Google Workspace or Keycloak, over SAML or OpenID Connect, once its domain is verified.",
+  },
+  {
+    Icon: UsersIcon,
+    title: "People, managed",
+    text: "Disable accounts, sign people out everywhere, require two-factor or change roles, with a history. Your products can ask too, and an admin approves.",
+  },
+  {
     Icon: LinkIcon,
     title: "Shared session",
     text: "One sign-in across your subdomains, through a session cookie on the parent domain, for the apps you trust.",
@@ -95,6 +108,11 @@ const FEATURES = [
     Icon: GaugeIcon,
     title: "Rate limits",
     text: "Per client IP on sign-in, sign-up, codes, tokens and every email, behind a proxy you name.",
+  },
+  {
+    Icon: LanguagesIcon,
+    title: "In their language",
+    text: "Sign-in, consent, the profile pages and the emails in English, Dutch or Tamil. You choose which are on; apps ask with ui_locales, and people pick in a menu.",
   },
   {
     Icon: PaletteIcon,
@@ -113,9 +131,9 @@ export function Features() {
             Everything between “Sign in” and a verified ID token, nothing sold separately
           </h2>
           <p className="section__lead">
-            Social sign-in, two-factor, API tokens, sign-in for MCP servers, back-channel logout and
-            bot protection aren't add-ons or paid tiers: they're in the image, on when you set their
-            keys.
+            Social sign-in, two-factor, API tokens, sign-in for MCP servers, back-channel logout,
+            bot protection and other languages aren't add-ons or paid tiers: they're in the image,
+            on when you set their keys.
           </p>
         </div>
         <div className="features__spotlight">

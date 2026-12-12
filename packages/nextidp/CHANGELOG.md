@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `GET <basePath>/login?ui_locales=nl` passes the languages to show sign-in in on to the auth
+  server (OIDC Core 3.1.2.1), pushed with PAR too: up to 10 tags shaped like `nl` or `nl-BE`,
+  space-separated, each once; anything else and none at all. `signInPath`'s `uiLocales` takes a
+  string or a list.
+
 ## 0.6.1
 
 - Trailing slashes are trimmed in linear time. The regular expression used before backtracked

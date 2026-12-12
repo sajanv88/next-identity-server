@@ -103,7 +103,7 @@ describe("prompt on the sign-in link", () => {
     },
   );
 
-  it("passes nothing else from the query to the auth server but login_hint", async () => {
+  it("passes nothing else from the query to the auth server but login_hint and ui_locales", async () => {
     const { params } = await login(
       client(),
       new Browser(),
@@ -129,10 +129,12 @@ describe("prompt on the sign-in link", () => {
         "response_type",
         "scope",
         "state",
+        "ui_locales",
       ].sort(),
     );
     expect(params.get("redirect_uri")).toBe(`${APP_URL}/auth/callback`);
     expect(params.get("login_hint")).toBe("someone@example.test");
+    expect(params.get("ui_locales")).toBe("fr");
   });
 
   it("is in the links signInPath builds, and only when allowed", () => {
@@ -171,6 +173,36 @@ describe("login_hint on the sign-in link", () => {
       "/auth/login?returnTo=%2Fx&login_hint=ada%40acme.test",
     );
     expect(auth.signInPath(undefined, { loginHint: "a\u0000b" })).toBe("/auth/login");
+  });
+});
+
+describe("ui_locales on the sign-in link", () => {
+  it("passes on the languages, best first, each once", async () => {
+    const { params } = await login(client(), new Browser(), "?ui_locales=nl-BE+nl+en+nl");
+    expect(params.get("ui_locales")).toBe("nl-BE nl en");
+  });
+
+  it.each(["", " ", "nl,en", "nl <script>", "x", `${"nl ".repeat(11)}`, `nl-${"a".repeat(40)}`])(
+    "leaves out %j",
+    async (value) => {
+      const { params } = await login(
+        client(),
+        new Browser(),
+        `?${new URLSearchParams({ ui_locales: value })}`,
+      );
+      expect(params.has("ui_locales")).toBe(false);
+    },
+  );
+
+  it("is in the links signInPath builds, from a string or a list", () => {
+    const auth = client();
+    expect(auth.signInPath("/x", { uiLocales: "ta" })).toBe(
+      "/auth/login?returnTo=%2Fx&ui_locales=ta",
+    );
+    expect(auth.signInPath(undefined, { uiLocales: ["nl", "en"] })).toBe(
+      "/auth/login?ui_locales=nl+en",
+    );
+    expect(auth.signInPath(undefined, { uiLocales: "nl;en" })).toBe("/auth/login");
   });
 });
 
