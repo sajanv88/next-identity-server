@@ -19,7 +19,7 @@ from nextidp._cookies import (
 )
 from nextidp._pkce import challenge_for, random_token
 from nextidp._protocol import Client, Discovery, TokenResponse
-from nextidp._return_path import login_hint_from, prompt_from, safe_path
+from nextidp._return_path import login_hint_from, prompt_from, safe_path, ui_locales_from
 from nextidp._sealed import Sealer
 from nextidp._session import (
     FLOW_MAX_AGE,
@@ -47,7 +47,7 @@ from nextidp._web import WebRequest, WebResponse, plain, redirect, unavailable
 from nextidp.errors import IdpError, SignInErrorCode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from nextidp._config import IdpConfig
     from nextidp._sync.discovery import DiscoveryCache
@@ -211,22 +211,27 @@ class SignIn:
         prompt: str | None = None,
         reauthenticate: bool = True,
         login_hint: str | None = None,
+        ui_locales: str | Sequence[str] | None = None,
     ) -> str:
         """The path that starts a sign-in and returns to ``return_to`` (a path of this app).
         ``reauthenticate=False`` is for a "Create account" link, which mustn't ask for a
         password again after a sign-out. ``login_hint`` names who is signing in, usually their
         email: Next-Identity Server sends someone whose company signs them in straight there.
+        ``ui_locales`` are the languages to show sign-in in, best first.
         """
         query: dict[str, str] = {}
         safe = safe_path(return_to)
         allowed = prompt_from(prompt)
         hint = login_hint_from(login_hint)
+        languages = ui_locales_from(ui_locales)
         if safe:
             query["returnTo"] = safe
         if allowed:
             query["prompt"] = allowed
         if hint:
             query["login_hint"] = hint
+        if languages:
+            query["ui_locales"] = languages
         if not reauthenticate:
             query["reauthenticate"] = "false"
         login = f"{self.config.base_path}/login"
@@ -292,6 +297,9 @@ class SignIn:
         hint = login_hint_from(query.get("login_hint"))
         if hint:
             parameters["login_hint"] = hint
+        languages = ui_locales_from(query.get("ui_locales"))
+        if languages:
+            parameters["ui_locales"] = languages
         authorize = discovery.authorization_endpoint
         setting = self.config.pushed_authorization
         push = discovery.pushed_authorization_request_endpoint if setting is not False else None

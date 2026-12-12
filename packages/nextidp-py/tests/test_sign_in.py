@@ -506,6 +506,30 @@ class TestLoginHint:
         assert idp.sign_in_path(login_hint="a\x00b") == "/auth/login"
 
 
+class TestUiLocales:
+    async def test_passes_on_the_languages_best_first_each_once(self) -> None:
+        signed = await start(app(), Browser(), "/auth/login?ui_locales=nl-BE+nl+en+nl")
+        assert query(location(signed))["ui_locales"] == "nl-BE nl en"
+
+    @pytest.mark.parametrize(
+        "value",
+        ["", "%20", "nl,en", "nl%20%3Cscript%3E", "x", "nl+" * 11, "nl-" + "a" * 40],
+    )
+    async def test_leaves_out_what_isnt_one(self, value: str) -> None:
+        refused = await start(app(), Browser(), f"/auth/login?ui_locales={value}")
+        assert "ui_locales" not in query(location(refused))
+
+    async def test_is_pushed_with_the_rest(self, issuer: FakeIssuer) -> None:
+        await start(app(pushed_authorization=True), Browser(), "/auth/login?ui_locales=ta")
+        assert form_of(issuer.calls("par")[0])["ui_locales"] == "ta"
+
+    def test_sign_in_path_carries_it_from_a_string_or_a_list(self) -> None:
+        idp = app()
+        assert idp.sign_in_path("/a", ui_locales="ta") == "/auth/login?returnTo=%2Fa&ui_locales=ta"
+        assert idp.sign_in_path(ui_locales=["nl", "en"]) == "/auth/login?ui_locales=nl+en"
+        assert idp.sign_in_path(ui_locales="nl;en") == "/auth/login"
+
+
 class TestUserinfo:
     async def test_is_off_by_default(self, issuer: FakeIssuer) -> None:
         await signed_in(app(), issuer, Browser())

@@ -56,7 +56,7 @@ def me():
 ```
 
 With `sign_in=True`, nextidp answers its routes under `/auth`:
-- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it.
+- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it. `ui_locales=nl` asks for sign-in in that language (several, best first, separated by spaces): up to 10 tags shaped like `nl` or `nl-BE`, else none. `idp.sign_in_path("/", ui_locales="nl")` adds it, from a string or a list.
 - `GET /auth/callback` finishes it.
 - `POST /auth/logout` signs out. A form field `signOutOfIdp=true` also signs out of the auth server.
 - `POST /auth/refresh` refreshes the session.

@@ -290,13 +290,19 @@ class Idp:
         prompt: str | None = None,
         reauthenticate: bool = True,
         login_hint: str | None = None,
+        ui_locales: str | Sequence[str] | None = None,
     ) -> str:
         """The path that starts a sign-in, returning to ``return_to`` (a path of this app).
         ``prompt`` may be ``login``, ``consent`` or ``select_account``; ``login_hint`` names who
-        is signing in, usually their email.
+        is signing in, usually their email; ``ui_locales`` are the languages to show sign-in in,
+        best first.
         """
         return self._signing_in().sign_in_path(
-            return_to, prompt=prompt, reauthenticate=reauthenticate, login_hint=login_hint
+            return_to,
+            prompt=prompt,
+            reauthenticate=reauthenticate,
+            login_hint=login_hint,
+            ui_locales=ui_locales,
         )
 
     def _signing_in(self) -> SignIn:

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `GET <base_path>/login?ui_locales=nl` passes the languages to show sign-in in on to the auth server (OIDC Core 3.1.2.1), pushed with PAR too: up to 10 tags shaped like `nl` or `nl-BE`, space-separated, each once; anything else and none at all.
+- `sign_in_path(return_to, ui_locales=…)` adds them to a sign-in link, from a string or a list.
+
 ## 0.3.0
 
 - `GET <base_path>/login?login_hint=…` passes the hint on to the auth server (OIDC Core 3.1.2.1), and pushes it with PAR. Next-Identity Server sends someone whose company signs them in straight to the company's sign-in page. It's trimmed; one past 254 characters or with a control character is left out.

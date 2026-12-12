@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import TYPE_CHECKING
 from urllib.parse import quote, urljoin, urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 _PLACEHOLDER = "http://nextidp.invalid"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -39,6 +43,23 @@ def login_hint_from(value: str | None) -> str | None:
     if not hint or len(hint) > _LOGIN_HINT_MAX:
         return None
     return None if any(unicodedata.category(c) == "Cc" for c in hint) else hint
+
+
+_UI_LOCALES_MAX = 10
+_LANGUAGE_TAG_MAX = 35
+_LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", re.ASCII)
+
+
+def ui_locales_from(value: str | Sequence[str] | None) -> str | None:
+    """``ui_locales``: up to 10 tags shaped like ``nl`` or ``nl-BE``, space-separated, each
+    once; anything else and None.
+    """
+    tags = [tag for tag in (value.split(" ") if isinstance(value, str) else value or []) if tag]
+    if not tags or len(tags) > _UI_LOCALES_MAX:
+        return None
+    if not all(len(tag) <= _LANGUAGE_TAG_MAX and _LANGUAGE_TAG.fullmatch(tag) for tag in tags):
+        return None
+    return " ".join(dict.fromkeys(tags))
 
 
 def prompt_from(value: str | None) -> str | None:
