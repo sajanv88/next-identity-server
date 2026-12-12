@@ -55,4 +55,10 @@ export type ConsentState =
   /** Answered: the browser is on its way back to the app, at its redirect URI. */
   | { status: "leaving"; attempt: number; url: string };
 
+import type { ErrorKey } from "@/shared/i18n/messages";
+
+/** A refused answer, as the server decided it. */
+export type ConsentRefusal = { kind: "message"; message: ErrorKey } | { kind: "expired" };
+
+/** As the form shows it: a message in the page's language. */
 export type ConsentProblem = { kind: "message"; text: string } | { kind: "expired" };

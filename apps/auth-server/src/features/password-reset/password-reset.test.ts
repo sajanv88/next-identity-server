@@ -20,8 +20,8 @@ describe("reset form rules", () => {
     expect(parseForm(ResetPasswordSchema, { password: "short", confirmPassword: "" })).toEqual({
       ok: false,
       errors: {
-        password: "Use at least 12 characters.",
-        confirmPassword: "Type the new password again.",
+        password: "passwordTooShort",
+        confirmPassword: "confirmPasswordRequired",
       },
     });
     const parsed = parseForm(ResetPasswordSchema, {
@@ -30,7 +30,7 @@ describe("reset form rules", () => {
     });
     if (!parsed.ok) throw new Error("expected each field to pass on its own");
     expect(mismatchErrors(parsed.value)).toEqual({
-      confirmPassword: "The passwords don't match. Type the same password twice.",
+      confirmPassword: "passwordsDiffer",
     });
     expect(mismatchErrors({ password: newPassword, confirmPassword: newPassword })).toEqual({});
   });

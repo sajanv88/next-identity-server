@@ -10,11 +10,11 @@ import {
   FieldControl,
   FieldError,
   FieldLabel,
-  PasswordInput,
   Spinner,
 } from "@nuvui/react";
 import Form from "next/form";
 import { useEffect, useRef } from "react";
+import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import type { PasswordAttempt } from "../../types";
 import "./password-form.scss";
@@ -29,6 +29,8 @@ type PasswordFormProps = {
   submitLabel: string;
   pendingLabel: string;
   intent?: "primary" | "danger";
+  /** "Your password" and "Cancel", in the page's language. */
+  t: { yourPassword: string; cancel: string };
 };
 
 /**
@@ -43,6 +45,7 @@ export function PasswordForm({
   submitLabel,
   pendingLabel,
   intent = "primary",
+  t,
 }: PasswordFormProps) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -57,7 +60,7 @@ export function PasswordForm({
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Your password</FieldLabel>
+        <FieldLabel>{t.yourPassword}</FieldLabel>
         <FieldControl>
           <PasswordInput ref={input} name="password" autoComplete="current-password" />
         </FieldControl>
@@ -67,7 +70,7 @@ export function PasswordForm({
       <DialogFooter>
         <DialogClose asChild>
           <Button intent="secondary" disabled={pending}>
-            Cancel
+            {t.cancel}
           </Button>
         </DialogClose>
         <Button type="submit" intent={intent} disabled={pending}>

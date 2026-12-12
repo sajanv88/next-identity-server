@@ -1,8 +1,8 @@
 import "server-only";
-import { authErrorMessage } from "@/shared/auth/auth-errors";
+import { authErrorKey } from "@/shared/auth/auth-errors";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
-import { PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
 import type { AuthCaller } from "@/shared/auth/endpoint";
+import type { ErrorKey } from "@/shared/i18n/messages";
 
 /**
  * Asks for a reset link, which lands on /reset-password with ?token= added, keeping `next`.
@@ -12,24 +12,21 @@ export async function requestReset(
   call: AuthCaller,
   email: string,
   next: string,
-): Promise<{ kind: "sent" } | { kind: "failed"; message: string }> {
+): Promise<{ kind: "sent" } | { kind: "failed"; message: ErrorKey }> {
   const result = await call({
     path: "/request-password-reset",
     body: { email, redirectTo: `${AUTH_PAGES.resetPassword}?${new URLSearchParams({ next })}` },
   });
   if (result.ok) return { kind: "sent" };
-  return {
-    kind: "failed",
-    message: authErrorMessage(result.error, "We couldn't send the link. Try again in a moment."),
-  };
+  return { kind: "failed", message: authErrorKey(result.error, "linkNotSent") };
 }
 
 export type ResetOutcome =
   | { kind: "done" }
   /** The token was refused: expired, or already used. */
   | { kind: "expired" }
-  | { kind: "password"; message: string }
-  | { kind: "failed"; message: string };
+  | { kind: "password"; message: ErrorKey }
+  | { kind: "failed"; message: ErrorKey };
 
 /** Sets the new password with the emailed token: once, and it signs out every session. */
 export async function resetPassword(
@@ -41,13 +38,7 @@ export async function resetPassword(
   if (result.ok) return { kind: "done" };
   if (result.error.code === "INVALID_TOKEN") return { kind: "expired" };
   if (result.error.code === "PASSWORD_TOO_SHORT" || result.error.code === "PASSWORD_TOO_LONG") {
-    return { kind: "password", message: `Use ${PASSWORD_MIN_LENGTH} to 128 characters.` };
+    return { kind: "password", message: "passwordLength" };
   }
-  return {
-    kind: "failed",
-    message: authErrorMessage(
-      result.error,
-      "We couldn't change your password. Try again in a moment.",
-    ),
-  };
+  return { kind: "failed", message: authErrorKey(result.error, "passwordNotChanged") };
 }

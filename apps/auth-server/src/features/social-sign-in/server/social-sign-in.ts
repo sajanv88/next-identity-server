@@ -1,14 +1,15 @@
 import "server-only";
-import { authErrorMessage } from "@/shared/auth/auth-errors";
+import { authErrorKey } from "@/shared/auth/auth-errors";
 import { authPageHref } from "@/shared/auth/auth-pages";
 import type { AuthCaller } from "@/shared/auth/endpoint";
 import type { SocialProviderId } from "@/shared/auth/social-providers";
+import type { ErrorKey } from "@/shared/i18n/messages";
 
 const ACCOUNT_HOME = "/account/security";
 
 export type SocialSignInOutcome =
   | { kind: "redirect"; url: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: ErrorKey };
 
 /**
  * Where the provider's callback goes on to: `returnTo` when it worked, the login page (with
@@ -39,9 +40,8 @@ export async function startSocialSignIn(
   });
   const url = result.ok ? result.data.url : undefined;
   if (typeof url === "string" && /^https?:\/\//.test(url)) return { kind: "redirect", url };
-  const fallback = "We couldn't reach that sign-in. Try again in a moment.";
   return {
     kind: "failed",
-    message: result.ok ? fallback : authErrorMessage(result.error, fallback),
+    message: result.ok ? "socialUnreachable" : authErrorKey(result.error, "socialUnreachable"),
   };
 }

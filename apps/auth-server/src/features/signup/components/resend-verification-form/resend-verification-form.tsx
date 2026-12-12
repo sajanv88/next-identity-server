@@ -11,6 +11,8 @@ import {
   Input,
 } from "@nuvui/react";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { resendVerificationAction } from "../../actions/sign-up";
@@ -22,15 +24,21 @@ const INITIAL: ResendVerificationState = { status: "editing", attempt: 0, email:
  * Asks for a new confirmation link. The answer is the same whether or not the address is
  * waiting to be confirmed, so it can't be used to find accounts.
  */
-export function ResendVerificationForm({ next }: { next: string }) {
+export function ResendVerificationForm({
+  next,
+  t,
+}: {
+  next: string;
+  t: Dictionary["verifyEmail"];
+}) {
   const [state, action, pending] = useActionState(resendVerificationAction, INITIAL);
 
   if (state.status === "sent") {
     return (
       <Alert intent="success" role="status">
-        <AlertTitle>Check your email</AlertTitle>
+        <AlertTitle>{t.sentTitle}</AlertTitle>
         <AlertDescription>
-          If <strong>{state.email}</strong> is waiting to be confirmed, a new link is on its way.
+          {rich(t.sentBody, { email: <strong>{state.email}</strong> })}
         </AlertDescription>
       </Alert>
     );
@@ -45,7 +53,7 @@ export function ResendVerificationForm({ next }: { next: string }) {
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Email</FieldLabel>
+        <FieldLabel>{t.email}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -58,8 +66,8 @@ export function ResendVerificationForm({ next }: { next: string }) {
         <FieldError>{state.error}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Sending…">
-        Send a new link
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

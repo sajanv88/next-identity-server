@@ -10,12 +10,15 @@ import {
   FieldError,
   FieldLabel,
   Input,
-  PasswordInput,
 } from "@nuvui/react";
 import type { Route } from "next";
 import { useActionState } from "react";
 import { PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
+import { rich } from "@/shared/i18n/rich";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
+import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { TextLink } from "@/shared/ui/text-link/text-link";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { firstInvalidField } from "@/shared/validation/field-errors";
@@ -36,21 +39,30 @@ const INITIAL: SignUpState = {
  * check the inbox, whatever the address: the server answers an existing address exactly like a
  * new one (and emails its owner).
  */
-export function SignUpForm({ next, retryHref }: { next: string; retryHref: Route }) {
+export function SignUpForm({
+  next,
+  retryHref,
+  t,
+}: {
+  next: string;
+  retryHref: Route;
+  t: Dictionary["signUp"];
+}) {
   const [state, action, pending] = useActionState(signUpAction, INITIAL);
 
   if (state.status === "sent") {
     return (
       <div className="sign-up-form__sent">
         <Alert intent="success" role="status">
-          <AlertTitle>Check your email</AlertTitle>
+          <AlertTitle>{t.sentTitle}</AlertTitle>
           <AlertDescription>
-            We sent a link to <strong>{state.email}</strong>. Open it to confirm your address and
-            finish signing up. It works for 60 minutes.
+            {rich(t.sentBody, { email: <strong>{state.email}</strong> })}
           </AlertDescription>
         </Alert>
         <p className="sign-up-form__note">
-          Wrong address? <TextLink href={retryHref}>Use a different email</TextLink>
+          {rich(t.wrongAddress, {
+            link: <TextLink href={retryHref}>{t.useDifferentEmail}</TextLink>,
+          })}
         </p>
       </div>
     );
@@ -69,14 +81,14 @@ export function SignUpForm({ next, retryHref }: { next: string; retryHref: Route
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Name</FieldLabel>
+        <FieldLabel>{t.name}</FieldLabel>
         <FieldControl>
           <Input name="name" autoComplete="name" defaultValue={state.values.name} />
         </FieldControl>
         <FieldError>{state.errors.name}</FieldError>
       </Field>
       <Field required>
-        <FieldLabel>Email</FieldLabel>
+        <FieldLabel>{t.email}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -89,16 +101,16 @@ export function SignUpForm({ next, retryHref }: { next: string; retryHref: Route
         <FieldError>{state.errors.email}</FieldError>
       </Field>
       <Field required>
-        <FieldLabel>Password</FieldLabel>
+        <FieldLabel>{t.password}</FieldLabel>
         <FieldControl>
           <PasswordInput name="password" autoComplete="new-password" />
         </FieldControl>
-        <FieldDescription>At least {PASSWORD_MIN_LENGTH} characters.</FieldDescription>
+        <FieldDescription>{format(t.passwordHint, { min: PASSWORD_MIN_LENGTH })}</FieldDescription>
         <FieldError>{state.errors.password}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Creating account…">
-        Create account
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

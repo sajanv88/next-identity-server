@@ -11,6 +11,8 @@ import {
   Input,
 } from "@nuvui/react";
 import { useActionState } from "react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { format } from "@/shared/i18n/format";
 import { AuthForm, SubmitButton } from "@/shared/ui/auth-form/auth-form";
 import { LeavingFor } from "@/shared/ui/leaving-for/leaving-for";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
@@ -22,7 +24,8 @@ export function SsoSignInForm({
   email,
   oidcQuery,
   returnTo,
-}: Pick<SsoSignInContext, "email" | "oidcQuery" | "returnTo">) {
+  t,
+}: Pick<SsoSignInContext, "email" | "oidcQuery" | "returnTo"> & { t: Dictionary["ssoSignIn"] }) {
   const [state, action, pending] = useActionState(ssoSignInAction, {
     status: "editing",
     attempt: 0,
@@ -30,7 +33,9 @@ export function SsoSignInForm({
   } satisfies SsoSignInState);
 
   if (state.status === "leaving") {
-    return <LeavingFor url={state.url} title={`Taking you to ${state.providerName}`} />;
+    return (
+      <LeavingFor url={state.url} title={format(t.takingYouTo, { provider: state.providerName })} />
+    );
   }
 
   return (
@@ -43,7 +48,7 @@ export function SsoSignInForm({
         </Alert>
       ) : null}
       <Field required>
-        <FieldLabel>Work email</FieldLabel>
+        <FieldLabel>{t.workEmail}</FieldLabel>
         <FieldControl>
           <Input
             type="email"
@@ -53,12 +58,12 @@ export function SsoSignInForm({
             defaultValue={state.email}
           />
         </FieldControl>
-        <FieldDescription>We'll send you to your company's sign-in page.</FieldDescription>
+        <FieldDescription>{t.workEmailHint}</FieldDescription>
         <FieldError>{state.error}</FieldError>
       </Field>
       <Turnstile />
-      <SubmitButton pending={pending} pendingLabel="Finding your company…">
-        Continue
+      <SubmitButton pending={pending} pendingLabel={t.submitting}>
+        {t.submit}
       </SubmitButton>
     </AuthForm>
   );

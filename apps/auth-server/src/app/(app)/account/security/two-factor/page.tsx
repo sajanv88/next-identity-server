@@ -4,8 +4,12 @@ import { ContinueSignIn, TwoFactorSettings } from "@/features/two-factor";
 import { SECURITY_PAGES } from "@/shared/auth/account-pages";
 import { signedOidcQuery } from "@/shared/auth/oidc-query";
 import { requireSession, twoFactorRequiredFor } from "@/shared/auth/session";
+import { getI18n } from "@/shared/i18n/server";
 
-export const metadata: Metadata = { title: "Two-factor authentication" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t.twoFactorSettings.title };
+}
 
 // Blocks on the session check by design (see the (app) layout).
 export const instant = false;
@@ -16,6 +20,7 @@ export default async function AccountTwoFactorPage({
   searchParams,
 }: PageProps<"/account/security/two-factor">) {
   const session = await requireSession(SECURITY_PAGES.twoFactor);
+  const { t } = await getI18n();
   const oidcQuery = signedOidcQuery(await searchParams);
   const enabled = session.user.twoFactorEnabled ?? false;
   return (
@@ -23,7 +28,9 @@ export default async function AccountTwoFactorPage({
       user={session.user}
       twoFactor={
         <>
-          {oidcQuery && enabled ? <ContinueSignIn oidcQuery={oidcQuery} /> : null}
+          {oidcQuery && enabled ? (
+            <ContinueSignIn oidcQuery={oidcQuery} t={t.twoFactorSettings} />
+          ) : null}
           <TwoFactorSettings enabled={enabled} required={twoFactorRequiredFor(session.user)} />
         </>
       }

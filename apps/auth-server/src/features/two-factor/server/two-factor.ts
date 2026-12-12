@@ -1,40 +1,31 @@
 import "server-only";
-import {
-  authErrorMessage,
-  DISABLED_ACCOUNT_TEXT,
-  isDisabledAccount,
-} from "@/shared/auth/auth-errors";
+import { authErrorKey, isDisabledAccount } from "@/shared/auth/auth-errors";
 import { type AuthCaller, continuationUrl, type EndpointError } from "@/shared/auth/endpoint";
-import type { PasswordAttempt, SecondFactorMethod, VerifyProblem } from "../types";
+import type { ErrorKey } from "@/shared/i18n/messages";
+import type { PasswordFailure, SecondFactorMethod, VerifyRefusal } from "../types";
 
 // The two-factor endpoints, as the feature's server actions use them. Each one runs through
 // Better Auth's handler (rate limited: 5 tries a minute) with the browser's cookies: the pending
 // sign-in cookie for the sign-in step, the session for the settings.
 
-const WRONG_CODE: Record<SecondFactorMethod, string> = {
-  totp: "That code didn't match. Check the app shows this account, and try the current code.",
-  backup: "That backup code didn't match, or it was already used.",
+const WRONG_CODE: Record<SecondFactorMethod, ErrorKey> = {
+  totp: "totpMismatch",
+  backup: "backupCodeMismatch",
 };
 
 export type VerifyOutcome =
   | { kind: "continue"; url: string }
   | { kind: "verified" }
-  | { kind: "field"; message: string }
-  | { kind: "problem"; problem: VerifyProblem };
+  | { kind: "field"; message: ErrorKey }
+  | { kind: "problem"; problem: VerifyRefusal };
 
-function verifyProblem(error: EndpointError): VerifyProblem {
+function verifyProblem(error: EndpointError): VerifyRefusal {
   if (error.code === "INVALID_TWO_FACTOR_COOKIE") return { kind: "expired" };
-  if (isDisabledAccount(error)) return { kind: "message", text: DISABLED_ACCOUNT_TEXT };
+  if (isDisabledAccount(error)) return { kind: "message", message: "accountDisabled" };
   if (error.code === "ACCOUNT_TEMPORARILY_LOCKED") {
-    return {
-      kind: "message",
-      text: "Too many wrong codes. For your safety, wait 15 minutes, then try again.",
-    };
+    return { kind: "message", message: "twoFactorLocked" };
   }
-  return {
-    kind: "message",
-    text: authErrorMessage(error, "We couldn't check the code. Try again in a moment."),
-  };
+  return { kind: "message", message: authErrorKey(error, "codeCheckFailed") };
 }
 
 /**
@@ -62,17 +53,14 @@ export async function verifySecondFactor(
 }
 
 /** A settings change behind the password: a wrong password is the field's, the rest the form's. */
-function passwordFailure(error: EndpointError, attempt: number): PasswordAttempt {
-  if (error.code === "INVALID_PASSWORD") return { attempt, error: "That isn't your password." };
-  return {
-    attempt,
-    formError: authErrorMessage(error, "That didn't work. Try again in a moment."),
-  };
+function passwordFailure(error: EndpointError, attempt: number): PasswordFailure {
+  if (error.code === "INVALID_PASSWORD") return { attempt, error: "wrongPassword" };
+  return { attempt, formError: authErrorKey(error, "tryAgain") };
 }
 
 export type SetupStarted =
   | { ok: true; totpURI: string; backupCodes: string[] }
-  | { ok: false; failure: PasswordAttempt };
+  | { ok: false; failure: PasswordFailure };
 
 /** Starts setup: a new secret and backup codes. Two-factor isn't on until a code confirms it. */
 export async function startSetup(
@@ -84,10 +72,7 @@ export async function startSetup(
   if (!result.ok) return { ok: false, failure: passwordFailure(result.error, attempt) };
   const { totpURI, backupCodes } = result.data;
   if (typeof totpURI !== "string" || !Array.isArray(backupCodes)) {
-    return {
-      ok: false,
-      failure: { attempt, formError: "That didn't work. Try again in a moment." },
-    };
+    return { ok: false, failure: { attempt, formError: "tryAgain" } };
   }
   return { ok: true, totpURI, backupCodes: backupCodes.map(String) };
 }
@@ -96,15 +81,15 @@ export async function startSetup(
 export async function confirmSetup(
   call: AuthCaller,
   code: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<{ ok: true } | { ok: false; message: ErrorKey }> {
   const result = await call({ path: "/two-factor/verify-totp", body: { code } });
   if (result.ok) return { ok: true };
   return {
     ok: false,
     message:
       result.error.code === "INVALID_CODE"
-        ? "That code didn't match. Check the app added this account, and enter its current code."
-        : authErrorMessage(result.error, "We couldn't check the code. Try again in a moment."),
+        ? "setupCodeMismatch"
+        : authErrorKey(result.error, "codeCheckFailed"),
   };
 }
 
@@ -113,13 +98,13 @@ export async function regenerateBackupCodes(
   call: AuthCaller,
   password: string,
   attempt: number,
-): Promise<{ ok: true; backupCodes: string[] } | { ok: false; failure: PasswordAttempt }> {
+): Promise<{ ok: true; backupCodes: string[] } | { ok: false; failure: PasswordFailure }> {
   const result = await call({ path: "/two-factor/generate-backup-codes", body: { password } });
   if (!result.ok) return { ok: false, failure: passwordFailure(result.error, attempt) };
   const codes = result.data.backupCodes;
   return Array.isArray(codes)
     ? { ok: true, backupCodes: codes.map(String) }
-    : { ok: false, failure: { attempt, formError: "That didn't work. Try again in a moment." } };
+    : { ok: false, failure: { attempt, formError: "tryAgain" } };
 }
 
 /** Turns two-factor off; the backup codes go with it. */
@@ -127,7 +112,7 @@ export async function disableTwoFactor(
   call: AuthCaller,
   password: string,
   attempt: number,
-): Promise<{ ok: true } | { ok: false; failure: PasswordAttempt }> {
+): Promise<{ ok: true } | { ok: false; failure: PasswordFailure }> {
   const result = await call({ path: "/two-factor/disable", body: { password } });
   return result.ok ? { ok: true } : { ok: false, failure: passwordFailure(result.error, attempt) };
 }

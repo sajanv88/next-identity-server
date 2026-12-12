@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import type { ErrorKey } from "@/shared/i18n/messages";
 import type { FieldErrors } from "@/shared/validation/field-errors";
 import type { LoginField } from "./schemas/login";
 
@@ -14,13 +15,18 @@ export type LoginState =
   /** Signed in, and the app's flow goes on at another site: its redirect URI. */
   | { status: "leaving"; attempt: number; url: string };
 
-/** A failed sign-in that isn't about one field. */
-export type LoginProblem =
-  | { kind: "message"; text: string }
+/** A failed sign-in that isn't about one field, as the server decided it. */
+export type LoginRefusal =
+  | { kind: "message"; message: ErrorKey }
   /** Signed in correctly, but the address isn't confirmed yet: a new link was sent. */
   | { kind: "unverified"; email: string }
   /** The authorization request's signature expired: start it again. */
   | { kind: "expired" };
+
+/** As the form shows it: a message in the page's language. */
+export type LoginProblem =
+  | { kind: "message"; text: string }
+  | Exclude<LoginRefusal, { kind: "message" }>;
 
 /** What the login page hands its form and links: plain strings, so it crosses to the client. */
 export type LoginContext = {

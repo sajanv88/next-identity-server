@@ -3,6 +3,8 @@
 import { Alert, AlertDescription } from "@nuvui/react";
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from "react";
 import { CAPTCHA_FIELD } from "@/shared/auth/captcha";
+import { useI18n } from "@/shared/i18n/client";
+import type { Locale } from "@/shared/i18n/locales";
 import { useNonce } from "@/shared/ui/nonce-provider/nonce-provider";
 import "./turnstile.scss";
 
@@ -37,6 +39,12 @@ export function TurnstileProvider({
   return <SiteKeyContext value={siteKey}>{children}</SiteKeyContext>;
 }
 
+/**
+ * The page's language, for the widget's own words, where Cloudflare's list of languages has
+ * it; anything else is "auto" (the browser's language), which never fails to render.
+ */
+const TURNSTILE_LANGUAGES: Partial<Record<Locale, string>> = { en: "en", nl: "nl" };
+
 let loading: Promise<TurnstileApi> | undefined;
 
 /** Cloudflare's script, added once per page; it's allowed by the CSP's 'strict-dynamic'. */
@@ -66,6 +74,7 @@ function loadTurnstile(nonce: string): Promise<TurnstileApi> {
 export function Turnstile() {
   const siteKey = use(SiteKeyContext);
   const nonce = useNonce();
+  const { locale, common } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -83,6 +92,7 @@ export function Turnstile() {
           theme: "auto",
           size: "flexible",
           "refresh-expired": "auto",
+          language: TURNSTILE_LANGUAGES[locale] ?? "auto",
         });
       },
       () => {
@@ -93,7 +103,7 @@ export function Turnstile() {
       active = false;
       if (widgetId) window.turnstile?.remove(widgetId);
     };
-  }, [siteKey, nonce]);
+  }, [siteKey, nonce, locale]);
 
   if (!siteKey) return null;
   return (
@@ -101,9 +111,7 @@ export function Turnstile() {
       <div ref={container} className="turnstile__widget" />
       {failed ? (
         <Alert intent="warning">
-          <AlertDescription>
-            The security check didn't load. Check your connection, then reload the page.
-          </AlertDescription>
+          <AlertDescription>{common.turnstileFailed}</AlertDescription>
         </Alert>
       ) : null}
     </div>

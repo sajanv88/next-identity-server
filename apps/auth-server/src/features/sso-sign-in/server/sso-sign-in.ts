@@ -1,15 +1,16 @@
 import "server-only";
 import { type Executor, findSsoProviderForEmail } from "@repo/db";
-import { authErrorMessage } from "@/shared/auth/auth-errors";
+import { authErrorKey } from "@/shared/auth/auth-errors";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import type { AuthCaller } from "@/shared/auth/endpoint";
+import type { ErrorKey } from "@/shared/i18n/messages";
 
 const ACCOUNT_HOME = "/account/security";
 
 export type SsoSignInOutcome =
   | { kind: "redirect"; url: string; providerName: string }
   | { kind: "no-provider" }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: ErrorKey };
 
 /**
  * Where the company's sign-in goes on to: `returnTo` when it worked, this page (with what it
@@ -50,9 +51,8 @@ export async function startSsoSignIn(
   if (typeof url === "string" && /^https?:\/\//.test(url)) {
     return { kind: "redirect", url, providerName: provider.name };
   }
-  const fallback = "We couldn't reach your company's sign-in. Try again in a moment.";
   return {
     kind: "failed",
-    message: result.ok ? fallback : authErrorMessage(result.error, fallback),
+    message: result.ok ? "ssoUnreachable" : authErrorKey(result.error, "ssoUnreachable"),
   };
 }

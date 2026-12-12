@@ -1,12 +1,16 @@
 import type { Route } from "next";
+import type { ErrorKey } from "@/shared/i18n/messages";
 
 export type SecondFactorMethod = "totp" | "backup";
 
-/** A failed verification that isn't about the field. */
-export type VerifyProblem =
-  | { kind: "message"; text: string }
+/** A failed verification that isn't about the field, as the server decided it. */
+export type VerifyRefusal =
+  | { kind: "message"; message: ErrorKey }
   /** The sign-in this step belongs to has expired (or never started): sign in again. */
   | { kind: "expired" };
+
+/** As the form shows it: a message in the page's language. */
+export type VerifyProblem = { kind: "message"; text: string } | { kind: "expired" };
 
 export type VerifyState =
   | {
@@ -26,6 +30,13 @@ export type TwoFactorPageContext = {
   returnTo: string;
   /** Back to /login, carrying the app's request or returnTo. */
   loginHref: Route;
+};
+
+/** A refused settings change behind the password, as the server decided it. */
+export type PasswordFailure = {
+  attempt: number;
+  error?: ErrorKey | undefined;
+  formError?: ErrorKey | undefined;
 };
 
 /** A settings form behind the password: what the last attempt came to. */

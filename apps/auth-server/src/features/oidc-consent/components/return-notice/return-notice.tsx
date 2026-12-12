@@ -1,29 +1,21 @@
 import { Alert, AlertDescription, AlertTitle } from "@nuvui/react";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { rich } from "@/shared/i18n/rich";
 import type { ReturnDestination, SelfRegistration } from "../../types";
 import "./return-notice.scss";
 
-function Destination({ to }: { to: ReturnDestination }) {
+type NoticeStrings = Dictionary["consent"]["returnNotice"];
+
+function Destination({ to, t }: { to: ReturnDestination; t: NoticeStrings }) {
   switch (to.kind) {
     case "site":
-      return (
-        <>
-          Then you go back to <strong className="return-notice__host">{to.host}</strong>.
-        </>
-      );
+      return rich(t.site, { host: <strong className="return-notice__host">{to.host}</strong> });
     case "this-device":
-      return (
-        <>
-          Then you go back to an app on this device, at{" "}
-          <strong className="return-notice__host">{to.host}</strong>.
-        </>
-      );
+      return rich(t.thisDevice, {
+        host: <strong className="return-notice__host">{to.host}</strong>,
+      });
     case "app":
-      return (
-        <>
-          Then you go back to the app that opens{" "}
-          <strong className="return-notice__host">{to.scheme}:</strong> links.
-        </>
-      );
+      return rich(t.app, { scheme: <strong className="return-notice__host">{to.scheme}:</strong> });
   }
 }
 
@@ -35,9 +27,11 @@ function Destination({ to }: { to: ReturnDestination }) {
 export function ReturnNotice({
   returnTo,
   selfRegistered,
+  t,
 }: {
   returnTo: ReturnDestination | undefined;
   selfRegistered: SelfRegistration | undefined;
+  t: NoticeStrings;
 }) {
   // A discovered app that sends you to a host other than its document's.
   const otherSite =
@@ -51,31 +45,20 @@ export function ReturnNotice({
       {selfRegistered ? (
         // Part of the page, not news: a note, not an alert.
         <Alert intent="warning" role="note">
-          <AlertTitle>Your administrators haven't added this app</AlertTitle>
+          <AlertTitle>{t.notAddedTitle}</AlertTitle>
           <AlertDescription>
-            {selfRegistered.kind === "document" ? (
-              <>
-                It says it's from <strong>{selfRegistered.host}</strong>.
-              </>
-            ) : (
-              <>It registered itself here, so its name is only what it calls itself.</>
-            )}
-            {otherSite ? (
-              <>
-                {" "}
-                It sends you back to another site, <strong>{otherSite}</strong>.
-              </>
-            ) : null}
-            {/* One closing sentence: an app on this device gets its own, not a second one. */}
-            {returnTo?.kind === "this-device"
-              ? " It runs on this device: allow it only if you've just started it yourself, from an app you trust."
-              : " Allow it only if you started this from an app you trust."}
+            {selfRegistered.kind === "document"
+              ? rich(t.fromHost, { host: <strong>{selfRegistered.host}</strong> })
+              : t.registeredItself}
+            {otherSite ? <> {rich(t.otherSite, { host: <strong>{otherSite}</strong> })}</> : null}
+            {/* One closing sentence: an app on this device gets its own, not a second one. */}{" "}
+            {returnTo?.kind === "this-device" ? t.runsOnDevice : t.trustedOnly}
           </AlertDescription>
         </Alert>
       ) : null}
       {returnTo ? (
         <p className="return-notice__destination">
-          <Destination to={returnTo} />
+          <Destination to={returnTo} t={t} />
         </p>
       ) : null}
     </div>

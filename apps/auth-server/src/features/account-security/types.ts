@@ -13,6 +13,9 @@ export type AccountUser = {
   twoFactorEnabled?: boolean | null | undefined;
 };
 
+/** My profile's language form: whether the last answer saved it. */
+export type LanguageState = { attempt: number; saved: boolean };
+
 /** One page of the session list. `page` is the one shown, which is at most `pageCount`. */
 export type SessionsPage = PageWindow & { sessions: SessionRow[] };
 

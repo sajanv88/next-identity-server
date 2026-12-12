@@ -26,9 +26,9 @@ describe("sign-up form rules", () => {
     expect(parseForm(SignUpSchema, { name: "", email: "nope", password: "short" })).toEqual({
       ok: false,
       errors: {
-        name: "Enter your name.",
-        email: "Enter an email address like name@example.com.",
-        password: "Use at least 12 characters.",
+        name: "nameRequired",
+        email: "emailInvalid",
+        password: "passwordTooShort",
       },
     });
   });
@@ -39,13 +39,13 @@ describe("sign-up form rules", () => {
       email: "a@b.co",
       password: "x".repeat(129),
     });
-    expect(result).toEqual({ ok: false, errors: { password: "Use at most 128 characters." } });
+    expect(result).toEqual({ ok: false, errors: { password: "passwordTooLong" } });
   });
 
   it("asks for an email to resend to", () => {
     expect(parseForm(ResendVerificationSchema, { email: "" })).toEqual({
       ok: false,
-      errors: { email: "Enter your email address." },
+      errors: { email: "emailRequired" },
     });
   });
 });
@@ -177,7 +177,7 @@ describe("the sign-up actions' server side", () => {
     );
     expect(
       await signUp(call, { ...input, email: "short@example.com", password: "short" }, "/"),
-    ).toEqual({ kind: "field", field: "password", message: "Use at least 12 characters." });
+    ).toEqual({ kind: "field", field: "password", message: "passwordTooShort" });
     expect(await resendVerification(call, "ada@example.com", "/")).toEqual({ kind: "sent" });
   });
 });

@@ -3,19 +3,16 @@ import * as v from "valibot";
 // Light or dark (data-theme) and one of nuvui's presets (data-preset), chosen in the
 // Appearance menu and kept in a cookie, so the server renders <html> with them already set.
 
-export const MODES = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-] as const;
+// Their names are in the dictionary (common.appearance).
+export const MODES = [{ value: "system" }, { value: "light" }, { value: "dark" }] as const;
 
 export const PRESETS = [
-  { value: "default", label: "Default" },
-  { value: "ink", label: "Ink" },
-  { value: "ledger", label: "Ledger" },
-  { value: "meadow", label: "Meadow" },
-  { value: "ember", label: "Ember" },
-  { value: "high-contrast", label: "High contrast" },
+  { value: "default" },
+  { value: "ink" },
+  { value: "ledger" },
+  { value: "meadow" },
+  { value: "ember" },
+  { value: "high-contrast" },
 ] as const;
 
 export type Mode = (typeof MODES)[number]["value"];

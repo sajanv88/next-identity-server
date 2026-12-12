@@ -10,6 +10,8 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import * as v from "valibot";
 import { SECURITY_PAGES } from "@/shared/auth/account-pages";
+import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { getI18n } from "@/shared/i18n/server";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { RowsSkeleton } from "@/shared/ui/list-skeleton/list-skeleton";
 import { SectionBoundary } from "@/shared/ui/section-boundary/section-boundary";
@@ -27,9 +29,23 @@ function sessionsPageHref(page: number) {
   return page > 1 ? (`${SECURITY_PAGES.sessions}?page=${page}` as const) : SECURITY_PAGES.sessions;
 }
 
+function paginationWords(t: Dictionary) {
+  return {
+    summary: t.profile.sessionsSummary,
+    pages: t.profile.sessionsPages,
+    page: t.pagination.page,
+    previous: t.common.previous,
+    next: t.common.next,
+    morePages: t.common.morePages,
+  };
+}
+
 /** The list itself, which waits for the database: the page around it doesn't. */
 async function Sessions({ page }: { page: number }) {
-  const { sessions, ...pages } = await listSessionsForAccount(page);
+  const [{ sessions, ...pages }, { locale, t }] = await Promise.all([
+    listSessionsForAccount(page),
+    getI18n(),
+  ]);
   // Past the end (the last session on the last page was signed out, or an old link).
   if (pages.page !== page) redirect(sessionsPageHref(pages.page));
   return (
@@ -37,18 +53,26 @@ async function Sessions({ page }: { page: number }) {
       <SessionList
         sessions={sessions}
         labelledBy={HEADING_ID}
+        words={t.sessionList}
+        locale={locale}
         actionFor={(session, titleId) =>
           session.current ? null : (
             <RevokeSessionButton
               sessionId={session.id}
               label={session.device.label}
               labelledBy={titleId}
+              t={t.profile}
             />
           )
         }
       />
       {pages.pageCount > 1 ? (
-        <ListPagination {...pages} things="sessions" hrefFor={sessionsPageHref} />
+        <ListPagination
+          {...pages}
+          things="sessions"
+          hrefFor={sessionsPageHref}
+          words={paginationWords(t)}
+        />
       ) : null}
     </>
   );
@@ -60,7 +84,7 @@ async function Sessions({ page }: { page: number }) {
  * profile and the tabs show at once; the list streams in behind a skeleton, with its own error
  * boundary.
  */
-export function SecuritySessionsScreen({
+export async function SecuritySessionsScreen({
   user,
   page,
 }: {
@@ -68,26 +92,29 @@ export function SecuritySessionsScreen({
   page: string | string[] | undefined;
 }) {
   const requested = v.parse(PageNumberSchema, page);
+  const { t } = await getI18n();
+  const text = t.profile;
   return (
     <SecurityLayout user={user} active="sessions">
       <Card>
         <CardHeader>
           <CardTitle asChild>
-            <h2 id={HEADING_ID}>Where you're signed in</h2>
+            <h2 id={HEADING_ID}>{text.sessionsTitle}</h2>
           </CardTitle>
-          <CardDescription>
-            Sign out a device you don't recognise, then change your password.
-          </CardDescription>
+          <CardDescription>{text.sessionsDescription}</CardDescription>
           <CardAction>
-            <SignOutEverywhereButton />
+            <SignOutEverywhereButton t={text} />
           </CardAction>
         </CardHeader>
         <CardContent>
-          <SectionBoundary what="your sessions">
+          <SectionBoundary
+            what="your sessions"
+            words={{ title: text.sessionsFailed, ...t.sectionError }}
+          >
             {/* Keyed by page, so moving between pages shows the placeholder again. */}
             <Suspense
               key={requested}
-              fallback={<RowsSkeleton count={3} label="Loading your sessions" />}
+              fallback={<RowsSkeleton count={3} label={text.loadingSessions} />}
             >
               <Sessions page={requested} />
             </Suspense>

@@ -7,6 +7,8 @@ import { signedOidcQuery } from "@/shared/auth/oidc-query";
 import { safeReturnPath } from "@/shared/auth/return-path";
 import { callAuth, continueTo } from "@/shared/auth/server-endpoint";
 import { redirectToSafePath } from "@/shared/auth/session";
+import { errorText, localizeErrors } from "@/shared/i18n/messages";
+import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { parseForm } from "@/shared/validation/field-errors";
 import { fieldsOf, text } from "@/shared/validation/form-data";
@@ -23,8 +25,11 @@ export async function signInAction(previous: LoginState, form: FormData): Promis
   const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
   const returnTo = safeReturnPath(text(form, "returnTo"));
 
+  const { t } = await getI18n();
   const parsed = parseForm(LoginSchema, fieldsOf(form));
-  if (!parsed.ok) return { status: "editing", attempt, email, errors: parsed.errors };
+  if (!parsed.ok) {
+    return { status: "editing", attempt, email, errors: localizeErrors(parsed.errors, t) };
+  }
 
   const outcome = await traceFlow(
     "auth.login",
@@ -32,8 +37,19 @@ export async function signInAction(previous: LoginState, form: FormData): Promis
     { "auth.oidc_flow": oidcQuery !== "" },
   );
   switch (outcome.kind) {
-    case "problem":
-      return { status: "editing", attempt, email, errors: {}, problem: outcome.problem };
+    case "problem": {
+      const { problem } = outcome;
+      return {
+        status: "editing",
+        attempt,
+        email,
+        errors: {},
+        problem:
+          problem.kind === "message"
+            ? { kind: "message", text: errorText(t, problem.message) }
+            : problem,
+      };
+    }
     case "two-factor": {
       // /two-factor keeps what this page was opened with, so verifying resumes the same way.
       const carry =
