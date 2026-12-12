@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { APP_URL, AUTH_URL } from "../support/env";
 import { Then, When, type World } from "./fixtures";
 
 // The words to expect come from the auth server's own dictionaries, so a corrected translation
@@ -60,6 +61,21 @@ Then(
     await expect(page.locator("html")).toHaveAttribute("lang", code);
     await expect(
       page.getByRole("heading", { level: 1, name: words(code).login.title }),
+    ).toBeVisible();
+  },
+);
+
+Then(
+  "signing in to the example app in Dutch shows the sign-in page in Dutch",
+  async ({ newDevice }) => {
+    // nextidp pushes ui_locales with the rest (PAR), and the auth server keeps it to /login.
+    const page = await newDevice();
+    await page.goto(APP_URL);
+    await page.getByRole("link", { name: "Sign in in Dutch" }).click();
+    await expect(page).toHaveURL(new RegExp(`^${AUTH_URL}/login`));
+    await expect(page.locator("html")).toHaveAttribute("lang", "nl");
+    await expect(
+      page.getByRole("heading", { level: 1, name: words("nl").login.title }),
     ).toBeVisible();
   },
 );
