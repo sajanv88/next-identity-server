@@ -33,7 +33,12 @@ async function saveLanguages(page: Page, on: readonly string[], defaultCode: str
   }
   await page.getByLabel("Default language").selectOption(defaultCode);
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Languages saved.", { exact: false })).toBeVisible();
+  // The whole text: a part of it also matches the toast's live region for screen readers.
+  await expect(
+    page.getByText("Languages saved. This server uses them now; other servers within 30 seconds.", {
+      exact: true,
+    }),
+  ).toBeVisible();
 }
 
 When("I turn on Dutch and Tamil on the Languages screen", async ({ page }) => {
