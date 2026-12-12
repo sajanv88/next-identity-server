@@ -16,7 +16,6 @@ export type AdminOverviewCounts = {
   clients: number;
   origins: { deployment: number; added: number };
   sso: { total: number; ready: number };
-  /** How many languages are on, and the default's English name. */
   languages: { enabled: number; defaultName: string };
 };
 

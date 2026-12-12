@@ -1,10 +1,8 @@
 import "server-only";
 import type { Locale } from "./locales";
 
-// One dictionary per language, loaded on the server only, as Next's internationalization guide
-// does: components get the strings they need as props, so the browser never downloads a whole
-// language. English is the source: every other dictionary has its type, so a missing key fails
-// the typecheck (dictionaries.test.ts also refuses extra keys and changed placeholders).
+// Server-only: components get the strings they need as props, never a whole dictionary.
+// Every dictionary has English's type, so a missing key fails the typecheck.
 
 export type Dictionary = typeof import("./dictionaries/en.json");
 

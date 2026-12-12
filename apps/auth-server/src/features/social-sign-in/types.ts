@@ -1,7 +1,7 @@
 import type { SocialProvider } from "@/shared/auth/social-providers";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
 
-/** Why the last sign-in with a provider didn't go through: a key of socialSignIn.problems. */
+/** A key of socialSignIn.problems. */
 export type SocialProblem = keyof Dictionary["socialSignIn"]["problems"];
 
 /** What the buttons need from the page: plain values, so they cross to the client. */

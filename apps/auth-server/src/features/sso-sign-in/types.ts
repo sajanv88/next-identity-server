@@ -1,7 +1,7 @@
 import type { Route } from "next";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
 
-/** Why the last sign-in through a company didn't go through: a key of ssoSignIn.problems. */
+/** A key of ssoSignIn.problems. */
 export type SsoProblem = keyof Dictionary["ssoSignIn"]["problems"];
 
 /** What /login/sso hands its form and links: plain values, so they cross to the client. */

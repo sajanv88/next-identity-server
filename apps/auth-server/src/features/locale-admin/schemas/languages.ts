@@ -3,7 +3,6 @@ import { hasLocale } from "@/shared/i18n/locales";
 
 const LocaleCodeSchema = v.pipe(v.string(), v.check(hasLocale, "Choose one of the languages."));
 
-/** The Languages form: the languages to turn on, and the default among them. */
 export const LanguagesSchema = v.pipe(
   v.object({
     enabled: v.pipe(

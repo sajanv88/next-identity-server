@@ -463,8 +463,7 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
-  // The languages people may see, of those the server ships (en, nl, ta), comma-separated;
-  // English only by default. Admins change this on the Languages screen, which then wins.
+  // English only by default. The Languages screen's choice wins over these.
   LOCALES: v.optional(
     v.pipe(
       v.string(),
@@ -482,7 +481,6 @@ const RawEnvSchema = v.object({
     ),
     "en",
   ),
-  // The language people see when nothing else picks one: one of LOCALES, the first by default.
   DEFAULT_LOCALE: v.optional(
     v.pipe(v.unknown(), v.transform(emptyToUndefined), v.optional(v.pipe(v.string(), v.trim()))),
   ),
@@ -580,7 +578,6 @@ export type ServerEnv = {
   twoFactorRequiredForAdmins: boolean;
   /** The product's name: APP_NAME, or "Next-Identity Server". */
   appName: string;
-  /** LOCALES and DEFAULT_LOCALE: what's on until an admin changes it on the Languages screen. */
   locales: LocaleSettings;
   /** The sign-in pages' logo, or undefined for the default shield. */
   logoUrl: string | undefined;
@@ -627,7 +624,6 @@ function socialConfig(env: RawEnv): SocialConfig {
   };
 }
 
-/** LOCALES in the shipped order, without repeats; the default is DEFAULT_LOCALE or the first. */
 function localeSettingsFrom(codes: string[], defaultCode: string | undefined): LocaleSettings {
   const enabled = SHIPPED_LOCALES.filter((locale) => codes.includes(locale));
   const first = codes.find(hasLocale) ?? "en";

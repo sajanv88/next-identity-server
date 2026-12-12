@@ -36,22 +36,17 @@ const color = {
 const font =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
-/**
- * Who the email is from (APP_NAME, and LOGO_URL when it's set), and the language it's written
- * in: the person's (shared/i18n), English by default.
- */
+/** Who the email is from (APP_NAME, and LOGO_URL when it's set), and its language. */
 export type Brand = {
   appName: string;
   logoUrl?: string | undefined;
   locale?: Locale | undefined;
 };
 
-/** The emails' words in one language: the dictionary's `emails`. English by default. */
 export type EmailWords = Dictionary["emails"];
 
 export const ENGLISH_EMAIL_WORDS: EmailWords = en.emails;
 
-/** "1 minute", "15 minutes", in the email's language. */
 export function minutes(value: number, locale: Locale, words: EmailWords): string {
   return plural(locale, value, words.layout.minutes);
 }

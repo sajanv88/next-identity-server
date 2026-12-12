@@ -29,9 +29,7 @@ export const users = snakeCase.table(
     // When a disabled account opens again by itself; null while it's disabled until an admin
     // enables it.
     banExpires: timestamptz(),
-    // A language code the server ships ("en", "nl", "ta"), set at sign-up from the page's
-    // language and changed on My profile; null when they never chose one. The app checks the
-    // code before writing it.
+    // Null until they sign up on a page in a language, or choose one.
     locale: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

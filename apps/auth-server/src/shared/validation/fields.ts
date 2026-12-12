@@ -2,12 +2,9 @@ import * as v from "valibot";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/shared/auth/constants";
 import type { ValidationKey } from "@/shared/i18n/messages";
 
-/** A validation message: a key of the dictionary's `validation`. */
 export const message = (key: ValidationKey): ValidationKey => key;
 
-// Field rules shared by the auth forms, checked by their server actions; Better Auth checks the
-// same rules again. Each message is a key of the dictionary's `validation`, which the action
-// translates (localizeErrors), and says what to do.
+// Better Auth checks the same rules again. Messages are dictionary keys the actions translate.
 
 export const EmailSchema = v.pipe(
   v.string(),

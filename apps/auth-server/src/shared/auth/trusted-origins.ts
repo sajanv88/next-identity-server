@@ -1,7 +1,5 @@
 // The origins admins added on /admin/origins, for Better Auth's trustedOrigins, which it reads on
-// every request. Read from the database at most every ADDED_ORIGINS_TTL_SECONDS (cached-read.ts).
-// No imports from Next: createAuth uses it, and the seed and provisioning bundles run createAuth
-// in plain Node.
+// every request, so they're cached (cached-read.ts).
 
 import { type CachedRead, createCachedRead } from "@/shared/config/cached-read";
 

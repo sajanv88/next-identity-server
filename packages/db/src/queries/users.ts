@@ -72,10 +72,7 @@ export async function activeAdminEmails(db: Executor, now = new Date()): Promise
   return rows.map((row) => row.email);
 }
 
-/**
- * Sets the language a person's pages and emails use, or clears it (null). The caller checks
- * the code is one the server ships. False when there's no such user.
- */
+/** The caller checks the code is one the server ships. False when there's no such user. */
 export async function setUserLocale(
   db: Executor,
   id: string,

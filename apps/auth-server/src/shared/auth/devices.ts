@@ -42,7 +42,6 @@ function first(table: [RegExp, string][], userAgent: string): string | undefined
   return table.find(([pattern]) => pattern.test(userAgent))?.[1];
 }
 
-/** How a device is named: "{browser} on {system}", in the page's language. English by default. */
 export type DeviceWords = { deviceOn: string; unknownDevice: string };
 
 const ENGLISH_DEVICE_WORDS: DeviceWords = {

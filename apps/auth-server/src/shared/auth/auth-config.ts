@@ -151,10 +151,7 @@ export type AuthDeps = {
    * screen clears; by default, a cache of `database`'s.
    */
   addedOrigins?: AddedOrigins;
-  /**
-   * Which languages are on, for the emails and a new account's language. The app passes the
-   * one the Languages screen clears; by default, a cache of `database`'s.
-   */
+  /** The app passes the cache the Languages screen clears. */
   localeSettings?: LocaleSettingsCache;
 };
 
@@ -174,7 +171,6 @@ export function allowInsecureRedirectUri(env: Pick<ServerEnv, "isProduction">) {
     url.hostname.endsWith(".localtest.me");
 }
 
-/** The language saved on an account, as Better Auth hands the user to a callback. */
 function localeOf(user: object): string | null {
   return "locale" in user && typeof user.locale === "string" ? user.locale : null;
 }
@@ -197,11 +193,7 @@ export function createAuth({
   // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
   const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
   const twoFactorPolicy = { requiredForAdmins: env.twoFactorRequiredForAdmins };
-  /**
-   * An email's language: the person's saved one, else the page's (callAuth's x-locale), the
-   * language menu's cookie, or the browser's. Read in the email's own promise, never before
-   * the response: the settings are cached, but a database read must not delay the answer.
-   */
+  // Called inside the email's own promise: a settings read must never delay the response.
   const languageFor = async (account: string | null | undefined, request?: Request) =>
     emailLocale(account, request, await localeSettings.get());
 
@@ -225,8 +217,6 @@ export function createAuth({
           required: false,
           defaultValue: false,
         },
-        // The language of their pages and emails: set at sign-up from the page's language
-        // (userLocale below), changed by them on My profile or in the language menu.
         locale: { type: "string", input: false, required: false },
       },
     },
@@ -237,9 +227,7 @@ export function createAuth({
     },
     databaseHooks: {
       session: { create: { before: ssoSessionPolicy } },
-      // A new account's language: the page it signed up on, or what its request says. Better
-      // Auth passes the endpoint's context, whose request is the browser's (or callAuth's).
-      // Nothing is read here: it runs inside the sign-up's transaction.
+      // Reads nothing: it runs inside the sign-up's transaction.
       user: {
         create: {
           before: async (user, context) => ({

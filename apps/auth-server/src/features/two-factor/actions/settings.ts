@@ -28,7 +28,6 @@ import type {
 // The settings dialogs' actions. Each one: the session (Next has checked the Origin), valibot,
 // then Better Auth with the browser's session cookie, which asks for the password again.
 
-/** A refused change in the page's language. */
 function attemptIn(t: Dictionary, { attempt, error, formError }: PasswordFailure): PasswordAttempt {
   return {
     attempt,

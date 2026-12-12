@@ -1,9 +1,7 @@
 import { type CachedRead, createCachedRead } from "@/shared/config/cached-read";
 import { type LocaleSettings, usableLocaleSettings } from "./locales";
 
-// Which languages are on: the admin's choice on the Languages screen, else the deployment's
-// LOCALES and DEFAULT_LOCALE. Read on every page and in every email, so it's cached like the
-// trusted origins (cached-read.ts). No imports from Next: createAuth uses it.
+// No imports from Next: createAuth uses it, and the seed bundles run that in plain Node.
 
 export const LOCALE_SETTINGS_TTL_SECONDS = 30;
 

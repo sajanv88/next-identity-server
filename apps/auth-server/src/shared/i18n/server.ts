@@ -10,12 +10,9 @@ import { getLocaleSettings } from "./settings-cache";
 
 export { getLocaleSettings, getLocaleSettingsCache } from "./settings-cache";
 
-// The language of this request, for pages, layouts and server actions.
-
-/** The language this request is shown in (negotiate.ts has the order). Once per request. */
 export const getLocale = cache(async (): Promise<Locale> => {
-  // The request first: a page prerendered at build time (the not-found page) stops here and
-  // renders per request, before anything reads the settings, which aren't there at build.
+  // The request first: the prerendered not-found page must stop here, before the settings
+  // (which don't exist at build) are read.
   const [requestHeaders, cookieStore] = await Promise.all([headers(), cookies()]);
   const [settings, session] = await Promise.all([getLocaleSettings(), getSession()]);
   return pickLocale(
@@ -31,13 +28,11 @@ export const getLocale = cache(async (): Promise<Locale> => {
 
 export type I18n = { locale: Locale; dir: "ltr" | "rtl"; t: Dictionary };
 
-/** The request's language and its dictionary. Once per request. */
 export const getI18n = cache(async (): Promise<I18n> => {
   const locale = await getLocale();
   return { locale, dir: LOCALE_INFO[locale].dir, t: await getDictionary(locale) };
 });
 
-/** The languages the menu offers: those that are on, each in its own name. */
 export async function languageChoices(): Promise<LanguageChoice[]> {
   const { enabled } = await getLocaleSettings();
   return SHIPPED_LOCALES.filter((code) => enabled.includes(code)).map((code) => ({

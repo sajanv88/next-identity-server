@@ -12,7 +12,6 @@ import "./language-form.scss";
 
 const INITIAL: LanguageState = { attempt: 0, saved: false };
 
-/** The account's language: its pages and its emails. Works without JavaScript. */
 export function LanguageForm({
   current,
   choices,
@@ -23,8 +22,7 @@ export function LanguageForm({
   t: Dictionary["profile"];
 }) {
   const [state, action, pending] = useActionState(saveLanguageAction, INITIAL);
-  // Said as a toast, once per answer, in the language just chosen (the page re-renders in it,
-  // so `t` changes too: `announced` keeps that from saying it twice).
+  // Once per answer: switching language re-renders with a new `t`.
   const announced = useRef(0);
   useEffect(() => {
     if (state.attempt === announced.current) return;
@@ -32,8 +30,7 @@ export function LanguageForm({
     if (state.saved) toast(t.languageSaved, { intent: "success" });
   }, [state, t.languageSaved]);
   return (
-    // Keyed by the language too: the menu changes it without this form, and a select keeps the
-    // value it started with.
+    // Keyed by the language: the menu can change it, and a select keeps its first value.
     <AuthForm key={`${state.attempt}-${current}`} action={action}>
       <div className="language-form__row">
         <Field>

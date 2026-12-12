@@ -39,10 +39,7 @@ export function TurnstileProvider({
   return <SiteKeyContext value={siteKey}>{children}</SiteKeyContext>;
 }
 
-/**
- * The page's language, for the widget's own words, where Cloudflare's list of languages has
- * it; anything else is "auto" (the browser's language), which never fails to render.
- */
+// Only languages Cloudflare lists; "auto" never fails to render.
 const TURNSTILE_LANGUAGES: Partial<Record<Locale, string>> = { en: "en", nl: "nl" };
 
 let loading: Promise<TurnstileApi> | undefined;

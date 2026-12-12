@@ -10,7 +10,6 @@ export type ShellLink = {
   href: Route;
   label: string;
   waiting?: number;
-  /** "waiting", after the count, for screen readers, in the page's language. */
   waitingLabel?: string;
 };
 

@@ -29,7 +29,6 @@ type PasswordFormProps = {
   submitLabel: string;
   pendingLabel: string;
   intent?: "primary" | "danger";
-  /** "Your password" and "Cancel", in the page's language. */
   t: { yourPassword: string; cancel: string };
 };
 

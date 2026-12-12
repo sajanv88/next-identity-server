@@ -4,10 +4,7 @@ import { createContext, type ReactNode, use } from "react";
 import type { Dictionary } from "./dictionaries";
 import type { Locale } from "./locales";
 
-// The request's language, and the few strings shared by client components all over (the
-// appearance menu, "opens in a new tab", the security check, "Continue"), from the root
-// layout. A form's own strings come from its page as props, so the browser never gets more of
-// a dictionary than the page uses.
+// Only the strings shared by client components everywhere; a form's own come as props.
 
 export type CommonStrings = Dictionary["common"];
 

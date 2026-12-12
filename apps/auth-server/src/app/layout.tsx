@@ -54,8 +54,7 @@ async function RequestTime() {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const nonce = (await headers()).get("x-nonce") ?? "";
   const appearance = await readAppearance();
-  // The request's language (shared/i18n/negotiate.ts): its code and direction on <html>, and
-  // nuvui's DirectionProvider, so arrow keys go the right way in a right-to-left language.
+  // DirectionProvider too: without it, arrow keys go the wrong way in a right-to-left language.
   const { locale, dir, t } = await getI18n();
 
   return (

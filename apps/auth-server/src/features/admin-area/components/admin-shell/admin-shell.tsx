@@ -108,8 +108,7 @@ export function AdminShell({
   children: ReactNode;
 }) {
   return (
-    // The admin screens are in English whatever the language of the rest of the page, so
-    // screen readers read them as English (the top bar keeps the page's language).
+    // English whatever the page's language, so screen readers read it as English.
     <SidebarProvider
       lang="en"
       className="admin-shell"

@@ -5,9 +5,7 @@ import { ExternalTextLink } from "@/shared/ui/text-link/text-link";
 import "./legal-notice.scss";
 
 type LegalNoticeProps = LegalLinks & {
-  /** What the person is doing, which begins the sentence: signing in or creating an account. */
   action: "signIn" | "signUp";
-  /** The page's dictionary: its `legal` sentences and "(opens in a new tab)". */
   t: Pick<Dictionary, "legal" | "common">;
 };
 

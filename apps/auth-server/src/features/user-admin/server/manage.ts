@@ -48,7 +48,7 @@ export type AdminDeps = {
     ServerEnv,
     "appName" | "emailLogoUrl" | "betterAuthUrl" | "twoFactorRequiredForAdmins" | "locales"
   >;
-  /** Which languages are on now (the Languages screen's cache); the deployment's by default. */
+  /** The Languages screen's settings; the deployment's by default. */
   localeSettings?: (() => Promise<LocaleSettings>) | undefined;
 };
 
@@ -56,7 +56,6 @@ const NOT_FOUND = { ok: false, problem: "not-found" } as const;
 const SELF = { ok: false, problem: "self" } as const;
 export const OK = { ok: true } as const;
 
-/** When a disabled account opens again, as the email writes it, in the email's language. */
 export function untilText(until: Date, locale: Locale): string {
   const when = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : locale, {
     dateStyle: "long",
@@ -66,7 +65,6 @@ export function untilText(until: Date, locale: Locale): string {
   return `${when.format(until)} UTC`;
 }
 
-/** The language of the emails an admin's action sends someone: theirs, else the default. */
 export async function languageOf(deps: AdminDeps, saved: string | null | undefined) {
   return accountLocale(saved, deps.localeSettings ? await deps.localeSettings() : deps.env.locales);
 }

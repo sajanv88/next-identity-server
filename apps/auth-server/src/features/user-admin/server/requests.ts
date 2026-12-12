@@ -44,7 +44,6 @@ async function blocker(
   return undefined;
 }
 
-/** The language of the person a request is about, for the email that tells them. */
 async function targetLanguage(deps: AdminDeps, userId: string) {
   return languageOf(deps, (await getUserDetail(deps.db, userId))?.locale);
 }

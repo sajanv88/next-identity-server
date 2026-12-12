@@ -10,11 +10,7 @@ import { LanguagesSchema } from "../schemas/languages";
 import { LANGUAGES_PATH, saveLanguages } from "../server/languages";
 import type { LanguagesState } from "../types";
 
-/**
- * The Languages screen's Save: the admin session (Next has checked the Origin), valibot (only
- * shipped languages, at least one, the default among them), then the database. No typed input,
- * so no security check, as on the other buttons-only admin forms.
- */
+// No typed input, so no Turnstile, as on the other buttons-only admin forms.
 export async function saveLanguagesAction(
   previous: LanguagesState,
   formData: FormData,

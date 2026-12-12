@@ -1,19 +1,15 @@
-// A value read from the database at most every `ttlMs`, so a request doesn't wait on a query:
-// the trusted origins admins added, the languages they turned on. A change applies at once in
-// the server that made it (clear()), and within the TTL in every other replica. No imports
-// from Next: createAuth uses these, and the seed and provisioning bundles run it in plain Node.
+// A change applies at once in the replica that made it (clear()), within the TTL elsewhere.
+// No imports from Next: createAuth uses it, and the seed bundles run that in plain Node.
 
 export type CachedRead<T> = {
-  /** The cached value, or a fresh read once it's older than the TTL. */
   get(): Promise<T>;
-  /** Forgets the cached value, after an admin's change, so the next request reads it again. */
   clear(): void;
 };
 
 export type CachedReadOptions = {
   ttlMs: number;
   now?: () => number;
-  /** Told when a read fails; the last value read (or `initial`) stays in use meanwhile. */
+  /** The last value read stays in use while reads fail. */
   onError: (error: unknown) => void;
 };
 
@@ -24,7 +20,6 @@ export function createCachedRead<T>(
 ): CachedRead<T> {
   let value = initial;
   let readAt: number | undefined;
-  // One read at a time: requests that arrive while it runs share it.
   let reading: Promise<T> | undefined;
   // Bumped by clear(), so a read that started before a change can't put back what it replaced.
   let generation = 0;

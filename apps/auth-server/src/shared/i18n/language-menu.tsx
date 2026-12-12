@@ -17,10 +17,6 @@ import type { Locale } from "./locales";
 
 export type LanguageChoice = { code: Locale; name: string };
 
-/**
- * The languages that are on, each in its own name, beside the appearance menu. Choosing one
- * re-renders the page in it; what's typed in a form stays. Nothing when only one is on.
- */
 export function LanguageMenu({ choices }: { choices: LanguageChoice[] }) {
   const { locale, common } = useI18n();
   const [pending, startTransition] = useTransition();

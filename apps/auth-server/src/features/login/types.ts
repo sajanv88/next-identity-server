@@ -15,7 +15,7 @@ export type LoginState =
   /** Signed in, and the app's flow goes on at another site: its redirect URI. */
   | { status: "leaving"; attempt: number; url: string };
 
-/** A failed sign-in that isn't about one field, as the server decided it. */
+/** A failed sign-in that isn't about one field. */
 export type LoginRefusal =
   | { kind: "message"; message: ErrorKey }
   /** Signed in correctly, but the address isn't confirmed yet: a new link was sent. */
@@ -23,7 +23,6 @@ export type LoginRefusal =
   /** The authorization request's signature expired: start it again. */
   | { kind: "expired" };
 
-/** As the form shows it: a message in the page's language. */
 export type LoginProblem =
   | { kind: "message"; text: string }
   | Exclude<LoginRefusal, { kind: "message" }>;

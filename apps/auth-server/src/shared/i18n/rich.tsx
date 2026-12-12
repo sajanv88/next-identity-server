@@ -1,10 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-/**
- * A message whose {placeholders} are elements, such as links: "you agree to the {terms}". The
- * translation decides where they go in the sentence. A placeholder without a value is left as
- * it is.
- */
+/** A message whose {placeholders} are elements, such as links, placed where the translation puts them. */
 export function rich(template: string, values: Record<string, ReactNode>): ReactNode {
   return template.split(/(\{\w+\})/).map((part, index) => {
     const name = /^\{(\w+)\}$/.exec(part)?.[1];

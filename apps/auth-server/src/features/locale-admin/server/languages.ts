@@ -12,7 +12,6 @@ import type { LanguagesInput } from "../schemas/languages";
 
 export const LANGUAGES_PATH = "/admin/languages";
 
-/** A language as the screen lists it. */
 export type LanguageRow = {
   code: Locale;
   name: string;
@@ -23,11 +22,10 @@ export type LanguageRow = {
 
 export type LanguagesView = {
   rows: LanguageRow[];
-  /** No admin has saved any: LOCALES and DEFAULT_LOCALE are in force. */
+  /** No admin has saved any: LOCALES and DEFAULT_LOCALE apply. */
   fromDeployment: boolean;
 };
 
-/** Every shipped language, with whether it's on now and which is the default. */
 export async function languagesView(
   database: Executor,
   deployment: LocaleSettings,
@@ -46,10 +44,6 @@ export async function languagesView(
   };
 }
 
-/**
- * Saves which languages are on and the default, in the shipped order, then clears the cache:
- * at once in this server, within LOCALE_SETTINGS_TTL_SECONDS in the others.
- */
 export async function saveLanguages(
   deps: { db: Executor; cache: LocaleSettingsCache },
   actor: string,

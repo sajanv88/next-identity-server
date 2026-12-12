@@ -21,7 +21,6 @@ const ICONS: Record<DeviceKind, typeof LaptopIcon> = {
   unknown: GlobeIcon,
 };
 
-/** The list's words, in the page's language; English (the admin screens') by default. */
 export type SessionListWords = { thisDevice: string; activity: string };
 
 const ENGLISH: SessionListWords = {
@@ -49,7 +48,6 @@ export function SessionList({
   labelledBy: string;
   actionFor?: ((session: SessionRow, titleId: string) => ReactNode) | undefined;
   words?: SessionListWords | undefined;
-  /** For the dates. */
   locale?: string | undefined;
 }) {
   const when = new Intl.DateTimeFormat(locale, {

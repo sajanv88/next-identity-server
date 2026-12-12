@@ -34,10 +34,7 @@ export type UserSummary = Pick<
   lastActiveAt: Date | null;
 };
 
-/**
- * A user as an admin sees them on their own page: the summary, why they're disabled, and the
- * language their emails go out in.
- */
+/** A user as an admin sees them on their own page. */
 export type UserDetail = UserSummary & Pick<User, "banReason" | "locale">;
 
 export type UserFilter = {

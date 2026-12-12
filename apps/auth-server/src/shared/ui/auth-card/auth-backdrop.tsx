@@ -16,7 +16,6 @@ export function AuthBackdrop({
   languages,
   children,
 }: {
-  /** The languages that are on, for the language menu beside the appearance menu. */
   languages: LanguageChoice[];
   children: ReactNode;
 }) {

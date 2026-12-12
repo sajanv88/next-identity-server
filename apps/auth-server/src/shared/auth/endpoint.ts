@@ -22,7 +22,6 @@ export type RequestContext = {
   /** As the ingress set it: Better Auth takes the client IP from it (trusted proxies). */
   forwardedFor?: string | null | undefined;
   userAgent?: string | null | undefined;
-  /** The language of the page the call is made for, so what it emails is in that language. */
   locale?: string | null | undefined;
 };
 

@@ -6,10 +6,7 @@ import { catchError, type ErrorInfo } from "next/error";
 type SectionErrorProps = {
   /** What the section shows, as it reads after "couldn't load": "the sessions". */
   what: string;
-  /**
-   * Its words in the page's language: the whole title, the body, the reference (with
-   * {digest}) and the button. English, built from `what`, by default (the admin screens').
-   */
+  /** English from `what` by default, as the admin screens use it. */
   words?: { title: string; body: string; reference: string; retry: string } | undefined;
 };
 

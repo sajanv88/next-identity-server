@@ -31,7 +31,6 @@ export function ExternalTextLink({
   children,
 }: {
   href: string;
-  /** "(opens in a new tab)", in the page's language. */
   newTabNote: string;
   children: ReactNode;
 }) {

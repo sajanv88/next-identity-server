@@ -5,8 +5,7 @@ import type { ComponentProps } from "react";
 import { useI18n } from "@/shared/i18n/client";
 import { format } from "@/shared/i18n/format";
 
-// nuvui's inputs that name their own buttons and boxes for screen readers (its translation
-// reference), with those names in the page's language. Imported in place of nuvui's.
+// nuvui's inputs, with the names they give their own buttons and boxes translated.
 
 export function PasswordInput(props: ComponentProps<typeof NuvPasswordInput>) {
   const { common } = useI18n();

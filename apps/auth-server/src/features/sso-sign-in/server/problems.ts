@@ -1,9 +1,8 @@
 import { SSO_REFUSALS } from "@/shared/auth/single-sign-on";
 import type { SsoProblem } from "../types";
 
-// What the ?error= codes on the way back from a company's sign-in mean: a key of the
-// dictionary's ssoSignIn.problems. Only these are explained; anything else, and the provider's
-// own error_description, get the general words.
+// Only these codes are explained. Anything else, and the provider's own error_description,
+// get the general words.
 
 const PROBLEMS: Record<string, SsoProblem> = {
   [SSO_REFUSALS.disabled]: "disabled",

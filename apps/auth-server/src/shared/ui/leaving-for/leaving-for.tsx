@@ -13,14 +13,7 @@ import { useI18n } from "@/shared/i18n/client";
  * URL usually carries an authorization code, and a second request with it makes the auth
  * server revoke what the first one was issued (RFC 6749 4.1.2).
  */
-export function LeavingFor({
-  url,
-  title,
-}: {
-  url: string;
-  /** Where the browser is going, in words; "Taking you back to the app" by default. */
-  title?: string;
-}) {
+export function LeavingFor({ url, title }: { url: string; title?: string }) {
   const { common } = useI18n();
   const navigated = useRef<string | null>(null);
   useEffect(() => {

@@ -34,10 +34,6 @@ async function renderEmail(
   return { subject: `${subject} · ${appName}`, html, text: toPlainText(html, PLAIN_TEXT) };
 }
 
-/**
- * An email in the language its props name (the person's; English by default): the dictionary's
- * `emails` for the body, and its subject.
- */
 async function localized(
   props: Brand,
   subject: (words: EmailWords) => string,
@@ -111,7 +107,7 @@ export function accountDeletedTemplate(props: AccountDeletedProps): Promise<Emai
   );
 }
 
-/** To the admins, who read the admin screens in English: always English. */
+/** To the admins: always English, like the admin screens. */
 export function managementRequestTemplate(props: ManagementRequestProps): Promise<EmailContent> {
   return renderEmail(managementRequestSubject, props.appName, <ManagementRequest {...props} />);
 }

@@ -24,15 +24,10 @@ import "./languages-form.scss";
 
 const INITIAL: LanguagesState = { attempt: 0, errors: {}, saved: false };
 
-/**
- * A switch for each language the server ships, and the default among them. One form, posted
- * whole: it works without JavaScript, and the server checks the default is on.
- */
 export function LanguagesForm({ rows }: { rows: LanguageRow[] }) {
   const [state, action, pending] = useActionState(saveLanguagesAction, INITIAL);
   const { errors } = state;
   const current = rows.find((row) => row.isDefault)?.code;
-  // Each answer as a toast: saved, or why not. Once per answer (attempt).
   const announced = useRef(0);
   useEffect(() => {
     if (state.attempt === announced.current) return;

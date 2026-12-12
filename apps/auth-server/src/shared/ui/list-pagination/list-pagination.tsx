@@ -19,10 +19,7 @@ type ListPaginationProps = PageWindow & {
   things: string;
   /** The address of a page of the list. */
   hrefFor: (page: number) => Route;
-  /**
-   * Its words in the page's language, with {first}, {last}, {total} and {page}: without them,
-   * English built from `things` (the admin screens').
-   */
+  /** English from `things` by default, as the admin screens use it. */
   words?: PaginationWords | undefined;
 };
 

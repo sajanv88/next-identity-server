@@ -3,17 +3,14 @@ import { check, smallint, snakeCase, text, uuid } from "drizzle-orm/pg-core";
 import { updatedAt } from "./_columns";
 import { users } from "./users";
 
-// Which of the languages the server ships are on, and which one people see when nothing else
-// picks one: what an admin set on /admin/languages. One row at most (id is always 1); with no
-// row, the deployment's LOCALES and DEFAULT_LOCALE apply. Not one of Better Auth's tables.
-// The app checks the codes against the languages it ships before writing them.
+// What an admin set on /admin/languages: one row (id is always 1). With no row, the
+// deployment's LOCALES and DEFAULT_LOCALE apply. Not one of Better Auth's tables.
 export const localeSettings = snakeCase.table(
   "locale_settings",
   {
     id: smallint().primaryKey().default(1),
     enabled: text().array().notNull(),
     defaultLocale: text().notNull(),
-    // The admin who changed it last; a deleted admin leaves the settings with no one.
     updatedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     updatedAt: updatedAt(),
   },

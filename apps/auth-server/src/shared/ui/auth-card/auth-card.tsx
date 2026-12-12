@@ -22,9 +22,8 @@ type AuthCardProps = {
   /** Links under the form, such as "New here? Create an account". */
   footer?: ReactNode;
   /**
-   * What agreeing to the terms comes with on this page (signing in, creating an account), for
-   * the privacy policy and terms of service under the card. Without it, or without either
-   * address configured, there's nothing under the card.
+   * Which legal sentence goes under the card. Without it, or without either address
+   * configured, there's none.
    */
   legalAction?: "signIn" | "signUp";
 };

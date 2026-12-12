@@ -19,7 +19,6 @@ import { LanguagesForm } from "./languages-form/languages-form";
 const TITLE = "Languages";
 const DESCRIPTION = "The languages of the sign-in pages, My profile and the emails people get.";
 
-/** How a language is picked, so turning one on isn't a surprise. */
 function HowItsPicked() {
   return (
     <Alert intent="info" role="note">
@@ -33,7 +32,6 @@ function HowItsPicked() {
   );
 }
 
-/** The screen while it loads: the route's loading.tsx. */
 export function LanguagesScreenSkeleton() {
   return (
     <>
