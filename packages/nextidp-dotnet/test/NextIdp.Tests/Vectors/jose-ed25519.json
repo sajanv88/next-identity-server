@@ -1,0 +1,14 @@
+{
+  "description": "Ed25519 JWT access tokens signed by jose (the auth server's JOSE library), to check that nextidp accepts exactly what it produces.",
+  "jose": "6.2.18",
+  "issuedAt": 1797411600,
+  "jwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "tF59jGfq3q2rarDFSJbIv49-LPEowXQ1M3NSx55DI0Y",
+    "kid": "jose-1",
+    "use": "sig"
+  },
+  "ed25519": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiam9zZS0xIiwidHlwIjoiYXQrand0In0.eyJzdWIiOiJ1c2VyLTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMTIzIiwiYXpwIjoiY2xpZW50LTEyMyIsInNjb3BlIjoib3BlbmlkIG9yZGVyczpyZWFkIiwianRpIjoiam9zZS12ZWN0b3IiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjpbImh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCJdLCJpYXQiOjE3OTc0MTE2MDAsImV4cCI6MTc5NzQxMjIwMH0.4iybUokoqKjcqZVK4xgroaIPEvMt1RhuV6RoBa8cORsEXJ7LupR5X0xQSBmY_U73mT_ryAvVZvvi5Cg40KXWCw",
+  "eddsa": "eyJhbGciOiJFZERTQSIsImtpZCI6Impvc2UtMSIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ1c2VyLTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMTIzIiwiYXpwIjoiY2xpZW50LTEyMyIsInNjb3BlIjoib3BlbmlkIG9yZGVyczpyZWFkIiwianRpIjoiam9zZS12ZWN0b3IiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjpbImh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCJdLCJpYXQiOjE3OTc0MTE2MDAsImV4cCI6MTc5NzQxMjIwMH0.l3zWNynvAt2q3gYiBPs7aLo6p8MBKWkrGzggIisl7-GISLqBWhO9PvhfkcdtJ-kOqzfBFmBIKBMqpLWU3uMSBA"
+}
