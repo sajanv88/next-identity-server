@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- An API answers 503 when the auth server's keys can't be fetched, as it already did when
+  discovery couldn't be. Before, once the kept keys were ten minutes old and the keys endpoint
+  didn't answer, each JWT was refused as `invalid_token` (401), which told a client to sign in
+  again instead of to retry. It was never let through.
+
 ## 0.7.0
 
 - `GET <basePath>/login?ui_locales=nl` passes the languages to show sign-in in on to the auth

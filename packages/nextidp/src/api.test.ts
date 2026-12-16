@@ -155,6 +155,23 @@ describe("checking an access token", () => {
     expect(error.code).toBe("missing_token");
     expect(api().tokenErrorResponse(error).headers.get("www-authenticate")).toBe("Bearer");
   });
+
+  it("can't check a token while the keys can't be fetched: discovery_failed, never invalid", async () => {
+    const token = await issuer.accessToken();
+    for (const failure of [
+      () => Promise.reject(new TypeError("fetch failed")),
+      async () => new Response("down", { status: 502 }),
+      async () => Response.json({ keys: "none" }),
+    ]) {
+      vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return url === `${ISSUER}/jwks` ? failure() : issuer.fetch(input, init);
+      });
+      await expect(api().verifyAccessToken(token)).rejects.toMatchObject({
+        code: "discovery_failed",
+      });
+    }
+  });
 });
 
 describe("an opaque token, by introspection", () => {

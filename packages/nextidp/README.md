@@ -438,8 +438,10 @@ IDP_AUDIENCE=https://api.example.com   # exactly as in OAUTH_RESOURCES
 The apps that call it ask for tokens with `resource` set to that URI, and must be linked to
 it on the auth server (`clients:provision`'s `resources`). Their access tokens are then JWTs
 for this API: nextidp checks each one against the auth server's published keys (signature,
-`typ` at+jwt, required, so no other kind of JWT passes for one; issuer, audience, expiry) and the scopes the route needs, with no call to the
-auth server per request.
+`typ` at+jwt, required, so no other kind of JWT passes for one; issuer, audience, expiry)
+and the scopes the route needs, with no call to the auth server per request. The keys are
+fetched once and kept ten minutes; a token signed with a key nextidp doesn't know yet makes it
+fetch them again, at most once a minute, so a rotated key is picked up at once.
 
 **NestJS** (11 or 12):
 
@@ -564,6 +566,11 @@ app.post("/mcp", auth.requireToken({ scopes: ["orders:read"] }), mcpHandler);
 - **Every 401 and 403** then says `resource_metadata="<its URL>"` in `WWW-Authenticate`,
   with every scope the route needs.
 
+Each MCP request is checked like any API call: locally, against the kept keys, so a tool call
+costs no round trip to the auth server (an opaque token's introspection answer is kept a
+minute). However short a tool call is, the token it runs under was checked when the request
+came in.
+
 ### Calling another API for the person
 
 An MCP server mustn't pass the person's token on: it was issued for the MCP server alone.
@@ -584,7 +591,8 @@ await fetch("https://crm.example.com/contacts", { headers: { authorization: `Bea
 
 The exchanged token is kept until a minute before it expires, and never past the token it
 came from, per token, API and scopes; calls at the same time share one request, and a refusal
-isn't kept. A refusal throws `IdpError` with the code `token_exchange_failed` and the auth
+isn't kept. An MCP client sends the same token until it expires, so a burst of tool calls
+costs one exchange. A refusal throws `IdpError` with the code `token_exchange_failed` and the auth
 server's error code in the message. The example in
 [apps/example-mcp](https://github.com/sajanv88/next-identity-server/tree/main/apps/example-mcp)
 is a whole MCP server built this way.

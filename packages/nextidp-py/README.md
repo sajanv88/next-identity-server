@@ -3,7 +3,7 @@
 Sign-in for Python web apps, and OAuth for APIs, MCP servers and services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider:
 
 - **Sign-in** with the authorization code flow and PKCE. The session lives in an encrypted cookie, or in a store such as Redis. Tokens are refreshed before they expire, and sign-out can end the session at the auth server too.
-- **Access token checks.** A JWT is checked against the issuer's keys and an opaque token by introspection, then its scopes, with RFC 6750's 401 and 403 challenges.
+- **Access token checks.** A JWT is checked against the issuer's keys and an opaque token by introspection, then its scopes, with RFC 6750's 401 and 403 challenges. A JWT is checked locally, with no call to the auth server per request.
 - **Protected resource metadata** (RFC 9728), so MCP clients find the auth server on their own.
 - **Token exchange** (RFC 8693), so an MCP server calls the next API as the person instead of passing their token on.
 - **Service tokens** (client credentials), with an httpx auth that sends them to your API only.
@@ -104,6 +104,8 @@ async def orders(
 
 Every `Security(idp.require_token, scopes=[...])` checks its own scopes, so a router's dependencies and a route's parameter are both enforced. A refused token gets a 401 or 403 with its `WWW-Authenticate` challenge. `install` gives the response RFC 6750's JSON body and serves the metadata. A token that can't be checked right now, for example while the auth server is down, gets a 503, never a pass.
 
+A JWT is checked locally, against the issuer's published keys: signature, `typ` at+jwt, issuer, audience and expiry, with no call to the auth server per request. The keys are fetched once and kept ten minutes; a token signed with a key nextidp doesn't know yet makes it fetch them again, at most once a minute, so a rotated key is picked up at once. An opaque token can only be checked by introspection, with the API's own `client_id` and `client_secret`; each answer is kept a minute at most, so a revoked token is refused within a minute. For APIs, prefer JWTs: have the apps ask for tokens with `resource`.
+
 ### Flask
 
 ```python
@@ -148,6 +150,8 @@ async def list_orders() -> list[dict]:
 ```
 
 The SDK answers a caller without a token with a 401 naming the metadata, and serves the metadata itself. With FastAPI or Flask instead of the SDK's server, set `resource_metadata` and the adapters do both.
+
+Each MCP request is checked locally, like any API call, so a tool call costs no round trip to the auth server. `exchange_token` keeps each exchanged token until a minute before it expires, and never past the token it came from, per token, API and scopes; calls at the same time share one request, and a refusal isn't kept. An MCP client sends the same token until it expires, so a burst of tool calls costs one exchange.
 
 ## Calling other APIs
 

@@ -274,7 +274,7 @@ curl -X POST https://auth.example.com/api/auth/oauth2/token \
   -d resource=https://api.example.com
 ```
 
-The new token is the person's, for that API only, with the scopes the policy allows, and its `act` claim names the MCP server. It has no refresh token and lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`), so give the APIs you exchange tokens for a short one. It ends with the person's session. `nextidp` does this with `exchangeToken()`, and nextidp for Python with `exchange_token()`; [apps/example-mcp](apps/example-mcp) is a working example.
+The new token is the person's, for that API only, with the scopes the policy allows, and its `act` claim names the MCP server. It has no refresh token and lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`), so give the APIs you exchange tokens for a short one. It ends with the person's session. `nextidp` does this with `exchangeToken()`, and nextidp for Python with `exchange_token()`: both check the MCP request's token locally against the kept keys, and keep each exchanged token until shortly before it expires, never past the token it came from, so a burst of tool calls costs one exchange; [apps/example-mcp](apps/example-mcp) is a working example.
 
 </details>
 
