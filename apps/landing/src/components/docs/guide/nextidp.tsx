@@ -185,6 +185,17 @@ app.get("/dashboard", auth.requireSession(), (c) =>
         6750 challenge; a token that can't be checked, while this server is down, gets a 503, never
         a pass.
       </p>
+      <p className="article__text">
+        <strong>Revocation.</strong> Because a JWT is checked without asking this server, signing
+        someone out or revoking their tokens doesn't reach an API that already holds one: it works
+        until its own expiry. What stops at once is the refresh token, so no new access token is
+        issued, and an opaque token is refused within a minute. To keep that window short, give
+        access tokens a short lifetime: <C>ACCESS_TOKEN_LIFETIME</C> (10 minutes by default), or a
+        shorter one for one API with <C>access=</C> in <C>OAUTH_RESOURCES</C> (
+        <a href="#resources">Your APIs</a>), such as <C>access=2m</C> for an MCP server. An
+        exchanged token lasts its API's lifetime, and nextidp never keeps one past the token it came
+        from.
+      </p>
       <Code
         language="ts"
         title="NestJS: app.module.ts and orders.controller.ts"
