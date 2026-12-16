@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NextIdp/NextIdp.csproj" />
+    <Project Path="src/NextIdp.AspNetCore/NextIdp.AspNetCore.csproj" />
+    <Project Path="src/NextIdp.Grpc/NextIdp.Grpc.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="test/NextIdp.AotCheck/NextIdp.AotCheck.csproj" />
+    <Project Path="test/NextIdp.Tests/NextIdp.Tests.csproj" />
+  </Folder>
+</Solution>
