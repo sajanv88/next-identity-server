@@ -1,4 +1,4 @@
-import { decodeProtectedHeader, type JWTVerifyGetKey, jwtVerify } from "jose";
+import { decodeProtectedHeader, errors, type JWTVerifyGetKey, jwtVerify } from "jose";
 import * as v from "valibot";
 import type { ApiConfig } from "./config.js";
 import type { Discovery } from "./discovery.js";
@@ -44,6 +44,13 @@ const BEARER = /^Bearer +([A-Za-z0-9\-._~+/]+=*)\s*$/i;
 
 const invalid = (message: string, cause?: unknown) =>
   new IdpError("invalid_token", message, { status: 401, cause });
+
+/** jose's codes for a key set that couldn't be fetched, as opposed to a token that doesn't match it. */
+const KEYS_UNAVAILABLE = new Set(["ERR_JWKS_TIMEOUT", "ERR_JWKS_INVALID", "ERR_JOSE_GENERIC"]);
+
+function keysUnavailable(error: unknown): boolean {
+  return !(error instanceof errors.JOSEError) || KEYS_UNAVAILABLE.has(error.code);
+}
 
 /** The token in an `Authorization: Bearer …` header, or undefined. */
 export function bearerToken(authorization: string | null | undefined): string | undefined {
@@ -116,8 +123,17 @@ export async function verifyJwtAccessToken(
   if (typ === undefined || !ACCESS_TOKEN_TYPES.has(typ.toLowerCase())) {
     throw invalid("The token isn't a JWT access token (its typ isn't at+jwt).");
   }
+  let unavailable: unknown;
+  const guarded: JWTVerifyGetKey = async (header, input) => {
+    try {
+      return await keys(header, input);
+    } catch (error) {
+      if (keysUnavailable(error)) unavailable = error;
+      throw error;
+    }
+  };
   try {
-    const { payload } = await jwtVerify(token, keys, {
+    const { payload } = await jwtVerify(token, guarded, {
       algorithms: ALGORITHMS,
       issuer: config.issuer,
       audience: config.audience,
@@ -126,6 +142,11 @@ export async function verifyJwtAccessToken(
     });
     return toAccessToken(payload as Record<string, unknown>);
   } catch (cause) {
+    if (unavailable !== undefined) {
+      throw new IdpError("discovery_failed", "The issuer's keys couldn't be fetched.", {
+        cause: unavailable,
+      });
+    }
     throw invalid(
       "The access token didn't verify: expired, for another API, or not signed by the issuer.",
       cause,
