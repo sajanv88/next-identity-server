@@ -177,8 +177,13 @@ app.get("/dashboard", auth.requireSession(), (c) =>
         An API needs only <C>IDP_ISSUER</C> and <C>IDP_AUDIENCE</C>, its own URI exactly as in{" "}
         <C>OAUTH_RESOURCES</C>. Apps that call it ask for tokens with that URI as <C>resource</C>,
         so they get JWTs nextidp checks against the published keys: signature, issuer, audience,
-        expiry and the scopes each route needs, with no call to this server per request. A refused
-        call gets 401 or 403 with the RFC 6750 challenge.
+        expiry and the scopes each route needs, with no call to this server per request. The keys
+        are kept ten minutes, and fetched again, at most once a minute, for a token signed with one
+        nextidp doesn't know yet, so a rotated key is picked up at once. An opaque token (one asked
+        for without <C>resource</C>) is checked by introspection instead, with the API's own client
+        ID and secret, and each answer is kept a minute. A refused call gets 401 or 403 with the RFC
+        6750 challenge; a token that can't be checked, while this server is down, gets a 503, never
+        a pass.
       </p>
       <Code
         language="ts"
@@ -270,6 +275,13 @@ auth.useServiceToken(orders, { scopes: ["orders:read"], resource: "https://order
         other APIs with <C>exchangeToken</C>: the person's token, traded for one meant for that API,
         within the client's <C>tokenExchange</C> policy, never passed on.
       </p>
+      <p className="article__text">
+        Each MCP request is checked as above, locally against the kept keys, so however short a tool
+        call is, it costs no round trip to this server. Each exchanged token is kept until a minute
+        before it expires, and never past the token it came from, per token, API and scopes; calls
+        at the same time share one request, and a refusal isn't kept. An MCP client sends the same
+        token until it expires, so a burst of tool calls costs one exchange.
+      </p>
       <Code
         language="ts"
         title="mcp.ts"
@@ -350,8 +362,11 @@ def dashboard():
 
       <Subheading id="nextidp-python-api">Python APIs, MCP servers and services</Subheading>
       <p className="article__text">
-        An API passes its <C>audience</C>; each route names the scopes it needs. A token that can't
-        be checked right now, while the auth server is down, gets a 503, never a pass.
+        An API passes its <C>audience</C>; each route names the scopes it needs. Tokens are checked
+        as in the npm package: a JWT locally against the kept keys, an opaque token by introspection
+        (kept a minute), and an MCP server's exchanged tokens kept per token, API and scopes, never
+        past the token they came from. A token that can't be checked right now, while the auth
+        server is down, gets a 503, never a pass.
       </p>
       <Code
         language="python"

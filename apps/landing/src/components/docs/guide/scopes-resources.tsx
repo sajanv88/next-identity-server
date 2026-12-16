@@ -204,6 +204,12 @@ export async function requireToken(authorization: string | undefined, scope: str
   return payload; // sub for a person, client_id for a service
 }`}
           />
+          <p className="article__text">
+            jose keeps the keys and fetches them again only for a key it doesn't know, so each
+            request is checked without a call to this server. <a href="#nextidp-api">nextidp</a>{" "}
+            does the same, and answers a token it can't check, while the keys can't be fetched, with
+            a 503 instead of letting it through.
+          </p>
         </Step>
       </Steps>
       <Subheading id="resources-without">Without a resource</Subheading>
