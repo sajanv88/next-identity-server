@@ -188,13 +188,13 @@ app.get("/dashboard", auth.requireSession(), (c) =>
       <p className="article__text">
         <strong>Revocation.</strong> Because a JWT is checked without asking this server, signing
         someone out or revoking their tokens doesn't reach an API that already holds one: it works
-        until its own expiry. What stops at once is the refresh token, so no new access token is
-        issued, and an opaque token is refused within a minute. To keep that window short, give
-        access tokens a short lifetime: <C>ACCESS_TOKEN_LIFETIME</C> (10 minutes by default), or a
-        shorter one for one API with <C>access=</C> in <C>OAUTH_RESOURCES</C> (
-        <a href="#resources">Your APIs</a>), such as <C>access=2m</C> for an MCP server. An
-        exchanged token lasts its API's lifetime, and nextidp never keeps one past the token it came
-        from.
+        until its own expiry, plus the 60 seconds of clock skew nextidp allows. What stops at once
+        is the refresh token, so no new access token is issued, and an opaque token is refused
+        within a minute. To keep that window short, give access tokens a short lifetime:{" "}
+        <C>ACCESS_TOKEN_LIFETIME</C> (10 minutes by default), or a shorter one for one API with{" "}
+        <C>access=</C> in <C>OAUTH_RESOURCES</C> (<a href="#resources">Your APIs</a>), such as{" "}
+        <C>access=2m</C> for an MCP server. An exchanged token lasts its API's lifetime, and nextidp
+        never keeps one past the token it came from.
       </p>
       <Code
         language="ts"
@@ -292,6 +292,15 @@ auth.useServiceToken(orders, { scopes: ["orders:read"], resource: "https://order
         before it expires, and never past the token it came from, per token, API and scopes; calls
         at the same time share one request, and a refusal isn't kept. An MCP client sends the same
         token until it expires, so a burst of tool calls costs one exchange.
+      </p>
+      <p className="article__text">
+        <strong>How long a revoked token still works.</strong> Because the MCP server checks tokens
+        locally, a token whose person signed out, or whose tokens were revoked, still passes until
+        it expires, plus the 60 seconds of clock skew nextidp allows. That window is the MCP
+        server's access token lifetime, so give it a short one in <C>OAUTH_RESOURCES</C>:{" "}
+        <C>https://mcp.example.com/mcp mcp access=2m</C> makes it three minutes at most. The calls
+        its tools make have their own window: an exchanged token lasts the lifetime of the API it's
+        for (that API's <C>access=</C>), and nextidp never keeps one past the token it came from.
       </p>
       <Code
         language="ts"
