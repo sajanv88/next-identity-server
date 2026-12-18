@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+option csharp_namespace = "NextIdp.Tests.Grpc";
+
+package orders;
+
+service Orders {
+  rpc List (ListRequest) returns (ListReply);
+}
+
+message ListRequest {}
+
+message ListReply {
+  string subject = 1;
+}

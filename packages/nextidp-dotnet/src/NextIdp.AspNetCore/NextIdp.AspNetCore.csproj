@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Protect ASP.NET Core APIs, gRPC services and MCP servers with Next-Identity Server: a bearer handler that checks JWT and opaque tokens, scope policies, RFC 6750 challenges and RFC 9728 metadata.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\NextIdp\NextIdp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NextIdp.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Call gRPC services with a Next-Identity Server service token or an exchanged token, through Grpc.Net.ClientFactory's call credentials.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Grpc.Net.ClientFactory" />
+    <ProjectReference Include="..\NextIdp\NextIdp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NextIdp.Tests" />
+  </ItemGroup>
+</Project>
