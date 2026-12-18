@@ -1,0 +1,135 @@
+# Publishes nextidp for .NET (packages/nextidp-dotnet: NextIdp, NextIdp.AspNetCore, NextIdp.Grpc)
+# to nuget.org for a tag nextidp-dotnet-vX.Y.Z, then creates its GitHub Release. nuget.org trusts
+# this workflow by name (trusted publishing): NuGet/login trades the job's OIDC token for an API key
+# that lasts an hour, so none is stored. Publishing runs in the `nuget` environment, whose reviewers
+# approve each release. The repo variable NUGET_USER is the nuget.org account the policy belongs to.
+#
+# Ritual: bump <Version> in packages/nextidp-dotnet/Directory.Build.props and CHANGELOG.md in a PR →
+# merge → git tag nextidp-dotnet-vX.Y.Z && git push origin nextidp-dotnet-vX.Y.Z
+# A NuGet version can't be replaced: a bad one is unlisted on nuget.org and fixed with a new patch.
+name: nextidp-dotnet release
+
+on:
+  push:
+    tags: ["nextidp-dotnet-v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/nextidp-dotnet
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: packages/nextidp-dotnet/global.json
+      - name: Check the tag matches the version and is on main
+        run: |
+          version="${GITHUB_REF_NAME#nextidp-dotnet-v}"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} isn't nextidp-dotnet-vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          declared="$(dotnet msbuild src/NextIdp -getProperty:Version)"
+          if [[ "${declared}" != "${version}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} says ${version}, but Directory.Build.props says ${declared}."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which isn't on main."
+            exit 1
+          fi
+      - run: dotnet restore
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet build --no-restore -c Release -p:ContinuousIntegrationBuild=true
+      - run: dotnet test --no-build -c Release
+      - run: dotnet pack --no-build -c Release -o "${GITHUB_WORKSPACE}/dist"
+      - name: Exactly the three packages, with their symbols
+        working-directory: dist
+        run: |
+          version="${GITHUB_REF_NAME#nextidp-dotnet-v}"
+          for id in NextIdp NextIdp.AspNetCore NextIdp.Grpc; do
+            for kind in nupkg snupkg; do
+              test -f "${id}.${version}.${kind}" || { echo "::error::${id}.${version}.${kind} wasn't packed."; exit 1; }
+            done
+          done
+          test "$(find . -name '*.nupkg' | wc -l)" -eq 3 || { echo "::error::Something besides the three packages was packed."; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/NextIdp
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      # Each .snupkg goes with its .nupkg. --skip-duplicate lets a re-run finish what a failed one began.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "dist/*.nupkg" --api-key "${NUGET_API_KEY}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the GitHub Release from the changelog's section
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#nextidp-dotnet-v}"
+          awk -v heading="## ${version}" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' packages/nextidp-dotnet/CHANGELOG.md > notes.md
+          if [[ ! -s notes.md ]]; then
+            echo "See packages/nextidp-dotnet/CHANGELOG.md." > notes.md
+          fi
+          gh release create "${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --title "nextidp for .NET ${version}" \
+            --notes-file notes.md \
+            --latest=false
