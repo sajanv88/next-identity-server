@@ -1,11 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -14,19 +17,19 @@ using NextIdp.AspNetCore.SignIn;
 
 namespace NextIdp.Tests;
 
-public sealed class SignInTests : IAsyncDisposable
+public sealed partial class SignInTests : IAsyncDisposable
 {
     private readonly FakeIssuer _issuer = new(new FakeTimeProvider(DateTimeOffset.UtcNow));
     private readonly List<string?> _apiAuthorizations = [];
-    private WebApplication? _app;
+    private readonly List<WebApplication> _apps = [];
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     public async ValueTask DisposeAsync()
     {
-        if (_app is not null)
+        foreach (var app in _apps)
         {
-            await _app.DisposeAsync();
+            await app.DisposeAsync();
         }
 
         _issuer.Dispose();
@@ -235,6 +238,15 @@ public sealed class SignInTests : IAsyncDisposable
         var browser = await StartAsync();
         Assert.Equal($"{FakeIssuer.AppUrl}/?error=invalid_id_token", (await SignInAsync(browser)).Headers.Location!.ToString());
         Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AnIdTokenThatIsNotValidYetIsRefused()
+    {
+        _issuer.IdTokenClaims = claims => claims["nbf"] = _issuer.Time.GetUtcNow().ToUnixTimeSeconds() + 600;
+        var browser = await StartAsync();
+        var back = await SignInAsync(browser);
+        Assert.Equal($"{FakeIssuer.AppUrl}/?error=invalid_id_token", back.Headers.Location!.ToString());
     }
 
     [Fact]
@@ -471,7 +483,9 @@ public sealed class SignInTests : IAsyncDisposable
         Action<NextIdpOptions>? configure = null,
         Action<NextIdpSignInOptions>? signIn = null,
         string baseUrl = FakeIssuer.AppUrl,
-        bool withApi = false)
+        bool withApi = false,
+        IDistributedCache? store = null,
+        IDataProtectionProvider? keys = null)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -489,16 +503,31 @@ public sealed class SignInTests : IAsyncDisposable
         }
 
         nextIdp.AddSignIn(signIn);
+        if (store is not null)
+        {
+            if (store is not MissingCache)
+            {
+                builder.Services.AddSingleton(store);
+            }
+
+            nextIdp.AddDistributedSessionStore();
+        }
+
+        if (keys is not null)
+        {
+            builder.Services.Replace(ServiceDescriptor.Singleton(keys));
+        }
         builder.Services.AddAuthorization();
         builder.Services.AddHttpClient("orders")
             .AddNextIdpUserToken(["https://api.example.test"])
             .ConfigurePrimaryHttpMessageHandler(() => new Recorder(_apiAuthorizations));
-        _app = builder.Build();
-        _app.UseAuthentication();
-        _app.UseAuthorization();
-        _app.MapNextIdp();
-        _app.MapGet("/", () => "home");
-        _app.MapMethods("/me", ["GET", "POST"], async (HttpContext context) =>
+        var app = builder.Build();
+        _apps.Add(app);
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.MapNextIdp();
+        app.MapGet("/", () => "home");
+        app.MapMethods("/me", ["GET", "POST"], async (HttpContext context) =>
         {
             var session = (await context.GetNextIdpSessionAsync())!;
             return Results.Json(new
@@ -515,14 +544,14 @@ public sealed class SignInTests : IAsyncDisposable
                 Claims = session.User.Claims.Select(claim => claim.Type).ToArray(),
             });
         }).RequireAuthorization();
-        _app.MapGet("/api/orders", (HttpContext context) => context.GetNextIdpToken()!.Subject).RequireScopes("orders:read");
-        _app.MapGet("/call", async (string url, IHttpClientFactory clients) =>
+        app.MapGet("/api/orders", (HttpContext context) => context.GetNextIdpToken()!.Subject).RequireScopes("orders:read");
+        app.MapGet("/call", async (string url, IHttpClientFactory clients) =>
         {
             await clients.CreateClient("orders").GetAsync(url);
             return "called";
         });
-        await _app.StartAsync(Cancel);
-        return new Browser(_app.GetTestClient(), new Uri(baseUrl));
+        await app.StartAsync(Cancel);
+        return new Browser(app.GetTestClient(), new Uri(baseUrl));
     }
 
     private sealed class Recorder(List<string?> authorizations) : HttpMessageHandler
@@ -537,15 +566,30 @@ public sealed class SignInTests : IAsyncDisposable
     /// <summary>A browser for the test server: keeps cookies, follows no redirects.</summary>
     private sealed class Browser(HttpClient client, Uri origin)
     {
+        private readonly HttpClient _client = client;
         private readonly CookieContainer _cookies = new();
 
         public IEnumerable<string> CookieNames => CookieNamesAt("/");
+
+        public string? CookieValue(string name) =>
+            _cookies.GetCookies(new Uri(origin, "/")).FirstOrDefault(cookie => cookie.Name == name)?.Value;
 
         public IEnumerable<string> CookieNamesAt(string path) =>
             _cookies.GetCookies(new Uri(origin, path)).Select(cookie => cookie.Name);
 
         /// <summary>The same app in another browser, with no cookies.</summary>
-        public Browser Fresh() => new(client, origin);
+        public Browser Fresh() => new(_client, origin);
+
+        /// <summary>This browser's cookies, sent to another instance of the app.</summary>
+        public Browser On(Browser other)
+        {
+            var moved = new Browser(other._client, origin);
+            moved._cookies.Add(_cookies.GetAllCookies());
+            return moved;
+        }
+
+        /// <summary>A copy of this browser's cookies as they are now, as someone who stole them would have.</summary>
+        public Browser Copy() => On(this);
 
         public Task<HttpResponseMessage> GetAsync(string path) => SendAsync(HttpMethod.Get, path, null, null);
 
@@ -578,7 +622,7 @@ public sealed class SignInTests : IAsyncDisposable
                 request.Headers.Add("Origin", fromOrigin);
             }
 
-            var response = await client.SendAsync(request, Cancel);
+            var response = await _client.SendAsync(request, Cancel);
             if (response.Headers.TryGetValues("Set-Cookie", out var values))
             {
                 foreach (var value in values)
