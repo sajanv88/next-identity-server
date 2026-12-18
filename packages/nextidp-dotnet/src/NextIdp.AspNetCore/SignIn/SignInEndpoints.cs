@@ -10,7 +10,10 @@ using Microsoft.Extensions.Options;
 
 namespace NextIdp.AspNetCore.SignIn;
 
-/// <summary><c>GET {BasePath}/login</c> and <c>POST {BasePath}/logout</c>; the OpenID Connect handler answers the callback.</summary>
+/// <summary>
+/// <c>GET {BasePath}/login</c>, <c>POST {BasePath}/logout</c>, and with a store
+/// <c>POST {BasePath}/backchannel-logout</c>; the OpenID Connect handler answers the callback.
+/// </summary>
 internal static partial class SignInEndpoints
 {
     private const string Unavailable = "The sign-in service can't be reached. Try again in a moment.";
@@ -22,6 +25,11 @@ internal static partial class SignInEndpoints
         var group = endpoints.MapGroup(options.BasePath).AllowAnonymous().ExcludeFromDescription();
         group.MapGet("/login", LoginAsync);
         group.MapPost("/logout", LogoutAsync);
+        if (endpoints.ServiceProvider.GetService<DistributedTicketStore>() is not null)
+        {
+            group.MapPost("/backchannel-logout", BackchannelLogoutAsync);
+        }
+
         return group;
     }
 
@@ -164,6 +172,73 @@ internal static partial class SignInEndpoints
         context.Response.Headers.Location = target;
     }
 
+    /// <summary>
+    /// The auth server ended a session (OIDC Back-Channel Logout 1.0): a POST from it, not a browser, so
+    /// no Origin check; the signed logout token is the proof. 200 once the app's sessions from it are
+    /// marked ended, 400 for a token that doesn't verify, 500 when the store fails.
+    /// </summary>
+    private static async Task BackchannelLogoutAsync(HttpContext context)
+    {
+        var services = context.RequestServices;
+        var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(SignInEndpoints));
+        string? token = null;
+        if (context.Request.HasFormContentType)
+        {
+            try
+            {
+                token = (await context.Request.ReadFormAsync(context.RequestAborted).ConfigureAwait(false))["logout_token"].ToString();
+            }
+            catch (InvalidDataException)
+            {
+                token = null;
+            }
+        }
+
+        if (string.IsNullOrEmpty(token))
+        {
+            await AnswerAsync(context, StatusCodes.Status400BadRequest, "invalid_request").ConfigureAwait(false);
+            return;
+        }
+
+        (string? Sid, string? Sub) ended;
+        try
+        {
+            ended = await services.GetRequiredService<LogoutTokens>().VerifyAsync(token).ConfigureAwait(false);
+        }
+        catch (NextIdpException error)
+        {
+            LogBackchannel(logger, error.Code);
+            await AnswerAsync(context, StatusCodes.Status400BadRequest, "invalid_request").ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await services.GetRequiredService<DistributedTicketStore>().EndAsync(ended.Sid, ended.Sub, context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            LogBackchannel(logger, "store_failed");
+            await AnswerAsync(context, StatusCodes.Status500InternalServerError, "server_error").ConfigureAwait(false);
+            return;
+        }
+
+        await AnswerAsync(context, StatusCodes.Status200OK, null).ConfigureAwait(false);
+    }
+
+    private static Task AnswerAsync(HttpContext context, int status, string? error)
+    {
+        context.Response.StatusCode = status;
+        context.Response.Headers.CacheControl = "no-store";
+        if (error is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        context.Response.ContentType = "application/json";
+        return context.Response.WriteAsync($"{{\"error\":\"{error}\"}}", context.RequestAborted);
+    }
+
     private static CookieOptions MarkerCookie(NextIdpSignInOptions options, bool https) => new()
     {
         Path = options.BasePath,
@@ -181,4 +256,7 @@ internal static partial class SignInEndpoints
 
     [LoggerMessage(Level = LogLevel.Error, Message = "nextidp: sign-in can't start: {Code}")]
     private static partial void LogUnavailable(ILogger logger, string code);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "nextidp: a back-channel logout was refused: {Code}")]
+    private static partial void LogBackchannel(ILogger logger, string code);
 }
