@@ -29,7 +29,7 @@
 - OpenID Connect: the code flow with PKCE, rotating refresh tokens, consent, pushed authorization requests and logout
 - JWT access tokens for your own APIs, client credentials for services, and token exchange for MCP servers
 - MCP clients such as Claude and Cursor, signing in through Client ID Metadata Documents or registering themselves
-- SDKs: [nextidp](packages/nextidp) for Node.js and [nextidp for Python](packages/nextidp-py), where sign-in, sessions and API tokens are one call each, and a sign-in link can ask for the person's language (`ui_locales`)
+- SDKs: [nextidp](packages/nextidp) for Node.js, [nextidp for Python](packages/nextidp-py) and [nextidp for .NET](packages/nextidp-dotnet), where sign-in, sessions and API tokens are one call each, and a sign-in link can ask for the person's language (`ui_locales`)
 
 **For your admins**
 - One admin area: an overview of every part, and a sidebar to each
@@ -77,6 +77,7 @@ Register the app on **/admin/clients** first. Then an SDK does the rest in one c
 | --- | --- | --- |
 | Node.js 24+ | [`nextidp`](https://www.npmjs.com/package/nextidp) ([README](packages/nextidp)) | Next.js, Express, Fastify, Hono, NestJS, Node's own server, edge runtimes |
 | Python 3.11+ | [`nextidp`](https://pypi.org/project/nextidp/) ([README](packages/nextidp-py)) | FastAPI, Flask, the MCP Python SDK |
+| .NET 10+ | [`NextIdp.AspNetCore`](https://www.nuget.org/packages/NextIdp.AspNetCore) ([README](packages/nextidp-dotnet)) | ASP.NET Core, Razor Pages, Blazor, gRPC, the MCP C# SDK |
 
 ```ts
 // Next.js: src/auth.ts, then `export const { GET, POST } = auth.routes()` in src/app/auth/[...nextidp]/route.ts
@@ -94,7 +95,7 @@ app = FastAPI(lifespan=idp.lifespan)
 idp.install(app, sign_in=True)  # /auth/login, /auth/callback, /auth/logout
 ```
 
-Without an SDK, any OpenID Connect library works: point it at the issuer (your `BETTER_AUTH_URL`) and use the code flow with PKCE (S256). Everything else comes from `/.well-known/openid-configuration`. [apps/example-client](apps/example-client) and [apps/example-py](apps/example-py) are working examples.
+Without an SDK, any OpenID Connect library works: point it at the issuer (your `BETTER_AUTH_URL`) and use the code flow with PKCE (S256). Everything else comes from `/.well-known/openid-configuration`. [apps/example-client](apps/example-client), [apps/example-py](apps/example-py) and [apps/example-dotnet](apps/example-dotnet) are working examples.
 
 ## Going further
 
@@ -143,6 +144,7 @@ The [guide](https://sajanv88.github.io/next-identity-server/docs/#kubernetes) ha
 | Its Helm chart | `oci://ghcr.io/sajanv88/charts/auth-server`, version `X.Y.Z` |
 | nextidp for Node.js | [npm](https://www.npmjs.com/package/nextidp), with provenance |
 | nextidp for Python | [PyPI](https://pypi.org/project/nextidp/), with attestations |
+| nextidp for .NET | [NuGet](https://www.nuget.org/packages/NextIdp.AspNetCore), with trusted publishing |
 
 ## Development
 
@@ -154,16 +156,18 @@ pnpm test:e2e    # Playwright against the running apps; see apps/tests
 Unit and integration tests run the real auth configuration over HTTP against an in-memory Postgres on every pull request. The end-to-end suite drives the apps in Chromium, Keycloak included for single sign-on, every second day.
 
 ```
-apps/auth-server       the server: routes in src/app, one folder per feature in src/features
-apps/example-client    a demo Next.js app that signs in with it
-apps/example-py        a demo FastAPI app on nextidp for Python
-apps/example-mcp       a demo MCP server, with an orders API
-apps/landing           the website and the guide
-apps/tests             the end-to-end scenarios
-packages/db            the schema, migrations and queries
-packages/nextidp       nextidp for Node.js
-packages/nextidp-py    nextidp for Python
-charts/auth-server     the Helm chart
+apps/auth-server         the server: routes in src/app, one folder per feature in src/features
+apps/example-client      a demo Next.js app that signs in with it
+apps/example-py          a demo FastAPI app on nextidp for Python
+apps/example-dotnet      a demo ASP.NET Core app on nextidp for .NET
+apps/example-mcp         a demo MCP server, with an orders API
+apps/landing             the website and the guide
+apps/tests               the end-to-end scenarios
+packages/db              the schema, migrations and queries
+packages/nextidp         nextidp for Node.js
+packages/nextidp-py      nextidp for Python
+packages/nextidp-dotnet  nextidp for .NET
+charts/auth-server       the Helm chart
 ```
 
 ## Reference
@@ -219,7 +223,7 @@ charts/auth-server     the Helm chart
 <details>
 <summary><strong id="management-api">The management API</strong></summary>
 
-A product built on this server manages accounts from its own screens with its own token: it looks someone up, and asks to sign them out everywhere, disable them or enable them again. **Nothing it asks for happens until an admin approves it** on **/admin/requests**, so a leaked service secret can file requests but can't change anyone's account. `nextidp` has a client for it in Node (`nextidp/management`) and Python (`nextidp.management`).
+A product built on this server manages accounts from its own screens with its own token: it looks someone up, and asks to sign them out everywhere, disable them or enable them again. **Nothing it asks for happens until an admin approves it** on **/admin/requests**, so a leaked service secret can file requests but can't change anyone's account. `nextidp` has a client for it in Node (`nextidp/management`), Python (`nextidp.management`) and .NET (`AddManagement()`).
 
 Turn it on with `MANAGEMENT_API=true`, then give a machine client the API (`<BETTER_AUTH_URL>/api/auth/management`) and its scopes, `management:users.read` to look up and `management:users.manage` to ask and check:
 
@@ -274,7 +278,7 @@ curl -X POST https://auth.example.com/api/auth/oauth2/token \
   -d resource=https://api.example.com
 ```
 
-The new token is the person's, for that API only, with the scopes the policy allows, and its `act` claim names the MCP server. It has no refresh token and lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`), so give the APIs you exchange tokens for a short one. It ends with the person's session. `nextidp` does this with `exchangeToken()`, and nextidp for Python with `exchange_token()`: both check the MCP request's token locally against the kept keys, and keep each exchanged token until shortly before it expires, never past the token it came from, so a burst of tool calls costs one exchange; [apps/example-mcp](apps/example-mcp) is a working example.
+The new token is the person's, for that API only, with the scopes the policy allows, and its `act` claim names the MCP server. It has no refresh token and lasts the API's own lifetime (`access=` in `OAUTH_RESOURCES`), so give the APIs you exchange tokens for a short one. It ends with the person's session. `nextidp` does this with `exchangeToken()`, nextidp for Python with `exchange_token()` and nextidp for .NET with `ExchangeAsync()`: each checks the MCP request's token locally against the kept keys, and keep each exchanged token until shortly before it expires, never past the token it came from, so a burst of tool calls costs one exchange; [apps/example-mcp](apps/example-mcp) is a working example.
 
 </details>
 
