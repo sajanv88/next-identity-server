@@ -7,8 +7,16 @@ import {
   TableHeader,
   TableRow,
 } from "@nuvui/table/table";
+import type { Route } from "next";
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { DOCS_PATH } from "@/content/site";
 import "./content.scss";
+
+/** A link to a part of the server's guide from another docs page. next/link adds the base path. */
+export function GuideLink({ id, children }: { id: string; children: ReactNode }) {
+  return <Link href={`${DOCS_PATH}/#${id}` as Route}>{children}</Link>;
+}
 
 /** Code inside a sentence. Blocks of code are `Code`. */
 export function C({ children }: { children: ReactNode }) {
