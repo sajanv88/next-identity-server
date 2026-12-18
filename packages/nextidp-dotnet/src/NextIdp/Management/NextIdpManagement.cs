@@ -1,0 +1,322 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.Options;
+using NextIdp.Http;
+
+namespace NextIdp.Management;
+
+/// <summary>
+/// A service's side of Next-Identity Server's management API (an API of that server, not of OpenID
+/// Connect). It looks accounts up at once, and asks for a sign-out, a disable or an enable, each of
+/// which waits for an admin's approval: the answer is a request to check back on, not something done.
+/// The service's own token (client credentials) is asked for per scope, kept, and renewed once if the
+/// API refuses it. Refusals are <see cref="NextIdpManagementException"/>; no answer is
+/// management_unavailable.
+/// </summary>
+public interface INextIdpManagement
+{
+    /// <summary>An account by email, at once; null when there's none. Needs the read scope.</summary>
+    Task<ManagedUser?> FindUserByEmailAsync(string email, CancellationToken cancellationToken = default);
+
+    /// <summary>An account by id, at once; null when there's none. Needs the read scope.</summary>
+    Task<ManagedUser?> FindUserByIdAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Asks for the account to be signed out everywhere. Waits for an admin: not done yet.</summary>
+    Task<ManagedRequest> SignOutAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks for the account to be disabled, until <paramref name="until"/> (within a year) or until
+    /// enabled. <paramref name="reason"/> is for the admins who decide; the person never sees it. Waits
+    /// for an admin.
+    /// </summary>
+    Task<ManagedRequest> DisableAsync(
+        string userId,
+        DateTimeOffset? until = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Asks for a disabled account to be enabled. Waits for an admin. Refused for an account an admin
+    /// disabled on the admin pages (disabled_by_admin), and one that isn't disabled (not_disabled).
+    /// </summary>
+    Task<ManagedRequest> EnableAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>One of this service's requests, as it stands now; null when there's none.</summary>
+    Task<ManagedRequest?> GetRequestAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>This service's requests, newest first, 50 a page.</summary>
+    Task<ManagedRequestPage> ListRequestsAsync(ManagedRequestFilter? filter = null, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Where the management API is.</summary>
+public sealed class NextIdpManagementOptions
+{
+    /// <summary>
+    /// The management API's address. Default: <c>{Issuer}/api/auth/management</c>, where
+    /// Next-Identity Server serves it with MANAGEMENT_API=true.
+    /// </summary>
+    public string? Url { get; set; }
+}
+
+internal sealed class NextIdpManagementOptionsValidator : IValidateOptions<NextIdpManagementOptions>
+{
+    public ValidateOptionsResult Validate(string? name, NextIdpManagementOptions options) =>
+        options.Url is null || NextIdpManagement.IsHttpUrl(options.Url)
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail("nextidp is misconfigured: the management Url must be an http(s) URL.");
+}
+
+internal sealed class NextIdpManagement(
+    INextIdpTokens tokens,
+    IdpHttp http,
+    IOptions<NextIdpOptions> options,
+    IOptions<NextIdpManagementOptions> management,
+    NextIdpParts parts) : INextIdpManagement
+{
+    private const string Path = "/api/auth/management";
+    private const string Unreadable = "The management API answered something unreadable.";
+
+    private readonly Lazy<string> _url = new(() =>
+        (management.Value.Url ?? NextIdpSettings.ResolveOrThrow(options.Value, parts).Issuer + Path).TrimEnd('/'));
+
+    internal static bool IsHttpUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+
+    public Task<ManagedUser?> FindUserByEmailAsync(string email, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(email);
+        return FindUserAsync("email", email, cancellationToken);
+    }
+
+    public Task<ManagedUser?> FindUserByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        return FindUserAsync("id", id, cancellationToken);
+    }
+
+    public Task<ManagedRequest> SignOutAsync(string userId, CancellationToken cancellationToken = default) =>
+        AskAsync("/users/sign-out", Body(userId), cancellationToken);
+
+    public Task<ManagedRequest> DisableAsync(
+        string userId,
+        DateTimeOffset? until = null,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        var body = Body(userId);
+        if (until is { } date)
+        {
+            body["until"] = Iso(date);
+        }
+
+        if (!string.IsNullOrEmpty(reason))
+        {
+            body["reason"] = reason;
+        }
+
+        return AskAsync("/users/disable", body, cancellationToken);
+    }
+
+    public Task<ManagedRequest> EnableAsync(string userId, CancellationToken cancellationToken = default) =>
+        AskAsync("/users/enable", Body(userId), cancellationToken);
+
+    public async Task<ManagedRequest?> GetRequestAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(id);
+        var answer = await CallAsync(
+            ManagementScopes.Manage,
+            (url, token) => http.GetAsync($"{url}/requests/{Uri.EscapeDataString(id)}", cancellationToken, token),
+            cancellationToken).ConfigureAwait(false);
+        if (answer.Status == 404)
+        {
+            return null;
+        }
+
+        return answer.Ok ? RequestOf(Field(answer, "request")) : throw RefusalOf(answer);
+    }
+
+    public async Task<ManagedRequestPage> ListRequestsAsync(ManagedRequestFilter? filter = null, CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>();
+        if (filter?.Status is { Length: > 0 } status)
+        {
+            query.Add($"status={Uri.EscapeDataString(status)}");
+        }
+
+        if (filter?.UserId is { Length: > 0 } userId)
+        {
+            query.Add($"userId={Uri.EscapeDataString(userId)}");
+        }
+
+        if (filter?.Since is { } since)
+        {
+            query.Add($"since={Uri.EscapeDataString(Iso(since))}");
+        }
+
+        if (filter?.Page is { } page)
+        {
+            query.Add($"page={page.ToString(CultureInfo.InvariantCulture)}");
+        }
+
+        var suffix = query.Count > 0 ? "?" + string.Join('&', query) : string.Empty;
+        var answer = await CallAsync(
+            ManagementScopes.Manage,
+            (url, token) => http.GetAsync($"{url}/requests{suffix}", cancellationToken, token),
+            cancellationToken).ConfigureAwait(false);
+        if (!answer.Ok)
+        {
+            throw RefusalOf(answer);
+        }
+
+        var data = Record(answer.Data);
+        if (!data.TryGetProperty("requests", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            throw Unread(answer.Status);
+        }
+
+        return new ManagedRequestPage
+        {
+            Requests = [.. list.EnumerateArray().Select(RequestOf)],
+            Page = Number(data, "page"),
+            PageCount = Number(data, "pageCount"),
+            Total = Number(data, "total"),
+        };
+    }
+
+    private async Task<ManagedUser?> FindUserAsync(string by, string value, CancellationToken cancellationToken)
+    {
+        var answer = await CallAsync(
+            ManagementScopes.Read,
+            (url, token) => http.GetAsync($"{url}/users?{by}={Uri.EscapeDataString(value)}", cancellationToken, token),
+            cancellationToken).ConfigureAwait(false);
+        if (answer.Status == 404)
+        {
+            return null;
+        }
+
+        return answer.Ok ? UserOf(Field(answer, "user")) : throw RefusalOf(answer);
+    }
+
+    private async Task<ManagedRequest> AskAsync(string path, JsonObject body, CancellationToken cancellationToken)
+    {
+        var json = body.ToJsonString();
+        var answer = await CallAsync(
+            ManagementScopes.Manage,
+            (url, token) => http.PostJsonAsync(url + path, json, token, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        return answer.Ok ? RequestOf(Field(answer, "request")) : throw RefusalOf(answer);
+    }
+
+    /// <summary>A call with the service's token for <paramref name="scope"/>; a refused token is renewed once.</summary>
+    private async Task<IdpAnswer> CallAsync(string scope, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken)
+    {
+        var url = _url.Value;
+        var token = await tokens.GetServiceTokenAsync([scope], url, false, cancellationToken).ConfigureAwait(false);
+        var answer = await SendAsync(send, url, token).ConfigureAwait(false);
+        if (answer.Status != 401)
+        {
+            return answer;
+        }
+
+        tokens.DropServiceToken(token);
+        token = await tokens.GetServiceTokenAsync([scope], url, true, cancellationToken).ConfigureAwait(false);
+        return await SendAsync(send, url, token).ConfigureAwait(false);
+    }
+
+    private static async Task<IdpAnswer> SendAsync(Func<string, string, Task<IdpAnswer>> send, string url, string token)
+    {
+        try
+        {
+            return await send(url, token).ConfigureAwait(false);
+        }
+        catch (HttpRequestException)
+        {
+            // IdpHttp's errors hold the message only; this one names no URL or token either.
+            throw new NextIdpException(NextIdpErrorCodes.ManagementUnavailable, "The management API didn't answer.");
+        }
+    }
+
+    private static JsonObject Body(string userId)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        return new JsonObject { ["userId"] = userId };
+    }
+
+    /// <summary>As JavaScript's toISOString writes it, which the API reads.</summary>
+    private static string Iso(DateTimeOffset value) =>
+        value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    private static NextIdpManagementException RefusalOf(IdpAnswer answer)
+    {
+        var code = answer.OAuthError() ?? $"http_{answer.Status.ToString(CultureInfo.InvariantCulture)}";
+        var description = answer.String("error_description") ?? "No description.";
+        return new NextIdpManagementException(code, $"The management API refused the call ({code}): {description}", answer.Status);
+    }
+
+    private static NextIdpException Unread(int status) => new(NextIdpErrorCodes.ManagementRefused, Unreadable, status);
+
+    private static JsonElement Record(JsonElement? data) =>
+        data is { ValueKind: JsonValueKind.Object } value ? value : throw Unread(200);
+
+    private static JsonElement Field(IdpAnswer answer, string name) =>
+        Record(answer.Data).TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object
+            ? value
+            : throw Unread(answer.Status);
+
+    private static ManagedUser UserOf(JsonElement user) => new()
+    {
+        Id = Text(user, "id"),
+        Email = Text(user, "email"),
+        Name = Text(user, "name"),
+        EmailVerified = Flag(user, "emailVerified"),
+        Status = Text(user, "status"),
+        DisabledUntil = Moment(user, "disabledUntil"),
+        TwoFactorEnabled = Flag(user, "twoFactorEnabled"),
+        CreatedAt = Moment(user, "createdAt") ?? throw Unread(200),
+        LastActiveAt = Moment(user, "lastActiveAt"),
+    };
+
+    private static ManagedRequest RequestOf(JsonElement request) => new()
+    {
+        Id = Text(request, "id"),
+        Action = Text(request, "action"),
+        UserId = Text(request, "userId"),
+        Status = Text(request, "status"),
+        Until = Moment(request, "until"),
+        Note = OptionalText(request, "note"),
+        Problem = OptionalText(request, "problem"),
+        CreatedAt = Moment(request, "createdAt") ?? throw Unread(200),
+        ExpiresAt = Moment(request, "expiresAt") ?? throw Unread(200),
+        DecidedAt = Moment(request, "decidedAt"),
+    };
+
+    private static string Text(JsonElement record, string name) => OptionalText(record, name) ?? throw Unread(200);
+
+    private static string? OptionalText(JsonElement record, string name) =>
+        record.ValueKind == JsonValueKind.Object && record.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static bool Flag(JsonElement record, string name) =>
+        record.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : throw Unread(200);
+
+    private static int Number(JsonElement record, string name) =>
+        record.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
+            ? number
+            : throw Unread(200);
+
+    private static DateTimeOffset? Moment(JsonElement record, string name)
+    {
+        if (OptionalText(record, name) is not { } text)
+        {
+            return null;
+        }
+
+        return DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var moment)
+            ? moment
+            : throw Unread(200);
+    }
+}

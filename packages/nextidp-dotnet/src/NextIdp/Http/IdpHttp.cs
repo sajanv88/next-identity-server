@@ -46,6 +46,16 @@ internal sealed class IdpHttp(IHttpClientFactory factory)
         return SendAsync(request, cancellationToken);
     }
 
+    public Task<IdpAnswer> PostJsonAsync(string url, string json, string bearer, CancellationToken cancellationToken)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        return SendAsync(request, cancellationToken);
+    }
+
     public Task<IdpAnswer> PostFormAsync(
         string url,
         IEnumerable<KeyValuePair<string, string>> form,

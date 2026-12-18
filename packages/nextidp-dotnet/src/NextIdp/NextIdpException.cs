@@ -35,10 +35,19 @@ public static class NextIdpErrorCodes
 
     /// <summary>Userinfo failed or answered for someone else; the sign-in went ahead without it.</summary>
     public const string UserinfoFailed = "userinfo_failed";
+
+    /// <summary>A back-channel logout token didn't verify: its signature, issuer, audience, expiry, event, or what it names.</summary>
+    public const string InvalidLogoutToken = "invalid_logout_token";
+
+    /// <summary>The management API refused a call: <see cref="NextIdpManagementException.Refusal"/> says why.</summary>
+    public const string ManagementRefused = "management_refused";
+
+    /// <summary>The management API didn't answer.</summary>
+    public const string ManagementUnavailable = "management_unavailable";
 }
 
 /// <summary>Every error nextidp throws. Its message never holds a token, a secret or a claim.</summary>
-public sealed class NextIdpException : Exception
+public class NextIdpException : Exception
 {
     /// <summary>Creates one.</summary>
     public NextIdpException(string code, string message, int? status = null, Exception? innerException = null)
@@ -75,4 +84,22 @@ public sealed class NextIdpException : Exception
 
     internal static NextIdpException Misconfiguration(string problem) =>
         new(NextIdpErrorCodes.Misconfigured, $"nextidp is misconfigured: {problem}.");
+}
+
+/// <summary>
+/// A refusal from Next-Identity Server's management API, by the code it answered with: one of
+/// <see cref="Management.ManagementRefusals"/>, or another the server sent. Its
+/// <see cref="NextIdpException.Code"/> is management_refused.
+/// </summary>
+public sealed class NextIdpManagementException : NextIdpException
+{
+    /// <summary>Creates one.</summary>
+    public NextIdpManagementException(string refusal, string message, int status)
+        : base(NextIdpErrorCodes.ManagementRefused, message, status)
+    {
+        Refusal = refusal;
+    }
+
+    /// <summary>The code the API answered with, such as not_found or disabled_by_admin.</summary>
+    public string Refusal { get; }
 }
