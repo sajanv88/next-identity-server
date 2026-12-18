@@ -15,8 +15,24 @@ public sealed class NextIdpOptions
     /// <summary>This API's or service's client ID (IDP_CLIENT_ID).</summary>
     public string? ClientId { get; set; }
 
-    /// <summary>Its secret: for introspection, service tokens and token exchange (IDP_CLIENT_SECRET).</summary>
+    /// <summary>
+    /// Its secret: for introspection, service tokens and token exchange, and for signing in as a
+    /// confidential client (IDP_CLIENT_SECRET). Without one, sign-in is a public client's.
+    /// </summary>
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// For signing people in: this app's origin, <c>https://app.example.com</c>. The redirect URI,
+    /// the post-logout address and the check on sign-out forms are built from it, never from the
+    /// request's Host header (IDP_APP_URL).
+    /// </summary>
+    public string? AppUrl { get; set; }
+
+    /// <summary>
+    /// For signing people in: the scopes asked for (IDP_SCOPES, separated by spaces). Default
+    /// <c>openid profile email offline_access</c>; <c>offline_access</c> gets a refresh token.
+    /// </summary>
+    public IList<string>? Scopes { get; set; }
 
     /// <summary>The API a service token is for when a call names none (IDP_RESOURCE).</summary>
     public string? Resource { get; set; }

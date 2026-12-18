@@ -9,6 +9,8 @@ internal sealed class NextIdpParts
     public bool Api { get; set; }
 
     public bool ServiceTokens { get; set; }
+
+    public bool SignIn { get; set; }
 }
 
 internal sealed record ResourceMetadataSettings(string Url, string Path, IReadOnlyList<string> Scopes, string? Name);
@@ -21,8 +23,12 @@ internal sealed record NextIdpSettings(
     string? Resource,
     string? Audience,
     bool AcceptOwnTokens,
-    ResourceMetadataSettings? ResourceMetadata)
+    ResourceMetadataSettings? ResourceMetadata,
+    string? AppUrl,
+    IReadOnlyList<string> Scopes)
 {
+    public static readonly IReadOnlyList<string> DefaultScopes = ["openid", "profile", "email", "offline_access"];
+
     /// <summary>RFC 9728 3.1: the well-known path goes between the host and the resource's own path.</summary>
     public const string ResourceMetadataPath = "/.well-known/oauth-protected-resource";
 
@@ -54,6 +60,21 @@ internal sealed record NextIdpSettings(
             }
         }
 
+        var appUrl = AppUrlOf(options.AppUrl, problems);
+        if (parts.SignIn)
+        {
+            if (options.ClientId is null)
+            {
+                problems.Add("ClientId (IDP_CLIENT_ID) is required to sign people in");
+            }
+
+            if (options.AppUrl is null)
+            {
+                problems.Add("AppUrl (IDP_APP_URL) is required to sign people in: this app's origin, like https://app.example.com");
+            }
+        }
+
+        var scopes = ScopesOf(options.Scopes, problems);
         var metadata = audience is null ? null : MetadataFor(options.ResourceMetadata, audience, problems);
         if (problems.Count > 0 || issuer is null)
         {
@@ -67,8 +88,16 @@ internal sealed record NextIdpSettings(
             resource,
             audience,
             options.AcceptOwnTokens == true,
-            metadata);
+            metadata,
+            appUrl,
+            scopes);
     }
+
+    /// <summary>This app's origin and whether it's https; a misconfigured error without one.</summary>
+    public (string Origin, bool Https) RequireAppUrl() =>
+        AppUrl is { } origin
+            ? (origin, origin.StartsWith("https://", StringComparison.Ordinal))
+            : throw NextIdpException.Misconfiguration("AppUrl (IDP_APP_URL) is required to sign people in");
 
     /// <summary>The checked settings, or a misconfigured error naming every problem.</summary>
     public static NextIdpSettings ResolveOrThrow(NextIdpOptions options, NextIdpParts parts)
@@ -118,6 +147,46 @@ internal sealed record NextIdpSettings(
         }
 
         return url;
+    }
+
+    /// <summary>An origin only: http allowed, since it's this app's own address and dev runs on it.</summary>
+    private static string? AppUrlOf(string? value, List<string> problems)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url)
+            || (url.Scheme != Uri.UriSchemeHttps && url.Scheme != Uri.UriSchemeHttp)
+            || url.AbsolutePath != "/" || url.Query.Length > 0 || url.Fragment.Length > 0 || url.UserInfo.Length > 0)
+        {
+            problems.Add("AppUrl (IDP_APP_URL) must be an http(s) origin with no path, like https://app.example.com");
+            return null;
+        }
+
+        return url.GetLeftPart(UriPartial.Authority);
+    }
+
+    private static IReadOnlyList<string> ScopesOf(IList<string>? scopes, List<string> problems)
+    {
+        if (scopes is null || scopes.Count == 0)
+        {
+            return DefaultScopes;
+        }
+
+        var list = scopes.Select(scope => scope.Trim()).Where(scope => scope.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        if (list.Any(scope => scope.Any(char.IsWhiteSpace)))
+        {
+            problems.Add("Scopes (IDP_SCOPES) can't hold spaces within a scope");
+        }
+
+        if (!list.Contains("openid"))
+        {
+            problems.Add("Scopes (IDP_SCOPES) must include openid");
+        }
+
+        return list;
     }
 
     private static bool IsLoopback(Uri url) =>
@@ -185,6 +254,12 @@ internal sealed class NextIdpEnvironmentFallback(IConfiguration? configuration) 
         options.ClientSecret = Pick(options.ClientSecret, "IDP_CLIENT_SECRET");
         options.Resource = Pick(options.Resource, "IDP_RESOURCE");
         options.Audience = Pick(options.Audience, "IDP_AUDIENCE");
+        options.AppUrl = Pick(options.AppUrl, "IDP_APP_URL");
+        if ((options.Scopes is null || options.Scopes.Count == 0) && Pick(null, "IDP_SCOPES") is { } scopes)
+        {
+            options.Scopes = scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        }
+
         options.AcceptOwnTokens ??= Flag("IDP_ACCEPT_OWN_TOKENS", "AcceptOwnTokens");
         options.AllowHttp ??= Flag("IDP_ALLOW_HTTP", "AllowHttp");
         if (options.ResourceMetadata is null && Flag("IDP_RESOURCE_METADATA", "ResourceMetadata") == true)
