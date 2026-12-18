@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using NextIdp;
 using NextIdp.Http;
 using NextIdp.Keys;
+using NextIdp.Management;
 using NextIdp.Tokens;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,26 @@ public sealed class NextIdpBuilder
     public NextIdpBuilder AddServiceTokens()
     {
         Parts.ServiceTokens = true;
+        return this;
+    }
+
+    /// <summary>
+    /// Adds <see cref="INextIdpManagement"/>, a client for Next-Identity Server's management API, with
+    /// this service's own token: needs the client's ID and secret, checked at startup, and the API and
+    /// its scopes given to the client on the auth server's admin screen.
+    /// </summary>
+    public NextIdpBuilder AddManagement(Action<NextIdpManagementOptions>? configure = null)
+    {
+        Parts.ServiceTokens = true;
+        var options = Services.AddOptions<NextIdpManagementOptions>();
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+
+        options.ValidateOnStart();
+        Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NextIdpManagementOptions>, NextIdpManagementOptionsValidator>());
+        Services.TryAddSingleton<INextIdpManagement, NextIdpManagement>();
         return this;
     }
 }

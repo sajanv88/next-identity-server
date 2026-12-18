@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace NextIdp.AspNetCore.SignIn;
@@ -12,13 +13,15 @@ namespace NextIdp.AspNetCore.SignIn;
 /// Refreshes a session's tokens a minute before the access token expires, from the cookie handler's
 /// <c>OnValidatePrincipal</c>. One request per refresh token, shared by the requests that arrive
 /// together and kept 30 seconds, because the server rotates refresh tokens. Only a 400 or 401 ends the
-/// session; anything else keeps it as it is until the next request tries again.
+/// session; anything else keeps it as it is until the next request tries again. With a store, it also
+/// ends a session the auth server ended (back-channel logout).
 /// </summary>
 internal sealed partial class SessionRefresher(
     SignInRequests requests,
     IdTokenHandler idTokens,
     TimeProvider time,
-    ILogger<SessionRefresher> logger)
+    ILogger<SessionRefresher> logger,
+    DistributedTicketStore? store = null)
 {
     private static readonly TimeSpan Ahead = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan SharedFor = TimeSpan.FromSeconds(30);
@@ -36,6 +39,14 @@ internal sealed partial class SessionRefresher(
     public async Task ValidateAsync(CookieValidatePrincipalContext context)
     {
         var properties = context.Properties;
+        if (store is not null && context.Principal is { } principal
+            && await store.EndedAsync(principal, properties, context.HttpContext.RequestAborted).ConfigureAwait(false))
+        {
+            LogEnded(logger);
+            await RejectAsync(context).ConfigureAwait(false);
+            return;
+        }
+
         var refreshToken = properties.GetTokenValue("refresh_token");
         if (refreshToken is null || !ExpiresAt(properties, out var expiresAt) || expiresAt - time.GetUtcNow() > Ahead)
         {
@@ -50,10 +61,41 @@ internal sealed partial class SessionRefresher(
                 context.ShouldRenew = true;
                 break;
             case Kind.Refused:
-                context.RejectPrincipal();
-                await context.HttpContext.SignOutAsync(NextIdpDefaults.CookieScheme).ConfigureAwait(false);
+                if (await RefreshedElsewhereAsync(context.HttpContext, refreshToken).ConfigureAwait(false) is { } latest)
+                {
+                    context.ReplacePrincipal(latest.Principal);
+                    properties.Items.Clear();
+                    foreach (var (name, value) in latest.Properties.Items)
+                    {
+                        properties.Items[name] = value;
+                    }
+
+                    break;
+                }
+
+                await RejectAsync(context).ConfigureAwait(false);
                 break;
         }
+    }
+
+    private static async Task RejectAsync(CookieValidatePrincipalContext context)
+    {
+        context.RejectPrincipal();
+        await context.HttpContext.SignOutAsync(NextIdpDefaults.CookieScheme).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The server rotates refresh tokens, so another instance that refreshed this session first makes
+    /// ours look refused. The store then holds the session with the newer token: keep that one.
+    /// </summary>
+    private async Task<AuthenticationTicket?> RefreshedElsewhereAsync(HttpContext context, string refreshToken)
+    {
+        if (store is null || await store.ReloadAsync(context).ConfigureAwait(false) is not { } latest)
+        {
+            return null;
+        }
+
+        return latest.Properties.GetTokenValue("refresh_token") is { } newer && newer != refreshToken ? latest : null;
     }
 
     internal static bool ExpiresAt(AuthenticationProperties properties, out DateTimeOffset expiresAt)
@@ -170,6 +212,9 @@ internal sealed partial class SessionRefresher(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "nextidp: {Code} ({Reason})")]
     private static partial void LogRefreshFailed(ILogger logger, string code, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "nextidp: the auth server ended this session (back-channel logout)")]
+    private static partial void LogEnded(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "nextidp: a refresh brought an ID token that didn't check out; the previous one is kept")]
     private static partial void LogIdTokenRefused(ILogger logger);

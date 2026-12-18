@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -48,8 +50,9 @@ public static partial class NextIdpSignInExtensions
         services.TryAddSingleton<IdTokenHandler>();
         services.TryAddSingleton<SessionRefresher>();
         services.TryAddSingleton<SignInEvents>();
+        services.TryAddSingleton<LogoutTokens>();
         services.AddHttpContextAccessor();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, DataProtectionCheck>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, StartupCheck>());
 
         services.AddAuthentication()
             .AddCookie(NextIdpDefaults.CookieScheme)
@@ -69,9 +72,38 @@ public static partial class NextIdpSignInExtensions
     }
 
     /// <summary>
+    /// Keeps sessions in the app's <see cref="IDistributedCache"/> (Redis, SQL Server, Postgres; any
+    /// provider), so the cookie holds only a key, and adds <c>POST {BasePath}/backchannel-logout</c>: the
+    /// auth server can then end a session from its side. Each session is protected with Data Protection
+    /// before it's stored. Goes after <c>AddSignIn()</c>; the app adds the cache itself, such as
+    /// <c>AddStackExchangeRedisCache(...)</c>.
+    /// </summary>
+    public static NextIdpBuilder AddDistributedSessionStore(this NextIdpBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (!builder.Parts.SignIn)
+        {
+            throw new InvalidOperationException("nextidp: AddDistributedSessionStore() goes after AddSignIn().");
+        }
+
+        var services = builder.Services;
+        services.TryAddSingleton(provider => new DistributedTicketStore(
+            provider.GetService<IDistributedCache>() ?? throw new InvalidOperationException(
+                "nextidp: AddDistributedSessionStore() needs an IDistributedCache. Add one, such as AddStackExchangeRedisCache(...), or AddDistributedMemoryCache() for a single instance."),
+            provider.GetRequiredService<IDataProtectionProvider>(),
+            provider.GetRequiredService<SignInRequests>(),
+            provider.GetRequiredService<IOptions<NextIdpSignInOptions>>(),
+            provider.GetRequiredService<TimeProvider>()));
+        services.AddOptions<CookieAuthenticationOptions>(NextIdpDefaults.CookieScheme)
+            .Configure<DistributedTicketStore>((options, store) => options.SessionStore = store);
+        return builder;
+    }
+
+    /// <summary>
     /// Maps <c>GET {BasePath}/login</c> (<c>?returnTo=</c> a path of this app, <c>prompt</c>,
     /// <c>reauthenticate=false</c>, <c>login_hint</c>, <c>ui_locales</c>) and <c>POST {BasePath}/logout</c>
-    /// (<c>signOutOfIdp=true</c> for RP-initiated logout; forms from this app's own pages only). The
+    /// (<c>signOutOfIdp=true</c> for RP-initiated logout; forms from this app's own pages only), and with
+    /// a store <c>POST {BasePath}/backchannel-logout</c>, the back-channel logout URI to register. The
     /// callback, <c>{BasePath}/callback</c>, is the redirect URI to register.
     /// </summary>
     public static IEndpointConventionBuilder MapNextIdp(this IEndpointRouteBuilder endpoints)
@@ -200,14 +232,19 @@ public static partial class NextIdpSignInExtensions
         }
     }
 
-    /// <summary>With more than one replica, every pod must share the Data Protection keys, or each refuses the others' cookies.</summary>
-    private sealed partial class DataProtectionCheck(
+    /// <summary>
+    /// At startup: a session store's cache must be there, and with more than one replica every pod must
+    /// share the Data Protection keys, or each refuses the others' cookies.
+    /// </summary>
+    private sealed partial class StartupCheck(
+        IServiceProvider services,
         IOptions<KeyManagementOptions> keys,
         IHostEnvironment environment,
-        ILogger<DataProtectionCheck> logger) : IHostedService
+        ILogger<StartupCheck> logger) : IHostedService
     {
         public Task StartAsync(CancellationToken cancellationToken)
         {
+            _ = services.GetService<DistributedTicketStore>();
             if (keys.Value.XmlRepository is null && !environment.IsDevelopment())
             {
                 LogKeys(logger);
