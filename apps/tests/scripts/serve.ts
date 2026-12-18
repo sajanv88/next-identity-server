@@ -6,7 +6,13 @@ import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-const APPS = ["auth-server", "example-client", "example-mcp", "example-py"] as const;
+const APPS = [
+  "auth-server",
+  "example-client",
+  "example-mcp",
+  "example-py",
+  "example-dotnet",
+] as const;
 type App = (typeof APPS)[number];
 
 const app = process.argv[2];
@@ -35,10 +41,20 @@ if (app === "example-py" && !/^\d+$/.test(pyPort)) {
   process.stderr.write("EXAMPLE_PY_URL needs a port, like http://py.localtest.me:3005.\n");
   process.exit(2);
 }
-const command =
-  app === "example-py"
-    ? `uv run --project apps/example-py --locked uvicorn app:app --app-dir apps/example-py --host 127.0.0.1 --port ${pyPort}`
-    : `pnpm --filter ${app} ${script}`;
+// The .NET app runs under `dotnet run` (its launch profile: Development), on 127.0.0.1 at
+// EXAMPLE_DOTNET_URL's port, checked to be a number.
+const dotnetPort = new URL(
+  process.env.EXAMPLE_DOTNET_URL?.trim() || "http://dotnet.localtest.me:3008",
+).port;
+if (app === "example-dotnet" && !/^\d+$/.test(dotnetPort)) {
+  process.stderr.write("EXAMPLE_DOTNET_URL needs a port, like http://dotnet.localtest.me:3008.\n");
+  process.exit(2);
+}
+const commands: Partial<Record<App, string>> = {
+  "example-py": `uv run --project apps/example-py --locked uvicorn app:app --app-dir apps/example-py --host 127.0.0.1 --port ${pyPort}`,
+  "example-dotnet": `dotnet run --project apps/example-dotnet --urls http://127.0.0.1:${dotnetPort}`,
+};
+const command = commands[app as App] ?? `pnpm --filter ${app} ${script}`;
 
 // One command string: `app`, `script` and the port are fixed or checked above.
 const child = spawn(command, {
