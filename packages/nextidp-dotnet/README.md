@@ -1,18 +1,19 @@
 # nextidp for .NET
 
-OAuth for ASP.NET Core APIs, gRPC services, MCP servers and background services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider. It's the .NET side of [`nextidp` on npm](https://www.npmjs.com/package/nextidp) and [on PyPI](https://pypi.org/project/nextidp/), with the same settings and the same behaviour:
+Sign-in for ASP.NET Core web apps, and OAuth for APIs, gRPC services, MCP servers and background services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider. It's the .NET side of [`nextidp` on npm](https://www.npmjs.com/package/nextidp) and [on PyPI](https://pypi.org/project/nextidp/), with the same settings and the same behaviour:
 
+- **Sign-in** through ASP.NET Core's own cookie and OpenID Connect handlers: code flow with PKCE, pushed authorization requests, tokens refreshed before they expire (one request per refresh token, however many requests arrive together), userinfo, and sign-out of the app or of the auth server too.
 - **Access token checks.** A JWT is checked locally against the issuer's keys (RS256, PS256, ES256 or Ed25519), and an opaque token by introspection. Then its scopes are checked, with RFC 6750's 401 and 403 challenges. A token that can't be checked gets a 503, never a pass.
 - **Protected resource metadata** (RFC 9728), so MCP clients find the auth server on their own.
 - **Token exchange** (RFC 8693), so an MCP server or an API calls the next API as the person instead of passing their token on.
 - **Service tokens** (client credentials), cached, and sent by an `HttpClient` or gRPC client to your API only.
 
-It builds on ASP.NET Core's own authentication and authorization, so `[Authorize]`, `RequireAuthorization()`, policies, Minimal APIs, controllers and gRPC services all work with it. Sign-in for web apps (cookies and OpenID Connect) comes in a later version.
+It builds on ASP.NET Core's own authentication and authorization, so `[Authorize]`, `RequireAuthorization()`, policies, Minimal APIs, controllers, Razor Pages, Blazor and gRPC services all work with it.
 
 | Package | For |
 |---|---|
 | `NextIdp` | The core, without ASP.NET Core: token checks, service tokens, token exchange, `HttpClient` handlers. For worker services and console apps. |
-| `NextIdp.AspNetCore` | APIs, gRPC services and MCP servers: the bearer handler, scopes, challenges, the metadata endpoint. |
+| `NextIdp.AspNetCore` | Web apps: sign-in and the session. APIs, gRPC services and MCP servers: the bearer handler, scopes, challenges, the metadata endpoint. |
 | `NextIdp.Grpc` | gRPC clients: service tokens and exchanged tokens as call credentials. |
 
 They target .NET 10 and .NET 11, and `NextIdp` works with Native AOT.
@@ -20,6 +21,92 @@ They target .NET 10 and .NET 11, and `NextIdp` works with Native AOT.
 ```sh
 dotnet add package NextIdp.AspNetCore
 ```
+
+## Signing people in
+
+Register the app on the auth server first: a web client (confidential, with a secret) or a public one, with the redirect URI `https://app.example.com/auth/callback`, and `https://app.example.com/` as its post-logout redirect URI if it signs people out of the auth server too.
+
+```csharp
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddNextIdp(builder.Configuration)  // Issuer, ClientId, ClientSecret, AppUrl: the NextIdp section, else IDP_*
+    .AddSignIn(signIn => signIn.Userinfo = true);   // the email and the name from userinfo
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapNextIdp();                                   // /auth/login, /auth/callback, /auth/logout
+
+app.MapGet("/", async (HttpContext context) =>
+    await context.GetNextIdpSessionAsync() is { } session ? $"Hello, {session.Name}" : "Signed out");
+app.MapGet("/orders", () => "…").RequireAuthorization();
+
+app.Run();
+```
+
+`AddSignIn()` sets up ASP.NET Core's cookie handler (`NextIdp.Cookies`, the app's default scheme unless it has one) and OpenID Connect handler (`NextIdp.OpenIdConnect`): the code flow with PKCE, the claims under their OIDC names (`sub`, `email`, `name`), and the tokens kept in the session. A page that needs a session sends a signed-out visitor to `/auth/login?returnTo=` the page; a form post or a fetch gets a 401 instead.
+
+| Route | What it does |
+|---|---|
+| `GET /auth/login?returnTo=/path` | Starts a sign-in and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false`, `login_hint` and `ui_locales` too. |
+| `GET /auth/callback` | Finishes it: the redirect URI you registered. The OpenID Connect handler answers it. |
+| `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. Forms from this app's own pages only: it checks `Origin`. |
+
+The query passes on `prompt` only when every value is `login`, `consent` or `select_account`, `login_hint` trimmed and no longer than an email address, and `ui_locales` as up to 10 tags like `nl` or `nl-BE`. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
+
+```html
+<a href="/auth/login?returnTo=/orders">Sign in</a>
+<a href="/auth/login?reauthenticate=false">Create account</a>
+<form method="post" action="/auth/logout">
+  <button>Sign out</button>
+  <button name="signOutOfIdp" value="true">Sign out of the auth server too</button>
+</form>
+```
+
+### The session
+
+```csharp
+var session = await context.GetNextIdpSessionAsync(); // null when nobody is signed in
+// session.Subject, Email, EmailVerified, Name, Picture, SessionId (sid), AccessToken,
+// AccessTokenExpiresAt, Scope, CanRefresh, User (the ClaimsPrincipal)
+```
+
+A minute before the access token expires, the next request refreshes it. Requests that arrive together share one refresh per refresh token, and its answer is kept 30 seconds, because the auth server rotates refresh tokens. The new tokens go back into the cookie, so the rotated one always reaches the browser. Only a 400 or 401 from the token endpoint ends the session; if the auth server doesn't answer, the session stays as it is and the next request tries again. Checking costs nothing while no refresh is due: it reads one date from the ticket.
+
+The ID token is checked against nextidp's own key cache, so Ed25519 works here as it does for access tokens. nextidp also checks its `nonce` against the one this sign-in sent. ASP.NET Core's handler alone skips that check in the code flow when the token names a nonce it has no cookie for.
+
+With `Userinfo` on, nextidp asks userinfo after the code exchange and keeps only `email`, `email_verified`, `name` and `picture`, 1 KB each. An email comes with userinfo's own `email_verified` or none. If userinfo fails, or answers for another `sub`, the sign-in goes ahead with the ID token's claims and a warning is logged.
+
+### Pushing the sign-in first (PAR)
+
+`PushedAuthorization` is `Auto` by default, as in ASP.NET Core's handler: when discovery advertises `pushed_authorization_request_endpoint` (Next-Identity Server does), `/auth/login` posts the sign-in's parameters to the auth server first (RFC 9126), and the browser carries only `client_id` and a one-time `request_uri`. `Required` always pushes, and `Off` never does. When a push is refused or gets no answer, or `Required` meets a server without the endpoint, `/auth/login` answers 503 and logs `pushed_authorization_failed`. It never falls back to an ordinary sign-in.
+
+### When a sign-in fails
+
+The browser goes to `ErrorPath?error=<code>`, so your page can explain. Check the code with `NextIdpSignInErrors.IsSignInErrorCode(code)` before showing anything from the query.
+
+| Code | Meaning |
+|---|---|
+| `access_denied` | The person chose Deny. |
+| `expired` | The sign-in took more than 10 minutes, or its cookie was lost. |
+| `state_mismatch` | The answer wasn't for a sign-in this browser started. |
+| `token_failed` | The auth server refused the code. |
+| `invalid_id_token` | The ID token's signature, issuer, audience, expiry or nonce was wrong. |
+
+### More than one replica
+
+The session cookie is protected with ASP.NET Core's Data Protection keys. By default each machine keeps its own, so with two pods a person signed in on one is signed out on the next. Share the key ring (`PersistKeysToStackExchangeRedis`, a mounted volume, or blob storage). nextidp logs a warning at startup when the keys are kept on this machine only and the app isn't in Development.
+
+### Calling an API as the person
+
+```csharp
+builder.Services.AddHttpClient("orders", client => client.BaseAddress = new("https://orders.example.com"))
+    .AddNextIdpUserToken();
+```
+
+The handler puts the signed-in person's access token on the client's requests to its API only (the listed `origins`, else the client's `BaseAddress`, else the origin of `Resource`), refreshed first if it was due. Set `Resource` (IDP_RESOURCE) to that API's URI, so the access token is a JWT the API can check.
+
+An app that both signs people in and serves an API adds both, in either order, with `AddApi(api => api.ProtectAll = false)`. Pages keep the session cookie as their default scheme, and the API's endpoints check bearer tokens through `RequireScopes(...)`, which names nextidp's bearer scheme itself.
 
 ## Protecting an API
 
@@ -193,25 +280,42 @@ Each setting is read from the `NextIdp` configuration section, else the environm
 |---|---|---|
 | `Issuer` | `IDP_ISSUER` | The auth server, also the OpenID issuer: `https://auth.example.com`. `http://` only on this machine (`localhost`, `*.localhost`), unless `AllowHttp`. |
 | `Audience` | `IDP_AUDIENCE` | APIs: this API's URI, exactly as the auth server lists it. Every token must name it. Never taken from `Resource`. |
-| `ClientId`, `ClientSecret` | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | This API's or service's client: for introspection, service tokens and token exchange. |
+| `ClientId`, `ClientSecret` | `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET` | This app's, API's or service's client: for sign-in, introspection, service tokens and token exchange. Sign-in without a secret is a public client's. |
+| `AppUrl` | `IDP_APP_URL` | Sign-in: this app's origin, `https://app.example.com`. The redirect URI, the post-logout address and the sign-out form check come from it, never from the request's Host header. |
+| `Scopes` | `IDP_SCOPES` | Sign-in: the scopes asked for, separated by spaces in the variable. Default `openid profile email offline_access`; `offline_access` gets a refresh token. |
 | `Resource` | `IDP_RESOURCE` | The API a service token is for when a call names none. |
 | `AcceptOwnTokens` | `IDP_ACCEPT_OWN_TOKENS` | Also accept an opaque token issued to this very client that doesn't name the audience. Default false. |
 | `ResourceMetadata` | `IDP_RESOURCE_METADATA` | Publish the protected resource metadata: `true`, or `{ Scopes, Name }`. The audience must be an http(s) URL. |
 | `AllowHttp` | `IDP_ALLOW_HTTP` | Allow an `http://` issuer that isn't on this machine. Default false. |
 
+Sign-in has its own options, set in `AddSignIn(signIn => …)`:
+
+| Option | Default | |
+|---|---|---|
+| `BasePath` | `/auth` | Where the routes live. |
+| `AfterSignIn` | `/` | Where a sign-in lands without a `returnTo`. |
+| `AfterSignOut` | `/` | Where sign-out lands: also the post-logout redirect URI. |
+| `ErrorPath` | `/` | Where a failed sign-in lands, with `?error=<code>`. |
+| `SignOutOfIdp` | `false` | Sign out of the auth server too, unless the form says `signOutOfIdp=false`. |
+| `ReauthenticateAfterSignOut` | `false` | After a sign-out, the next sign-in asks for the password again (`prompt=login`), unless its link says `reauthenticate=false`. A cookie on `BasePath` marks it for 30 days (`__Secure-nextidp.signed-out` on https). |
+| `Userinfo` | `false` | Fill the email, name and picture from userinfo. |
+| `PushedAuthorization` | `Auto` | `Off`, `Auto` or `Required`. |
+| `SessionMaxAge` | 7 days | Renewed at every refresh. |
+| `CookiePrefix` | `nextidp` | The session cookie is `__Host-nextidp.session` on https. |
+
 Every request to the auth server goes through the `NextIdp` named `HttpClient` (10 second timeout), so you can add your own handlers to it with `services.AddHttpClient(NextIdpDefaults.HttpClientName)`.
 
 ## Errors
 
-Every error is a `NextIdpException` with a `Code`, the same codes as the npm and Python packages: `misconfigured`, `discovery_failed`, `missing_token`, `invalid_token`, `insufficient_scope`, `service_token_failed` and `token_exchange_failed`. Its message never holds a token, a secret or a claim.
+Every error is a `NextIdpException` with a `Code`, the same codes as the npm and Python packages: `misconfigured`, `discovery_failed`, `missing_token`, `invalid_token`, `insufficient_scope`, `service_token_failed`, `token_exchange_failed` and `pushed_authorization_failed`. A session's refresh that fails, and userinfo that fails, are logged as `refresh_failed` and `userinfo_failed`. Its message never holds a token, a secret or a claim.
 
 ## Telemetry
 
-An `ActivitySource` and a `Meter` named `NextIdp`. `nextidp.token.checks` counts token checks by outcome, and `nextidp.token.requests` counts service and exchanged tokens asked for, by kind and outcome. OpenTelemetry picks them up with `AddSource("NextIdp")` and `AddMeter("NextIdp")`. Their tags are fixed words: `ok` or an error code, never a token, a subject or a scope.
+An `ActivitySource` and a `Meter` named `NextIdp`. `nextidp.token.checks` counts token checks by outcome, `nextidp.token.requests` counts service and exchanged tokens asked for, by kind and outcome, and `nextidp.session.refreshes` counts sessions refreshed, by outcome. OpenTelemetry picks them up with `AddSource("NextIdp")` and `AddMeter("NextIdp")`. Their tags are fixed words: `ok` or an error code, never a token, a subject or a scope.
 
 ## Cookies and other languages
 
-The packages for other languages share their cookie format, so a Node app and a Python app can share sessions. This one won't, when sign-in comes: ASP.NET Core's cookie is a Data Protection ticket, and nextidp uses ASP.NET Core's own cookie handler rather than replacing it. Access tokens, service tokens and back-channel logout work the same in every language.
+The packages for other languages share their cookie format, so a Node app and a Python app can share sessions. This one doesn't: ASP.NET Core's cookie is a Data Protection ticket, and nextidp uses ASP.NET Core's own cookie handler rather than replacing it. Each app has its own cookie under its own name, so this rarely matters. Access tokens, service tokens and back-channel logout work the same in every language.
 
 ## Development
 
@@ -222,4 +326,4 @@ dotnet format --verify-no-changes
 dotnet publish test/NextIdp.AotCheck -c Release -f net10.0 -r linux-x64   # Native AOT, with no warnings
 ```
 
-The tests run real ASP.NET Core, gRPC and MCP servers in memory against a fake auth server (`test/NextIdp.Tests/FakeIssuer.cs`). `test/NextIdp.Tests/Vectors/jose-ed25519.json` holds Ed25519 tokens signed by jose, the auth server's JOSE library; `make-jose-vectors.mjs` beside it writes them again.
+The tests run real ASP.NET Core, gRPC and MCP servers in memory (sign-in through a small cookie-keeping browser) against a fake auth server (`test/NextIdp.Tests/FakeIssuer.cs`). `test/NextIdp.Tests/Vectors/jose-ed25519.json` holds Ed25519 tokens signed by jose, the auth server's JOSE library; `make-jose-vectors.mjs` beside it writes them again.
