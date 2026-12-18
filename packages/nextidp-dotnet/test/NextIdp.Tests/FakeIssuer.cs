@@ -24,12 +24,21 @@ public sealed class FakeIssuer : IDisposable
     public const string ApiUrl = "https://api.example.test";
     public const string ApiClientId = "api-client";
     public const string ApiClientSecret = "api-client-secret";
+    public const string WebClientId = "web-client";
+    public const string WebClientSecret = "web-client-secret";
+    public const string PublicClientId = "public-client";
+    public const string AppUrl = "https://app.example.test";
+    public const string Subject = "user-1";
+    public const string SessionId = "sid-1";
 
     private readonly RSA _rsa = RSA.Create(2048);
     private readonly RSA _other = RSA.Create(2048);
     private readonly ECDsa _ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
     private readonly byte[] _edwards = RandomNumberGenerator.GetBytes(Ed25519.SecretKeySize);
     private readonly ConcurrentDictionary<string, JsonObject> _opaque = new();
+    private readonly ConcurrentDictionary<string, Dictionary<string, string>> _codes = new();
+    private readonly ConcurrentDictionary<string, Dictionary<string, string>> _pushed = new();
+    private readonly ConcurrentDictionary<string, string> _refreshTokens = new();
 
     public FakeIssuer(FakeTimeProvider? time = null)
     {
@@ -53,6 +62,39 @@ public sealed class FakeIssuer : IDisposable
 
     /// <summary>The token endpoint waits for this before answering.</summary>
     public TaskCompletionSource? HoldTokenEndpoint { get; set; }
+
+    /// <summary>Discovery advertises pushed_authorization_request_endpoint.</summary>
+    public bool Par { get; set; } = true;
+
+    /// <summary>The PAR endpoint answers 500.</summary>
+    public bool ParBroken { get; set; }
+
+    /// <summary>Every refresh token is refused (invalid_grant), as after a sign-out elsewhere.</summary>
+    public bool RefreshRefused { get; set; }
+
+    /// <summary>The token endpoint answers 500 to refreshes.</summary>
+    public bool RefreshBroken { get; set; }
+
+    /// <summary>A refresh brings a new ID token.</summary>
+    public bool IdTokenOnRefresh { get; set; } = true;
+
+    /// <summary>Userinfo answers for this subject instead of the token's.</summary>
+    public string? UserinfoSubject { get; set; }
+
+    /// <summary>The ID tokens the token endpoint issues are signed with this algorithm.</summary>
+    public string IdTokenAlg { get; set; } = "RS256";
+
+    /// <summary>The ID token's nonce is replaced with another.</summary>
+    public bool WrongNonce { get; set; }
+
+    /// <summary>The authorize parameters of the last sign-in, pushed ones included.</summary>
+    public Dictionary<string, string> LastAuthorize { get; private set; } = [];
+
+    /// <summary>The parameters the last push carried.</summary>
+    public Dictionary<string, string> LastPush { get; private set; } = [];
+
+    /// <summary>The refresh tokens revoked, in order.</summary>
+    public ConcurrentQueue<string> Revoked { get; } = new();
 
     /// <summary>More keys the JWKS lists, after the issuer's own.</summary>
     public List<JsonObject> ExtraKeys { get; } = [];
@@ -113,6 +155,61 @@ public sealed class FakeIssuer : IDisposable
         claims?.Invoke(entry);
         _opaque[token] = entry;
         return token;
+    }
+
+    /// <summary>
+    /// What the auth server's authorize endpoint does for a browser that signs in (and allows): the
+    /// redirect URI with a code and the state, or with error=access_denied.
+    /// </summary>
+    public Uri Authorize(Uri authorize, bool deny = false)
+    {
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(authorize.Query)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+        if (query.TryGetValue("request_uri", out var requestUri))
+        {
+            if (!_pushed.TryRemove(requestUri, out var pushed) || pushed.GetValueOrDefault("client_id") != query.GetValueOrDefault("client_id"))
+            {
+                throw new InvalidOperationException("Unknown request_uri.");
+            }
+
+            query = pushed;
+        }
+
+        LastAuthorize = query;
+        var redirect = query["redirect_uri"];
+        var state = query.GetValueOrDefault("state") ?? string.Empty;
+        if (deny)
+        {
+            return new Uri($"{redirect}?error=access_denied&state={Uri.EscapeDataString(state)}");
+        }
+
+        var code = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(16));
+        _codes[code] = query;
+        return new Uri($"{redirect}?code={code}&state={Uri.EscapeDataString(state)}&iss={Uri.EscapeDataString(Issuer)}");
+    }
+
+    /// <summary>An ID token for <see cref="Subject"/>, as the auth server signs one.</summary>
+    public string IdToken(string clientId, string? nonce, Action<JsonObject>? claims = null)
+    {
+        var now = Time.GetUtcNow().ToUnixTimeSeconds();
+        var payload = new JsonObject
+        {
+            ["iss"] = Issuer,
+            ["sub"] = Subject,
+            ["aud"] = clientId,
+            ["iat"] = now,
+            ["exp"] = now + 600,
+            ["sid"] = SessionId,
+            ["email"] = "ada.id-token@example.test",
+            ["email_verified"] = false,
+        };
+        if (nonce is not null)
+        {
+            payload["nonce"] = WrongNonce ? "another-nonce" : nonce;
+        }
+
+        claims?.Invoke(payload);
+        return Sign(new JsonObject { ["alg"] = IdTokenAlg, ["kid"] = KidFor(IdTokenAlg), ["typ"] = "JWT" }, payload, forge: false);
     }
 
     /// <summary>Introspection answers inactive for it from now on.</summary>
@@ -216,6 +313,13 @@ public sealed class FakeIssuer : IDisposable
                 ["token_endpoint"] = $"{Issuer}/token",
                 ["jwks_uri"] = $"{Issuer}/jwks",
                 ["introspection_endpoint"] = $"{Issuer}/introspect",
+                ["userinfo_endpoint"] = $"{Issuer}/userinfo",
+                ["revocation_endpoint"] = $"{Issuer}/revoke",
+                ["end_session_endpoint"] = $"{Issuer}/end-session",
+                ["pushed_authorization_request_endpoint"] = Par ? $"{Issuer}/par" : null,
+                ["response_types_supported"] = new JsonArray("code"),
+                ["subject_types_supported"] = new JsonArray("public"),
+                ["id_token_signing_alg_values_supported"] = new JsonArray("RS256", "ES256", "Ed25519"),
             }),
             ("GET", $"{Issuer}/jwks") => KeysBroken ? Json(new JsonObject { ["error"] = "server_error" }, 500) : Json(Jwks()),
             ("POST", $"{Issuer}/introspect") => request.Headers.Authorization?.ToString() != basic
@@ -223,16 +327,136 @@ public sealed class FakeIssuer : IDisposable
                 : Json(_opaque.TryGetValue(form.GetValueOrDefault("token") ?? string.Empty, out var claims)
                     ? Merge(new JsonObject { ["active"] = true, ["iss"] = Issuer }, claims)
                     : new JsonObject { ["active"] = false }),
-            ("POST", $"{Issuer}/token") => await TokenAsync(form, request.Headers.Authorization?.ToString() == basic),
+            ("POST", $"{Issuer}/token") => await TokenAsync(form, request.Headers.Authorization?.ToString() == basic, ClientOf(request, form)),
+            ("GET", $"{Issuer}/userinfo") => Userinfo(request.Headers.Authorization?.Parameter),
+            ("POST", $"{Issuer}/revoke") => Revoke(form),
+            ("POST", $"{Issuer}/par") => Push(form, ClientOf(request, form)),
             _ => Json(new JsonObject { ["error"] = "not_found" }, 404),
         };
     }
 
-    private async Task<HttpResponseMessage> TokenAsync(Dictionary<string, string> form, bool authenticated)
+    /// <summary>The sign-in client a request authenticated as: the web client by Basic, the public one by its client_id.</summary>
+    private static string? ClientOf(HttpRequestMessage request, Dictionary<string, string> form)
+    {
+        var web = $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes($"{WebClientId}:{WebClientSecret}"))}";
+        if (request.Headers.Authorization?.ToString() == web)
+        {
+            return WebClientId;
+        }
+
+        return request.Headers.Authorization is null && form.GetValueOrDefault("client_id") == PublicClientId ? PublicClientId : null;
+    }
+
+    private HttpResponseMessage Userinfo(string? accessToken)
+    {
+        if (accessToken is null || !_opaque.TryGetValue(accessToken, out var claims))
+        {
+            return Json(new JsonObject { ["error"] = "invalid_token" }, 401);
+        }
+
+        return Json(new JsonObject
+        {
+            ["sub"] = UserinfoSubject ?? claims["sub"]!.GetValue<string>(),
+            ["email"] = "ada@example.test",
+            ["email_verified"] = true,
+            ["name"] = "Ada Lovelace",
+            ["picture"] = "https://pictures.example.test/ada.png",
+            ["birthdate"] = "1815-12-10",
+        });
+    }
+
+    private HttpResponseMessage Revoke(Dictionary<string, string> form)
+    {
+        if (form.GetValueOrDefault("token") is { } token)
+        {
+            Revoked.Enqueue(token);
+            _refreshTokens.TryRemove(token, out _);
+        }
+
+        return Json(new JsonObject());
+    }
+
+    private HttpResponseMessage Push(Dictionary<string, string> form, string? client)
+    {
+        if (ParBroken)
+        {
+            return Json(new JsonObject { ["error"] = "server_error" }, 500);
+        }
+
+        if (client is null || form.GetValueOrDefault("client_id") != client)
+        {
+            return Json(new JsonObject { ["error"] = "invalid_client" }, 401);
+        }
+
+        LastPush = form;
+        var requestUri = $"urn:ietf:params:oauth:request_uri:{Guid.NewGuid():N}";
+        _pushed[requestUri] = form;
+        return Json(new JsonObject { ["request_uri"] = requestUri, ["expires_in"] = 60 }, 201);
+    }
+
+    private JsonObject SessionAnswer(string client, string? nonce, bool idToken)
+    {
+        var accessToken = OpaqueToken(entry =>
+        {
+            entry["client_id"] = client;
+            entry["scope"] = "openid profile email offline_access";
+            entry["aud"] = $"{Issuer}/api/auth/oauth2/userinfo";
+        });
+        var refreshToken = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(16));
+        _refreshTokens[refreshToken] = client;
+        var answer = new JsonObject
+        {
+            ["access_token"] = accessToken,
+            ["refresh_token"] = refreshToken,
+            ["token_type"] = "Bearer",
+            ["expires_in"] = AccessTokenLifetime,
+            ["scope"] = "openid profile email offline_access",
+        };
+        if (idToken)
+        {
+            answer["id_token"] = IdToken(client, nonce);
+        }
+
+        return answer;
+    }
+
+    private async Task<HttpResponseMessage> TokenAsync(Dictionary<string, string> form, bool authenticated, string? client)
     {
         if (HoldTokenEndpoint is { } hold)
         {
             await hold.Task;
+        }
+
+        switch (form.GetValueOrDefault("grant_type"))
+        {
+            case "authorization_code":
+                if (client is null)
+                {
+                    return Json(new JsonObject { ["error"] = "invalid_client" }, 401);
+                }
+
+                if (!_codes.TryRemove(form.GetValueOrDefault("code") ?? string.Empty, out var grant)
+                    || grant["client_id"] != client
+                    || grant["redirect_uri"] != form.GetValueOrDefault("redirect_uri")
+                    || Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(form.GetValueOrDefault("code_verifier") ?? string.Empty))) != grant.GetValueOrDefault("code_challenge"))
+                {
+                    return Json(new JsonObject { ["error"] = "invalid_grant" }, 400);
+                }
+
+                return Json(SessionAnswer(client, grant.GetValueOrDefault("nonce"), idToken: true));
+            case "refresh_token":
+                if (RefreshBroken)
+                {
+                    return Json(new JsonObject { ["error"] = "server_error" }, 500);
+                }
+
+                if (client is null || RefreshRefused
+                    || !_refreshTokens.TryRemove(form.GetValueOrDefault("refresh_token") ?? string.Empty, out var owner) || owner != client)
+                {
+                    return Json(new JsonObject { ["error"] = "invalid_grant" }, 400);
+                }
+
+                return Json(SessionAnswer(client, null, IdTokenOnRefresh));
         }
 
         if (!authenticated)
