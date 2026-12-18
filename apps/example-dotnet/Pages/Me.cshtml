@@ -1,0 +1,10 @@
+@page
+@model MeModel
+@{
+    ViewData["Title"] = "Who you are";
+}
+<p>Signed in as <strong>@Model.Session.Email</strong> (@(Model.Session.EmailVerified == true ? "verified" : "not verified"))</p>
+<form method="post" action="/auth/logout">
+    <button type="submit">Sign out of this app</button>
+    <button type="submit" name="signOutOfIdp" value="true">Sign out of the auth server too</button>
+</form>
