@@ -18,6 +18,7 @@ on:
       - apps/tests/**
       - packages/nextidp/**
       - packages/nextidp-py/**
+      - packages/nextidp-dotnet/**
       - .github/workflows/pages.yaml
       - .github/workflows/e2e.yaml
       - .github/workflows/nightly.yaml
