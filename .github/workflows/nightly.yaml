@@ -65,6 +65,17 @@ jobs:
       - name: Audit the Python package's lockfile
         working-directory: packages/nextidp-py
         run: uv audit --frozen --preview-features audit-command
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: packages/nextidp-dotnet/global.json
+      # The restore fails on high and critical advisories (NuGetAudit in Directory.Build.props);
+      # the list shows every one.
+      - name: Audit the .NET package's dependencies
+        working-directory: packages/nextidp-dotnet
+        run: |
+          dotnet restore
+          dotnet list package --vulnerable --include-transitive
 
   # The whole repo, as a PR would check it all: a dependency, the toolchain or the date can
   # break what no PR touched.
@@ -106,6 +117,18 @@ jobs:
           uv run ruff format --check
           uv run mypy
           uv run pytest
+      # The latest .NET 10 and 11 patches (global.json rolls forward to the newest 11 SDK installed).
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Check the .NET package
+        working-directory: packages/nextidp-dotnet
+        run: |
+          dotnet format --verify-no-changes
+          dotnet build -c Release
+          dotnet test --no-build -c Release
       - name: Lint the workflows
         run: docker run --rm -v "${PWD}:/repo" -w /repo "${ACTIONLINT_IMAGE}" -color
 
@@ -120,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [javascript-typescript, python, actions]
+        language: [javascript-typescript, python, csharp, actions]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

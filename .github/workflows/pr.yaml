@@ -33,6 +33,7 @@ jobs:
       server: ${{ steps.paths.outputs.server }}
       nextidp: ${{ steps.paths.outputs.nextidp }}
       nextidp_py: ${{ steps.paths.outputs.nextidp_py }}
+      nextidp_dotnet: ${{ steps.paths.outputs.nextidp_dotnet }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +50,7 @@ jobs:
           server=false
           nextidp=false
           nextidp_py=false
+          nextidp_dotnet=false
           while IFS= read -r path; do
             [[ -z "${path}" ]] && continue
             # code: anything but Markdown and the Python and .NET packages (lint, typecheck, tests
@@ -60,6 +62,9 @@ jobs:
             case "${path}" in
               packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
             esac
+            case "${path}" in
+              packages/nextidp-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
+            esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
               packages/nextidp/* | .github/workflows/nextidp-release.yaml |                 pnpm-lock.yaml | pnpm-workspace.yaml | package.json | turbo.json | biome.json |                 .node-version | packages/tsconfig/* | .github/workflows/pr.yaml) nextidp=true ;;
@@ -67,7 +72,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -76,8 +81,9 @@ jobs:
             echo "server=${server}"
             echo "nextidp=${nextidp}"
             echo "nextidp_py=${nextidp_py}"
+            echo "nextidp_dotnet=${nextidp_dotnet}"
           } >> "${GITHUB_OUTPUT}"
-          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}, nextidp-py=${nextidp_py}"
+          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}, nextidp-py=${nextidp_py}, nextidp-dotnet=${nextidp_dotnet}"
 
   quality:
     needs: changes
@@ -199,6 +205,41 @@ jobs:
       - run: uv venv --python 3.11 .venv-lowest
       - run: uv pip install --python .venv-lowest --resolution lowest-direct -e . --group dev
       - run: .venv-lowest/bin/python -m pytest
+
+  # nextidp for .NET: the SDK global.json pins (11) builds both target frameworks; the .NET 10
+  # runtime runs the net10.0 tests. Restores fail on high and critical advisories (NuGetAudit).
+  nextidp-dotnet:
+    needs: changes
+    if: ${{ needs.changes.outputs.nextidp_dotnet == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/nextidp-dotnet
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+          global-json-file: packages/nextidp-dotnet/global.json
+      - run: dotnet restore
+      - run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+      - run: dotnet pack --no-build -c Release -o "${RUNNER_TEMP}/nupkgs"
+      - name: Native AOT publishes NextIdp with no warnings, and it runs
+        run: |
+          for framework in net10.0 net11.0; do
+            dotnet publish test/NextIdp.AotCheck -c Release -f "${framework}" -r linux-x64 -o "${RUNNER_TEMP}/aot-${framework}"
+            "${RUNNER_TEMP}/aot-${framework}/NextIdp.AotCheck"
+          done
+      - name: Every advisory, transitive packages included
+        run: dotnet list package --vulnerable --include-transitive
 
   build:
     needs: changes
