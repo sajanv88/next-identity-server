@@ -1,0 +1,17 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Example .NET app";
+}
+@if (Model.Problem is not null)
+{
+    <p role="alert">@Model.Problem</p>
+}
+@if (Model.Session is { } session)
+{
+    <p>Signed in as @session.Email</p>
+}
+else
+{
+    <p><a href="/auth/login?returnTo=/me">Sign in</a></p>
+}

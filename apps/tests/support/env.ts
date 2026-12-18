@@ -28,6 +28,14 @@ export const PY_READY = Boolean(
   process.env.EXAMPLE_PY_CLIENT_ID?.trim() && process.env.EXAMPLE_PY_CLIENT_SECRET?.trim(),
 );
 
+/** The example .NET app (apps/example-dotnet): ASP.NET Core, signing people in through nextidp for .NET. */
+export const DOTNET_URL = origin(process.env.EXAMPLE_DOTNET_URL, "http://dotnet.localtest.me:3008");
+
+/** Whether the example .NET app has its client (`pnpm db:seed` prints it). */
+export const DOTNET_READY = Boolean(
+  process.env.EXAMPLE_DOTNET_CLIENT_ID?.trim() && process.env.EXAMPLE_DOTNET_CLIENT_SECRET?.trim(),
+);
+
 /** Whether a service has a client for the management API (`pnpm db:seed` prints it). */
 export const MANAGEMENT_READY = Boolean(
   process.env.EXAMPLE_MANAGEMENT_CLIENT_ID?.trim() &&

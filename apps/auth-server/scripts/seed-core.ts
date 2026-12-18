@@ -118,15 +118,16 @@ export async function seed(auth: Auth, database: Executor, input: SeedInput): Pr
 }
 
 /**
- * apps/example-py's client: a confidential web app on its origin (EXAMPLE_PY_URL), which comes
- * back to its home page after signing out here too. No back-channel logout URI: the plugin
- * takes only https ones on a public address, which a local run doesn't have.
+ * The client of an example app on one of nextidp's other languages (apps/example-py,
+ * apps/example-dotnet): a confidential web app on its origin, which comes back to its home page
+ * after signing out here too. No back-channel logout URI: the plugin takes only https ones on a
+ * public address, which a local run doesn't have.
  */
-export function examplePyClient(origin: string) {
+export function exampleWebClient(name: string, origin: string) {
   const { origin: base } = new URL(origin);
   return {
     type: "web" as const,
-    name: "Example Python app",
+    name,
     redirectUris: [`${base}/auth/callback`],
     postLogoutRedirectUris: [`${base}/`],
   };

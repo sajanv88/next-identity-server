@@ -1,6 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 import { defineBddConfig } from "playwright-bdd";
-import { APP_URL, AUTH_URL, MCP_URL, OUTPUT_DIR, PY_READY, PY_URL } from "./support/env";
+import {
+  APP_URL,
+  AUTH_URL,
+  DOTNET_READY,
+  DOTNET_URL,
+  MCP_URL,
+  OUTPUT_DIR,
+  PY_READY,
+  PY_URL,
+} from "./support/env";
 
 const ci = Boolean(process.env.CI);
 
@@ -15,7 +24,7 @@ const testDir = defineBddConfig({
 // suite reads the emails it prints. They start in this order, one after another (serve.ts
 // relies on it: example-client's `dev` builds nextidp for example-mcp too).
 const server = (
-  app: "auth-server" | "example-client" | "example-mcp" | "example-py",
+  app: "auth-server" | "example-client" | "example-mcp" | "example-py" | "example-dotnet",
   url: string,
 ) => ({
   command: `node scripts/serve.ts ${app}`,
@@ -54,5 +63,7 @@ export default defineConfig({
     server("example-mcp", MCP_URL),
     // The Python app (uv) only once `pnpm db:seed` made its client: 09-python.feature skips without.
     ...(PY_READY ? [server("example-py", PY_URL)] : []),
+    // The .NET app (dotnet) the same way: 15-dotnet.feature skips without its client.
+    ...(DOTNET_READY ? [server("example-dotnet", DOTNET_URL)] : []),
   ],
 });

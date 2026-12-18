@@ -1,0 +1,4 @@
+<Project>
+  <!-- The package's versions and transitive pins, so the example restores what the packages do. -->
+  <Import Project="..\..\packages\nextidp-dotnet\Directory.Packages.props" />
+</Project>

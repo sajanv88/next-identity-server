@@ -62,6 +62,8 @@ jobs:
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
       EXAMPLE_PY_URL: http://py.localtest.me:3005
       UV_VERSION: "0.13.9"
+      # The example .NET app (apps/example-dotnet, nextidp for .NET on ASP.NET Core).
+      EXAMPLE_DOTNET_URL: http://dotnet.localtest.me:3008
       # Keycloak, playing the companies' identity providers (apps/tests/keycloak, 11-sso.feature).
       SSO_IDP_URL: http://localhost:8080/realms/sso-e2e
       # Its admin, for the step that gives it our SAML signing certificate. Throwaway, and only on
@@ -86,10 +88,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/example-py/uv.lock
       - run: uv sync --project apps/example-py --locked
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: packages/nextidp-dotnet/global.json
+      # Built before the suite, so its server starts within Playwright's timeout.
+      - run: dotnet build apps/example-dotnet
 
       # *.localtest.me resolves to 127.0.0.1 in public DNS; pin it so no resolver is involved.
       - name: Point the local hosts at this machine
-        run: echo "127.0.0.1 auth.localtest.me app.localtest.me mcp.localtest.me py.localtest.me" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 auth.localtest.me app.localtest.me mcp.localtest.me py.localtest.me dotnet.localtest.me" | sudo tee -a /etc/hosts
 
       - name: Make throwaway secrets for this run
         run: |
@@ -120,13 +127,17 @@ jobs:
           mcp_client_secret="$(sed -n 's/^ *EXAMPLE_MCP_CLIENT_SECRET=//p' seed.log)"
           py_client_id="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_ID=//p' seed.log)"
           py_client_secret="$(sed -n 's/^ *EXAMPLE_PY_CLIENT_SECRET=//p' seed.log)"
+          dotnet_client_id="$(sed -n 's/^ *EXAMPLE_DOTNET_CLIENT_ID=//p' seed.log)"
+          dotnet_client_secret="$(sed -n 's/^ *EXAMPLE_DOTNET_CLIENT_SECRET=//p' seed.log)"
           management_client_id="$(sed -n 's/^ *EXAMPLE_MANAGEMENT_CLIENT_ID=//p' seed.log)"
           management_client_secret="$(sed -n 's/^ *EXAMPLE_MANAGEMENT_CLIENT_SECRET=//p' seed.log)"
           test -n "${client_id}" && test -n "${mcp_client_id}" && test -n "${mcp_client_secret}"
           test -n "${py_client_id}" && test -n "${py_client_secret}"
+          test -n "${dotnet_client_id}" && test -n "${dotnet_client_secret}"
           test -n "${management_client_id}" && test -n "${management_client_secret}"
           echo "::add-mask::${mcp_client_secret}"
           echo "::add-mask::${py_client_secret}"
+          echo "::add-mask::${dotnet_client_secret}"
           echo "::add-mask::${management_client_secret}"
           # The log without the secrets.
           grep -v 'CLIENT_SECRET=' seed.log
@@ -136,6 +147,8 @@ jobs:
             echo "EXAMPLE_MCP_CLIENT_SECRET=${mcp_client_secret}"
             echo "EXAMPLE_PY_CLIENT_ID=${py_client_id}"
             echo "EXAMPLE_PY_CLIENT_SECRET=${py_client_secret}"
+            echo "EXAMPLE_DOTNET_CLIENT_ID=${dotnet_client_id}"
+            echo "EXAMPLE_DOTNET_CLIENT_SECRET=${dotnet_client_secret}"
             echo "EXAMPLE_MANAGEMENT_CLIENT_ID=${management_client_id}"
             echo "EXAMPLE_MANAGEMENT_CLIENT_SECRET=${management_client_secret}"
           } >> "$GITHUB_ENV"
