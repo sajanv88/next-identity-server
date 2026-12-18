@@ -11,6 +11,12 @@ public static class NextIdpDefaults
     /// <summary>The authentication scheme of nextidp's bearer handler, for APIs.</summary>
     public const string AuthenticationScheme = "NextIdp";
 
+    /// <summary>The cookie authentication scheme a signed-in person's session lives in.</summary>
+    public const string CookieScheme = "NextIdp.Cookies";
+
+    /// <summary>The OpenID Connect authentication scheme that signs people in.</summary>
+    public const string OpenIdConnectScheme = "NextIdp.OpenIdConnect";
+
     /// <summary>The name of nextidp's <c>ActivitySource</c> and <c>Meter</c>.</summary>
     public const string TelemetryName = "NextIdp";
 }
@@ -20,7 +26,16 @@ internal sealed record DiscoveryDocument(
     string Issuer,
     string TokenEndpoint,
     string JwksUri,
-    string? IntrospectionEndpoint);
+    string? IntrospectionEndpoint)
+{
+    public string? UserinfoEndpoint { get; init; }
+
+    public string? RevocationEndpoint { get; init; }
+
+    public string? EndSessionEndpoint { get; init; }
+
+    public string? PushedAuthorizationRequestEndpoint { get; init; }
+}
 
 /// <summary>The issuer's discovery document, fetched once an hour; callers at the same time share a fetch.</summary>
 internal sealed class Discovery(IdpHttp http, TimeProvider time)
@@ -98,7 +113,13 @@ internal sealed class Discovery(IdpHttp http, TimeProvider time)
             throw new NextIdpException(NextIdpErrorCodes.DiscoveryFailed, "The discovery document names a different issuer.");
         }
 
-        return new DiscoveryDocument(issuer, token, jwks, Url(answer.String("introspection_endpoint")));
+        return new DiscoveryDocument(issuer, token, jwks, Url(answer.String("introspection_endpoint")))
+        {
+            UserinfoEndpoint = Url(answer.String("userinfo_endpoint")),
+            RevocationEndpoint = Url(answer.String("revocation_endpoint")),
+            EndSessionEndpoint = Url(answer.String("end_session_endpoint")),
+            PushedAuthorizationRequestEndpoint = Url(answer.String("pushed_authorization_request_endpoint")),
+        };
     }
 
     private static string? Url(string? value) =>

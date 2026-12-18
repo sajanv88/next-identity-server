@@ -129,7 +129,7 @@ public static class NextIdpServiceCollectionExtensions
     internal static NextIdpParts RequireParts(IServiceCollection services) =>
         PartsOf(services) ?? throw new InvalidOperationException("Call services.AddNextIdp() first.");
 
-    private static void AddSettings(IHttpClientBuilder builder, IEnumerable<string>? scopes, string? resource, IEnumerable<string>? origins)
+    internal static void AddSettings(IHttpClientBuilder builder, IEnumerable<string>? scopes, string? resource, IEnumerable<string>? origins)
     {
         var scopeList = scopes?.ToArray() ?? [];
         var originList = origins?.ToArray() ?? [];
@@ -143,7 +143,7 @@ public static class NextIdpServiceCollectionExtensions
             .ValidateOnStart();
     }
 
-    private static TokenHandlerSettings SettingsFor(IServiceProvider provider, string name)
+    internal static TokenHandlerSettings SettingsFor(IServiceProvider provider, string name)
     {
         var settings = provider.GetRequiredService<IOptionsMonitor<TokenHandlerSettings>>().Get(name);
         return settings.Problem is { } problem ? throw NextIdpException.Misconfiguration(problem) : settings;

@@ -51,10 +51,10 @@ jobs:
           nextidp_py=false
           while IFS= read -r path; do
             [[ -z "${path}" ]] && continue
-            # code: anything but Markdown and the Python package (lint, typecheck, tests and
-            # builds, all --affected).
+            # code: anything but Markdown and the Python and .NET packages (lint, typecheck, tests
+            # and builds, all --affected).
             case "${path}" in
-              *.md | packages/nextidp-py/* | apps/example-py/*) ;;
+              *.md | packages/nextidp-py/* | apps/example-py/* | packages/nextidp-dotnet/*) ;;
               *) code=true ;;
             esac
             case "${path}" in
@@ -67,7 +67,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"

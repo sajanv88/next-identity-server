@@ -23,6 +23,18 @@ public static class NextIdpErrorCodes
 
     /// <summary>The token endpoint refused a token exchange (RFC 8693), or didn't answer.</summary>
     public const string TokenExchangeFailed = "token_exchange_failed";
+
+    /// <summary>
+    /// A sign-in's parameters couldn't be pushed (RFC 9126): the push was refused or got no answer, or
+    /// pushing is required and the auth server doesn't offer it. Never an ordinary sign-in instead.
+    /// </summary>
+    public const string PushedAuthorizationFailed = "pushed_authorization_failed";
+
+    /// <summary>A session's refresh token was refused, or the token endpoint didn't answer.</summary>
+    public const string RefreshFailed = "refresh_failed";
+
+    /// <summary>Userinfo failed or answered for someone else; the sign-in went ahead without it.</summary>
+    public const string UserinfoFailed = "userinfo_failed";
 }
 
 /// <summary>Every error nextidp throws. Its message never holds a token, a secret or a claim.</summary>
