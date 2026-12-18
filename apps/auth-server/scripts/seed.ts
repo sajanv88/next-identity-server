@@ -11,7 +11,7 @@ import {
   exampleManagementClient,
   exampleMcpClient,
   exampleMcpResources,
-  examplePyClient,
+  exampleWebClient,
   SeedError,
   seed,
 } from "./seed-core";
@@ -52,21 +52,35 @@ async function main(): Promise<void> {
   );
   say(`For apps/example-client, put this in .env:\n  EXAMPLE_CLIENT_ID=${result.client.clientId}`);
 
-  // apps/example-py: a confidential client, provisioned like a deployment's.
-  const pyOrigin = process.env.EXAMPLE_PY_URL?.trim() || "http://py.localtest.me:3005";
-  const [pyClient] = await provision(auth, db, {
-    adminEmail: email,
-    file: parseProvisionFile({ clients: [examplePyClient(pyOrigin)] }),
-    oauth: parsed.env.oauth,
-  });
-  if (pyClient) {
-    say(`Example Python app client: ${pyClient.status}.`);
+  // apps/example-py and apps/example-dotnet: confidential clients, provisioned like a deployment's.
+  const exampleApps = [
+    {
+      name: "Example Python app",
+      app: "apps/example-py",
+      prefix: "EXAMPLE_PY",
+      origin: process.env.EXAMPLE_PY_URL?.trim() || "http://py.localtest.me:3005",
+    },
+    {
+      name: "Example .NET app",
+      app: "apps/example-dotnet",
+      prefix: "EXAMPLE_DOTNET",
+      origin: process.env.EXAMPLE_DOTNET_URL?.trim() || "http://dotnet.localtest.me:3008",
+    },
+  ];
+  for (const example of exampleApps) {
+    const [client] = await provision(auth, db, {
+      adminEmail: email,
+      file: parseProvisionFile({ clients: [exampleWebClient(example.name, example.origin)] }),
+      oauth: parsed.env.oauth,
+    });
+    if (!client) continue;
+    say(`${example.name} client: ${client.status}.`);
     say(
-      pyClient.clientSecret
-        ? `For apps/example-py, put this in .env (the secret is shown only now):
-  EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}
-  EXAMPLE_PY_CLIENT_SECRET=${pyClient.clientSecret}`
-        : `For apps/example-py: EXAMPLE_PY_CLIENT_ID=${pyClient.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
+      client.clientSecret
+        ? `For ${example.app}, put this in .env (the secret is shown only now):
+  ${example.prefix}_CLIENT_ID=${client.clientId}
+  ${example.prefix}_CLIENT_SECRET=${client.clientSecret}`
+        : `For ${example.app}: ${example.prefix}_CLIENT_ID=${client.clientId}, with the secret printed when it was created (delete the client on /admin/clients and run the seed again for a new one).`,
     );
   }
 
