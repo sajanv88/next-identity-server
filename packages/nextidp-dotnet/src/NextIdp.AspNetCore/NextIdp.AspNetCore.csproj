@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Description>Protect ASP.NET Core APIs, gRPC services and MCP servers with Next-Identity Server: a bearer handler that checks JWT and opaque tokens, scope policies, RFC 6750 challenges and RFC 9728 metadata.</Description>
+    <Description>Sign people in to ASP.NET Core apps with Next-Identity Server, and protect APIs, gRPC services and MCP servers: the built-in cookie and OpenID Connect handlers with shared refresh, a bearer handler for JWT and opaque tokens, scope policies, RFC 6750 challenges and RFC 9728 metadata.</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
+    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" />
     <ProjectReference Include="..\NextIdp\NextIdp.csproj" />
   </ItemGroup>
 

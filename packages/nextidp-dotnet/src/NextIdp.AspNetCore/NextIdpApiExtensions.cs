@@ -52,7 +52,8 @@ public static class NextIdpApiExtensions
         services.AddAuthentication().AddScheme<NextIdpBearerOptions, NextIdpBearerHandler>(NextIdpDefaults.AuthenticationScheme, null);
         services.PostConfigure<AuthenticationOptions>(options =>
         {
-            if (options.DefaultScheme is null && options.DefaultAuthenticateScheme is null && options.DefaultChallengeScheme is null)
+            // With sign-in added too, pages keep the cookie as their default, whichever was added first.
+            if (!builder.Parts.SignIn && options.DefaultScheme is null && options.DefaultAuthenticateScheme is null && options.DefaultChallengeScheme is null)
             {
                 options.DefaultScheme = NextIdpDefaults.AuthenticationScheme;
             }
