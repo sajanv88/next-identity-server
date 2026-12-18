@@ -14,6 +14,7 @@ on:
       - apps/example-client/**
       - apps/example-mcp/**
       - apps/example-py/**
+      - apps/example-dotnet/**
       - tools/**
       - apps/tests/**
       - packages/nextidp/**

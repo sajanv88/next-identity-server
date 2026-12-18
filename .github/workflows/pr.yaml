@@ -56,14 +56,14 @@ jobs:
             # code: anything but Markdown and the Python and .NET packages (lint, typecheck, tests
             # and builds, all --affected).
             case "${path}" in
-              *.md | packages/nextidp-py/* | apps/example-py/* | packages/nextidp-dotnet/*) ;;
+              *.md | packages/nextidp-py/* | apps/example-py/* | packages/nextidp-dotnet/* | apps/example-dotnet/*) ;;
               *) code=true ;;
             esac
             case "${path}" in
               packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
             esac
             case "${path}" in
-              packages/nextidp-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
+              packages/nextidp-dotnet/* | apps/example-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
             esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
@@ -72,7 +72,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml) ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
