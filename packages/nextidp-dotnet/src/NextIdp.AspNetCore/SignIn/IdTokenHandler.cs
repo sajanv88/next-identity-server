@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using NextIdp.Keys;
@@ -80,7 +79,7 @@ internal sealed class IdTokenHandler(SignInRequests requests, SigningKeys keys, 
             return false;
         }
 
-        return !jwt.TryGetPayloadValue<JsonElement>("nbf", out _)
+        return !jwt.TryGetClaim("nbf", out _)
             || (jwt.TryGetPayloadValue<long>("nbf", out var notBefore) && DateTimeOffset.FromUnixTimeSeconds(notBefore) - ClockSkew <= now);
     }
 
