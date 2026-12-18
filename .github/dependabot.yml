@@ -1,6 +1,8 @@
 # Keeps the SHA-pinned actions in .github/workflows current: one PR a week with the new
-# commit SHA and the version comment updated together. The Python package's lockfile the same
-# way, waiting two weeks after a release as its exclude-newer does.
+# commit SHA and the version comment updated together. The Python package's lockfile and the .NET
+# package's versions the same way, waiting two weeks after a release as its exclude-newer does.
+# The .NET package stays on Microsoft.Extensions 10 so .NET 10 apps aren't forced up, so no major
+# versions for Microsoft's packages there.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -19,3 +21,29 @@ updates:
     groups:
       nextidp-py:
         patterns: ["*"]
+  - package-ecosystem: nuget
+    directory: /packages/nextidp-dotnet
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    ignore:
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Bcl.*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      microsoft:
+        patterns: ["Microsoft.AspNetCore.*", "Microsoft.Extensions.*", "Microsoft.Bcl.*", "Microsoft.IdentityModel.*"]
+      grpc:
+        patterns: ["Grpc.*"]
+      nextidp-dotnet:
+        patterns: ["*"]
+  - package-ecosystem: dotnet-sdk
+    directory: /packages/nextidp-dotnet
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
