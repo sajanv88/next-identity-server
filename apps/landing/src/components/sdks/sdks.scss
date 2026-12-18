@@ -1,11 +1,11 @@
 @use "abstracts" as a;
 
-// The two packages side by side, what both do under them, then the examples.
+// The three packages side by side, what they all do under them, then the examples.
 .sdks {
   display: grid;
   gap: a.space(12);
 
-  // One card a row on a phone, side by side from md.
+  // One card a row until three fit side by side, from lg.
   &__packages {
     display: grid;
     gap: a.space(4);
@@ -13,8 +13,8 @@
     padding: 0;
     list-style: none;
 
-    @include a.breakpoint("md") {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    @include a.breakpoint("lg") {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: a.space(6);
     }
   }

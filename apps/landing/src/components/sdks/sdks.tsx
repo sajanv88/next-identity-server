@@ -15,18 +15,18 @@ import {
 } from "@nuvui/react";
 import type { Route } from "next";
 import Link from "next/link";
-import { DOCS_PATH, repo } from "@/content/site";
+import { DOCS_PAGES, repo } from "@/content/site";
 import { Code } from "../code/code";
 import "./sdks.scss";
 
-/** The two packages, one per language: the same features, routes and settings in each. */
+/** The three packages, one per language: the same features, routes and settings in each. */
 const PACKAGES = [
   {
     language: "Node.js",
     registry: "npm",
     registryUrl: "https://www.npmjs.com/package/nextidp",
     readme: repo("tree/main/packages/nextidp#readme"),
-    guide: "nextidp",
+    guide: "node",
     about: "Node 24 or later, or an edge runtime: Cloudflare Workers, Vercel Edge, Deno and Bun.",
     install: "npm i nextidp",
     frameworks: ["Next.js", "Express", "Fastify", "Hono", "NestJS", "Node's http"],
@@ -36,14 +36,24 @@ const PACKAGES = [
     registry: "PyPI",
     registryUrl: "https://pypi.org/project/nextidp/",
     readme: repo("tree/main/packages/nextidp-py#readme"),
-    guide: "nextidp-python",
+    guide: "python",
     about: "Python 3.11 or later: nextidp.Idp for WSGI apps, nextidp.aio.Idp for asyncio.",
-    install: `pip install "nextidp[fastapi]"   # or [flask], [mcp]`,
+    install: `pip install "nextidp[fastapi]"`,
     frameworks: ["FastAPI", "Flask", "MCP Python SDK", "httpx"],
+  },
+  {
+    language: ".NET",
+    registry: "NuGet",
+    registryUrl: "https://www.nuget.org/packages/NextIdp.AspNetCore",
+    readme: repo("tree/main/packages/nextidp-dotnet#readme"),
+    guide: "dotnet",
+    about: ".NET 10 or later, on ASP.NET Core's own handlers. The core works with Native AOT.",
+    install: "dotnet add package NextIdp.AspNetCore",
+    frameworks: ["ASP.NET Core", "Razor Pages", "Blazor", "gRPC", "MCP C# SDK"],
   },
 ];
 
-/** What both packages do, the same way. */
+/** What all three packages do, the same way. */
 const SHARED = [
   {
     title: "Sign-in, the whole of it",
@@ -161,7 +171,30 @@ Idp(app, sign_in=True)  # IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL and IDP_SECRET
 def dashboard():
     return {"hello": current_session().user.name}`,
   },
+  {
+    value: "aspnetcore",
+    name: "ASP.NET Core",
+    about: "ASP.NET Core's own cookie and OpenID Connect handlers, so [Authorize] just works.",
+    title: "Program.cs",
+    language: "csharp",
+    code: `var builder = WebApplication.CreateBuilder(args);
+
+// The NextIdp section of appsettings.json, else IDP_ISSUER, IDP_CLIENT_ID and IDP_APP_URL
+builder.Services.AddNextIdp(builder.Configuration).AddSignIn();
+
+var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapNextIdp(); // /auth/login, /auth/callback, /auth/logout
+
+app.MapGet("/dashboard", async (HttpContext context) =>
+    $"Hello, {(await context.GetNextIdpSessionAsync())!.Name}").RequireAuthorization();
+
+app.Run();`,
+  },
 ];
+
+const guideOf = (key: string) => DOCS_PAGES.find((page) => page.key === key)?.href ?? "/docs";
 
 export function Sdks() {
   return (
@@ -170,12 +203,12 @@ export function Sdks() {
         <div className="section__intro">
           <p className="section__eyebrow">SDKs</p>
           <h2 className="section__title" id="sdks-title">
-            nextidp, for Node.js and Python
+            nextidp, for Node.js, Python and .NET
           </h2>
           <p className="section__lead">
-            An app's whole side of sign-in, and an API's side of tokens, in one call. Both packages
-            have the same routes, settings and cookies, so a Node app and a Python app can even
-            share sessions.
+            An app's whole side of sign-in, and an API's side of tokens, in one call. All three
+            packages have the same routes and settings, and the Node and Python ones the same
+            cookies, so a Node app and a Python app can even share sessions.
           </p>
         </div>
         <div className="sdks">
@@ -212,7 +245,7 @@ export function Sdks() {
                       <a href={pkg.readme}>README</a>
                     </Button>
                     <Button asChild intent="secondary" size="sm">
-                      <Link href={`${DOCS_PATH}/#${pkg.guide}` as Route}>
+                      <Link href={guideOf(pkg.guide) as Route}>
                         The guide
                         <ArrowRightIcon size={16} />
                       </Link>

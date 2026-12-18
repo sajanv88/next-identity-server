@@ -37,7 +37,7 @@ const QUESTIONS = [
     id: "sdks",
     question: "Is there an SDK for my language?",
     answer:
-      "nextidp, for Node.js on npm (Next.js, Express, Fastify, Hono, NestJS, Node's own server and edge runtimes) and for Python on PyPI (FastAPI, Flask and the MCP Python SDK). Both sign people in, keep sessions, check API tokens and serve MCP servers the same way, with the same cookies and store records, so a Node app and a Python app can share sessions. Any other language connects with its own OIDC library: the server is standard OpenID Connect.",
+      "nextidp, for Node.js on npm (Next.js, Express, Fastify, Hono, NestJS, Node's own server and edge runtimes) for Python on PyPI (FastAPI, Flask and the MCP Python SDK), and for .NET on NuGet (ASP.NET Core, gRPC and the MCP C# SDK). All three sign people in, keep sessions, check API tokens and serve MCP servers the same way; the Node and Python ones share cookies and store records, so a Node app and a Python app can share sessions. Any other language connects with its own OIDC library: the server is standard OpenID Connect.",
   },
   {
     id: "mcp-clients",
@@ -49,13 +49,13 @@ const QUESTIONS = [
     id: "mcp-server",
     question: "How do I put sign-in in front of my own MCP server?",
     answer:
-      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server, and in Python with FastAPI, Flask and the MCP Python SDK; apps/example-mcp in the repository is a whole one.",
+      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server, in Python with FastAPI, Flask and the MCP Python SDK, and in .NET with ASP.NET Core and the MCP C# SDK; apps/example-mcp in the repository is a whole one.",
   },
   {
     id: "mcp-exchange",
     question: "Can my MCP server call my other APIs for the person?",
     answer:
-      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), or exchange_token() in Python.",
+      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), exchange_token() in Python, or ExchangeAsync() in .NET.",
   },
   {
     id: "cookie",

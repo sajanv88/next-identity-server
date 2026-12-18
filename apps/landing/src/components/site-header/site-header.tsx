@@ -17,17 +17,25 @@ import {
 } from "@nuvui/react";
 import type { Route } from "next";
 import Link from "next/link";
-import { GET_STARTED_SECTION, NAV_GROUPS, NAV_LINKS, PRODUCT_NAME, REPO_URL } from "@/content/site";
+import {
+  DOCS_PAGES,
+  type DocsPage,
+  GET_STARTED_SECTION,
+  NAV_GROUPS,
+  NAV_LINKS,
+  PRODUCT_NAME,
+  REPO_URL,
+} from "@/content/site";
 import { AppearanceMenu } from "../appearance-menu/appearance-menu";
 import "./site-header.scss";
 
-type Current = "docs" | undefined;
+type Current = DocsPage | undefined;
 
 // The sections are on the home page, so from /docs they lead back there. next/link adds the
 // base path the site is served under.
 const sectionHref = (id: string) => `/#${id}` as Route;
 
-/** The bar's links on a wide screen: two entries that open a panel, then the plain links. */
+/** The bar's links on a wide screen: the entries that open a panel, then the plain links. */
 function BarLinks({ current }: { current: Current }) {
   return (
     <NavigationMenuList>
@@ -50,9 +58,26 @@ function BarLinks({ current }: { current: Current }) {
           </NavigationMenuContent>
         </NavigationMenuItem>
       ))}
+      <NavigationMenuItem>
+        <NavigationMenuTrigger>Docs</NavigationMenuTrigger>
+        <NavigationMenuContent>
+          <ul className="site-header__panel">
+            {DOCS_PAGES.map((page) => (
+              <li key={page.key}>
+                <NavigationMenuLink asChild active={page.key === current}>
+                  <Link href={page.href as Route}>
+                    {page.name}
+                    <span className="site-header__about">{page.about}</span>
+                  </Link>
+                </NavigationMenuLink>
+              </li>
+            ))}
+          </ul>
+        </NavigationMenuContent>
+      </NavigationMenuItem>
       {NAV_LINKS.map((link) => (
         <NavigationMenuItem key={link.href}>
-          <NavigationMenuLink asChild active={link.page !== undefined && link.page === current}>
+          <NavigationMenuLink asChild>
             <Link href={link.href as Route}>{link.name}</Link>
           </NavigationMenuLink>
         </NavigationMenuItem>
@@ -76,12 +101,16 @@ function PanelLinks({ current }: { current: Current }) {
         </div>
       ))}
       <div className="site-header__group">
+        <p className="site-header__group-name">Docs</p>
+        {DOCS_PAGES.map((page) => (
+          <NavbarLink key={page.key} asChild current={page.key === current}>
+            <Link href={page.href as Route}>{page.name}</Link>
+          </NavbarLink>
+        ))}
+      </div>
+      <div className="site-header__group">
         {NAV_LINKS.map((link) => (
-          <NavbarLink
-            key={link.href}
-            asChild
-            current={link.page !== undefined && link.page === current}
-          >
+          <NavbarLink key={link.href} asChild>
             <Link href={link.href as Route}>{link.name}</Link>
           </NavbarLink>
         ))}

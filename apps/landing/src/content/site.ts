@@ -23,6 +23,36 @@ export const AUTHOR = {
 /** The step-by-step guide, at /docs. */
 export const DOCS_PATH = "/docs";
 
+/** The docs: the server's guide, then a page for nextidp in each language. */
+export const DOCS_PAGES = [
+  {
+    key: "guide",
+    href: DOCS_PATH,
+    name: "Setting up the server",
+    about: "From Docker Compose to Kubernetes, with screenshots.",
+  },
+  {
+    key: "node",
+    href: `${DOCS_PATH}/node`,
+    name: "nextidp for Node.js",
+    about: "Next.js, Express, Fastify, Hono, NestJS and edge runtimes.",
+  },
+  {
+    key: "python",
+    href: `${DOCS_PATH}/python`,
+    name: "nextidp for Python",
+    about: "FastAPI, Flask and the MCP Python SDK.",
+  },
+  {
+    key: "dotnet",
+    href: `${DOCS_PATH}/dotnet`,
+    name: "nextidp for .NET",
+    about: "ASP.NET Core, gRPC and the MCP C# SDK.",
+  },
+] as const;
+
+export type DocsPage = (typeof DOCS_PAGES)[number]["key"];
+
 /** Where the navigation bar's main button leads: the first steps, on the home page. */
 export const GET_STARTED_SECTION = "quick-start";
 
@@ -48,7 +78,11 @@ export const NAV_GROUPS = [
     name: "Get started",
     sections: [
       { id: "quick-start", name: "Quick start", about: "The server on your machine in minutes." },
-      { id: "sdks", name: "SDKs", about: "nextidp for Node.js and Python: sign-in in one call." },
+      {
+        id: "sdks",
+        name: "SDKs",
+        about: "nextidp for Node.js, Python and .NET: sign-in in one call.",
+      },
       {
         id: "connect",
         name: "Connect by hand",
@@ -60,7 +94,4 @@ export const NAV_GROUPS = [
 ] as const;
 
 /** The navigation bar's plain links, after the panels. */
-export const NAV_LINKS = [
-  { href: DOCS_PATH, name: "Docs", page: "docs" },
-  { href: "/#faq", name: "FAQ", page: undefined },
-] as const;
+export const NAV_LINKS = [{ href: "/#faq", name: "FAQ" }] as const;
