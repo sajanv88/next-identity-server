@@ -127,8 +127,10 @@ export {
   countActiveSessions,
   getSessionToken,
   listActiveSessions,
+  type SessionEvidence,
   type SessionListOptions,
   type SessionSummary,
+  sessionEvidence,
 } from "./queries/sessions";
 export {
   countSsoProviders,

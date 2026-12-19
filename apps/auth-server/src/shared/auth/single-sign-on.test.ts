@@ -2,7 +2,7 @@
 // signs in through one, and what it changes for everyone at its domain. The provider is played
 // by a fake behind a stubbed fetch that signs real RS256 ID tokens.
 import { createHash, randomBytes } from "node:crypto";
-import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SSO_REQUIRED } from "./auth-errors";
 import { SSO_REFUSALS } from "./single-sign-on";
@@ -187,10 +187,10 @@ describe("single sign-on providers", () => {
     expect(location).toBe("/account/security");
 
     const { rows } = await h.sql(
-      "select u.email_verified, s.sso_provider_id from users u join sessions s on s.user_id = u.id where u.email = $1",
+      "select u.email_verified, s.sso_provider_id, s.auth_methods from users u join sessions s on s.user_id = u.id where u.email = $1",
       [ada.email],
     );
-    expect(rows).toEqual([{ email_verified: true, sso_provider_id: "acme" }]);
+    expect(rows).toEqual([{ email_verified: true, sso_provider_id: "acme", auth_methods: "fed" }]);
     const session = await browser.request("GET", "/api/auth/get-session");
     expect(await session.json()).toMatchObject({ session: { ssoProviderId: "acme" } });
   });
@@ -258,22 +258,47 @@ describe("single sign-on providers", () => {
       headers: new Headers({ cookie }),
     });
     const browser = h.browser(`198.51.100.${nextIp++}`);
+    const verifier = randomBytes(32).toString("base64url");
     const query = new URLSearchParams({
       response_type: "code",
       client_id: client.client_id,
       redirect_uri: redirectUri,
       scope: "openid email",
       state: "app-state",
-      code_challenge: createHash("sha256")
-        .update(randomBytes(32).toString("base64url"))
-        .digest("base64url"),
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
     });
     const authorize = await browser.request("GET", `/api/auth/oauth2/authorize?${query}`);
     const login = new URL(authorize.headers.get("location") ?? "", BASE_URL);
     expect(login.pathname).toBe("/login");
 
+    const { rows } = await h.sql(
+      "insert into organizations (name) values ('Acme Corp') returning id",
+    );
+    const organizationId = (rows[0] as { id: string }).id;
+    await h.sql("update sso_providers set organization_id = $1 where provider_id = 'acme'", [
+      organizationId,
+    ]);
+
     const { location } = await signInThroughAcme(ada, browser, login.search.slice(1));
-    expect(new URL(location, BASE_URL).pathname).toBe("/consent");
+    const consentUrl = new URL(location, BASE_URL);
+    expect(consentUrl.pathname).toBe("/consent");
+
+    // The ID token says how they signed in, and through which organization.
+    const consent = await browser.request("POST", "/api/auth/oauth2/consent", {
+      json: { accept: true, oauth_query: consentUrl.search.slice(1) },
+    });
+    const code = new URL(String((await consent.json()).url)).searchParams.get("code") ?? "";
+    const token = await browser.request("POST", "/api/auth/oauth2/token", {
+      form: {
+        grant_type: "authorization_code",
+        client_id: client.client_id,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      },
+    });
+    const claims = decodeJwt(String((await token.json()).id_token));
+    expect(claims).toMatchObject({ auth_methods: ["fed"], sso_org: organizationId });
   });
 });

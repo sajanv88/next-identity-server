@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2bfd586c-d375-43ef-bc6c-f5fa89586a5d",
+  "prevIds": [
+    "1702ab05-52a0-4fb0-a5ea-bde2253c300f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sessions",
+        "auth_methods"
+      ],
+      "writes": [
+        "s|col|public.sessions.auth_methods",
+        "n|col|public.sessions.auth_methods",
+        "e|col|public.sessions.auth_methods"
+      ],
+      "reads": [
+        "n|tbl|public.sessions",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sessions",
+        "name": "auth_methods",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

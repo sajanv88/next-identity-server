@@ -49,7 +49,10 @@ function createAuth(db: TestDb, sentLinks: string[]) {
       },
     },
     session: {
-      additionalFields: { ssoProviderId: { type: "string", input: false, required: false } },
+      additionalFields: {
+        ssoProviderId: { type: "string", input: false, required: false },
+        authMethods: { type: "string", input: false, required: false },
+      },
     },
     rateLimit: { enabled: true, storage: "database", window: 60, max: 100 },
     disabledPaths: ["/token"],

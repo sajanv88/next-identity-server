@@ -5,7 +5,8 @@ import { users } from "./users";
 // Better Auth model "session". The token is what the session cookie carries. `impersonatedBy`
 // is the admin plugin's: impersonation is turned off (its endpoints are disabled), so it stays
 // null, but the plugin's model has it. `ssoProviderId` is the company identity provider the
-// session came through, if any.
+// session came through, if any; `authMethods` how it signed in, space-separated (RFC 8176's
+// values where one fits: `pwd`, `otp`, `mfa`, `fed`; `email` for a link sent by email).
 export const sessions = snakeCase.table(
   "sessions",
   {
@@ -19,6 +20,7 @@ export const sessions = snakeCase.table(
     userAgent: text(),
     impersonatedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     ssoProviderId: text(),
+    authMethods: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

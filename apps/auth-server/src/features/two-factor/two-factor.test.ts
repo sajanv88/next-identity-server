@@ -61,6 +61,14 @@ describe("two-factor sign-in", () => {
     return browser;
   }
 
+  async function latestAuthMethods() {
+    const { rows } = await h.sql(
+      "select s.auth_methods from sessions s join users u on u.id = s.user_id where u.email = $1 order by s.created_at desc limit 1",
+      ["ada@example.com"],
+    );
+    return (rows[0] as { auth_methods: string | null } | undefined)?.auth_methods;
+  }
+
   function signIn(browser: Browser, extra: Record<string, unknown> = {}) {
     return browser.request("POST", "/api/auth/sign-in/email", {
       json: { email: "ada@example.com", password, ...extra },
@@ -132,6 +140,7 @@ describe("two-factor sign-in", () => {
     const answer = (await verify.json()) as { redirect?: boolean; url?: string };
     expect(answer.redirect).toBe(true);
     expect(new URL(answer.url ?? "", BASE_URL).pathname).toBe(AUTH_PAGES.consent);
+    expect(await latestAuthMethods()).toBe("pwd otp mfa");
   });
 
   it("takes each backup code once", async () => {
@@ -142,6 +151,7 @@ describe("two-factor sign-in", () => {
       json: { code },
     });
     expect(used.status).toBe(200);
+    expect(await latestAuthMethods()).toBe("pwd mfa");
     expect([...first.jar.keys()]).toContain("nvx-auth.session_token");
 
     const second = h.browser("203.0.113.104");
