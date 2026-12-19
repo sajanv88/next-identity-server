@@ -1,10 +1,16 @@
 import "server-only";
-import { db, syncSelfRegisteredClientResources, trustedOriginValues } from "@repo/db";
+import {
+  db,
+  getPlatformClientId,
+  syncSelfRegisteredClientResources,
+  trustedOriginValues,
+} from "@repo/db";
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
 import { getLocaleSettingsCache } from "@/shared/i18n/settings-cache";
 import { type Auth, createAuth } from "./auth-config";
 import { scheduleUnusedRegistrationCleanup } from "./client-registration";
+import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
 
 export type { Auth } from "./auth-config";
@@ -15,7 +21,11 @@ let instance: Auth | undefined;
 // module's own variable would be one copy per bundle, and clearing the actions' copy would leave
 // the API's stale. One per process, on globalThis, under a key nothing else uses.
 const ADDED_ORIGINS_KEY = Symbol.for("auth-server.added-origins");
-const processWide = globalThis as typeof globalThis & { [ADDED_ORIGINS_KEY]?: AddedOrigins };
+const PLATFORM_CLIENT_KEY = Symbol.for("auth-server.platform-client");
+const processWide = globalThis as typeof globalThis & {
+  [ADDED_ORIGINS_KEY]?: AddedOrigins;
+  [PLATFORM_CLIENT_KEY]?: PlatformClient;
+};
 
 /**
  * The origins admins added, as this process's Better Auth reads them: the trusted origins screen
@@ -25,6 +35,12 @@ const processWide = globalThis as typeof globalThis & { [ADDED_ORIGINS_KEY]?: Ad
 export function getAddedOrigins(): AddedOrigins {
   processWide[ADDED_ORIGINS_KEY] ??= createAddedOrigins(() => trustedOriginValues(db));
   return processWide[ADDED_ORIGINS_KEY];
+}
+
+/** The platform's client as the organization API reads it; the admin screen clears it. */
+export function getPlatformClient(): PlatformClient {
+  processWide[PLATFORM_CLIENT_KEY] ??= createPlatformClient(() => getPlatformClientId(db));
+  return processWide[PLATFORM_CLIENT_KEY];
 }
 
 /**
@@ -40,6 +56,7 @@ export function getAuth(): Auth {
       sendEmail: sendEmailInBackground,
       addedOrigins: getAddedOrigins(),
       localeSettings: getLocaleSettingsCache(),
+      platformClient: getPlatformClient(),
     });
     // The MCP servers are settings: on start, the APIs of every client that registered itself
     // (a metadata document, a registration) are made those. Not awaited; a failure is logged

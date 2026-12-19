@@ -4,6 +4,7 @@ import {
   createAuthAdapter,
   type Executor,
   getLocaleSettings,
+  getPlatformClientId,
   getUserSecurityByEmail,
   trustedOriginValues,
 } from "@repo/db";
@@ -34,6 +35,8 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "./constants";
 import { managementApi } from "./management-api";
+import { organizationApi } from "./organization-api";
+import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
 import { SSO_UNUSED_PATHS, singleSignOn, ssoSessionPolicy } from "./single-sign-on";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
@@ -146,6 +149,8 @@ export type AuthDeps = {
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
   /** How Client ID Metadata Documents are fetched: the CIMD plugin's Node transport by default. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
+  /** DNS TXT lookups, for checking organizations' domains; tests pass a stub. */
+  resolveTxt?: (name: string) => Promise<string[][]>;
   /**
    * The origins admins added, trusted beside TRUSTED_ORIGINS. The app passes the one the admin
    * screen clears; by default, a cache of `database`'s.
@@ -153,6 +158,8 @@ export type AuthDeps = {
   addedOrigins?: AddedOrigins;
   /** The app passes the cache the Languages screen clears. */
   localeSettings?: LocaleSettingsCache;
+  /** The app passes the cache the Organizations screen clears. */
+  platformClient?: PlatformClient;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -184,8 +191,10 @@ export function createAuth({
   database,
   sendEmail,
   fetchClientMetadata,
+  resolveTxt,
   addedOrigins = createAddedOrigins(() => trustedOriginValues(database)),
   localeSettings = createLocaleSettings(() => getLocaleSettings(database), env.locales),
+  platformClient = createPlatformClient(() => getPlatformClientId(database)),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
@@ -451,6 +460,19 @@ export function createAuth({
       clientRegistrationPolicy(env.oauth),
       // The management API, for services that manage accounts (MANAGEMENT_API=true).
       ...(env.oauth.managementResource ? [managementApi({ env, database, sendEmail })] : []),
+      // The organization API, for the platform's client (ORGANIZATION_API=true).
+      ...(env.oauth.organizationApi
+        ? [
+            organizationApi({
+              env,
+              database,
+              sendEmail,
+              platformClient,
+              localeSettings,
+              resolveTxt,
+            }),
+          ]
+        : []),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before
