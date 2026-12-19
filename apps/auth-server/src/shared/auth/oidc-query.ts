@@ -32,6 +32,8 @@ const AUTHORIZE_PARAMS = [
   "ui_locales",
   "acr_values",
   "resource",
+  // Ours: the platform's id of an organization.
+  "organization",
 ] as const;
 
 export const AUTHORIZE_PATH = "/api/auth/oauth2/authorize";

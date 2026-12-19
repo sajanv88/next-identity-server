@@ -3,13 +3,20 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { SSO_REFUSALS } from "@/shared/auth/single-sign-on";
 import { createHarness } from "@/shared/auth/test-harness";
-import { companySignInChoice, loginHintOf } from "./server/pages";
+import {
+  companySignInChoice,
+  companySignInPath,
+  loginHintOf,
+  organizationHintOf,
+} from "./server/pages";
 import { ssoProblem } from "./server/problems";
-import { ssoTargets, startSsoSignIn } from "./server/sso-sign-in";
+import { ssoTargets, startOrganizationSignIn, startSsoSignIn } from "./server/sso-sign-in";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 const IDP = "https://idp.acme.example";
+const ACME = "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01";
+const GLOBEX = "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c02";
 
 describe("signing in through a company", () => {
   let h: Harness;
@@ -34,6 +41,14 @@ describe("signing in through a company", () => {
           scopes: ["openid", "email", "profile"],
         }),
       ],
+    );
+    await h.sql(
+      `insert into organizations (id, name) values ($1, 'Acme Corp'), ($2, 'Globex Corp')`,
+      [ACME, GLOBEX],
+    );
+    await h.sql(
+      `update sso_providers set organization_id = case provider_id when 'acme' then $1::uuid else $2::uuid end`,
+      [ACME, GLOBEX],
     );
   });
 
@@ -82,6 +97,69 @@ describe("signing in through a company", () => {
         ),
       ).toEqual({ kind: "no-provider" });
     }
+  });
+
+  it("starts the sign-in of the organization an app names, with the app's hint if any", async () => {
+    const outcome = await startOrganizationSignIn(
+      h.browser("203.0.113.122").caller(),
+      h.database,
+      { organizationId: ACME, callbackURL: "/", errorCallbackURL: "/login/sso" },
+      "",
+    );
+    expect(outcome).toMatchObject({ kind: "redirect", providerName: "Acme" });
+    const url = new URL(outcome.kind === "redirect" ? outcome.url : "http://x");
+    expect(`${url.origin}${url.pathname}`).toBe(`${IDP}/authorize`);
+    expect(url.searchParams.has("login_hint")).toBe(false);
+
+    const hinted = await startOrganizationSignIn(
+      h.browser("203.0.113.122").caller(),
+      h.database,
+      {
+        organizationId: ACME,
+        loginHint: "ada@acme.example",
+        callbackURL: "/",
+        errorCallbackURL: "/login/sso",
+      },
+      "",
+    );
+    const hintedUrl = new URL(hinted.kind === "redirect" ? hinted.url : "http://x");
+    expect(hintedUrl.searchParams.get("login_hint")).toBe("ada@acme.example");
+  });
+
+  it("starts nothing for an organization without a provider that signs people in", async () => {
+    for (const organizationId of [GLOBEX, "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c99"]) {
+      expect(
+        await startOrganizationSignIn(
+          h.browser("203.0.113.123").caller(),
+          h.database,
+          { organizationId, callbackURL: "/", errorCallbackURL: "/login/sso" },
+          "",
+        ),
+      ).toEqual({ kind: "no-provider" });
+    }
+  });
+
+  it("reads an app's organization only when it's an id", () => {
+    expect(organizationHintOf(`client_id=x&organization=${ACME.toUpperCase()}&sig=y`)).toBe(ACME);
+    for (const query of ["client_id=x&sig=y", "organization=acme", "organization=%20"]) {
+      expect(organizationHintOf(query)).toBeUndefined();
+    }
+  });
+
+  it("offers the password instead only where the company doesn't require its sign-in", () => {
+    const query = "client_id=x&sig=y";
+    const allowed = { enforced: false };
+    const required = { enforced: true };
+    const options = { passwordChosen: false, turnstile: false };
+    expect(companySignInPath(query, undefined, options)).toBeUndefined();
+    expect(companySignInPath(query, allowed, options)).toBe(`/login/sso/start?${query}`);
+    expect(companySignInPath(query, allowed, { ...options, turnstile: true })).toBe(
+      `/login/sso?${query}`,
+    );
+    expect(companySignInPath(query, allowed, { ...options, passwordChosen: true })).toBeUndefined();
+    expect(companySignInPath(query, required, { ...options, passwordChosen: true })).toBe(
+      `/login/sso/start?${query}`,
+    );
   });
 
   it("reads an app's login_hint only when it's an email address", () => {

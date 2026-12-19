@@ -1,5 +1,5 @@
 import "server-only";
-import { type Executor, findSsoProviderForEmail } from "@repo/db";
+import { type Executor, findSsoProviderForEmail, organizationForSignIn } from "@repo/db";
 import { authErrorKey } from "@/shared/auth/auth-errors";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import type { AuthCaller } from "@/shared/auth/endpoint";
@@ -37,11 +37,37 @@ export async function startSsoSignIn(
 ): Promise<SsoSignInOutcome> {
   const provider = await findSsoProviderForEmail(database, input.email);
   if (!provider) return { kind: "no-provider" };
+  return startProvider(call, provider, { ...input, loginHint: input.email }, oauthQuery);
+}
+
+/** The provider is looked up here, never taken from the form. */
+export async function startOrganizationSignIn(
+  call: AuthCaller,
+  database: Executor,
+  input: {
+    organizationId: string;
+    loginHint?: string | undefined;
+    callbackURL: string;
+    errorCallbackURL: string;
+  },
+  oauthQuery: string,
+): Promise<SsoSignInOutcome> {
+  const provider = (await organizationForSignIn(database, input.organizationId))?.provider;
+  if (!provider) return { kind: "no-provider" };
+  return startProvider(call, provider, input, oauthQuery);
+}
+
+async function startProvider(
+  call: AuthCaller,
+  provider: { providerId: string; name: string },
+  input: { loginHint?: string | undefined; callbackURL: string; errorCallbackURL: string },
+  oauthQuery: string,
+): Promise<SsoSignInOutcome> {
   const result = await call({
     path: "/sign-in/sso",
     body: {
       providerId: provider.providerId,
-      loginHint: input.email,
+      ...(input.loginHint ? { loginHint: input.loginHint } : {}),
       callbackURL: input.callbackURL,
       errorCallbackURL: input.errorCallbackURL,
     },

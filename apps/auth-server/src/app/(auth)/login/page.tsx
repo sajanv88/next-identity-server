@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { LoginScreen, loginPageContext } from "@/features/login";
 import { SocialSignIn, socialSignInPageContext } from "@/features/social-sign-in";
-import { companySignInChoice, companySignInRedirect } from "@/features/sso-sign-in";
+import {
+  companySignInChoice,
+  companySignInRedirect,
+  OrganizationSignIn,
+  organizationSignInContext,
+} from "@/features/sso-sign-in";
 import { getI18n } from "@/shared/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,6 +23,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const context = await loginPageContext(query);
   // An app that names someone at a company with a provider: straight to the company's sign-in,
   // unless a sign-in that went wrong has something to say first, or they chose their password.
-  if (!social?.problem && !passwordChosen) await companySignInRedirect(context.oidcQuery);
-  return <LoginScreen {...context} social={social ? <SocialSignIn {...social} /> : null} />;
+  if (!social?.problem) await companySignInRedirect(context.oidcQuery, { passwordChosen });
+  const organization = await organizationSignInContext(context.oidcQuery);
+  return (
+    <LoginScreen
+      {...context}
+      social={social ? <SocialSignIn {...social} /> : null}
+      organization={
+        organization && {
+          name: organization.name,
+          signIn: <OrganizationSignIn {...organization} />,
+        }
+      }
+    />
+  );
 }

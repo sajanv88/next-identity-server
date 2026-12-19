@@ -11,17 +11,23 @@ import { LoginForm } from "./login-form/login-form";
 /** Its links keep the OIDC query (or returnTo) the page was opened with. */
 export async function LoginScreen({
   social,
+  organization,
   ...context
 }: LoginContext & {
   /** The sign-in-with-a-provider buttons, from their feature: the page puts them here. */
   social?: ReactNode;
+  organization?: { name: string; signIn: ReactNode } | undefined;
 }) {
   const { appName } = env();
   const { t } = await getI18n();
   return (
     <AuthCard
       title={t.login.title}
-      description={format(t.login.description, { appName })}
+      description={
+        organization
+          ? format(t.login.organizationDescription, { appName, organization: organization.name })
+          : format(t.login.description, { appName })
+      }
       legalAction="signIn"
       footer={
         <>
@@ -41,6 +47,7 @@ export async function LoginScreen({
         </>
       }
     >
+      {organization?.signIn}
       {social}
       <LoginForm
         oidcQuery={context.oidcQuery}

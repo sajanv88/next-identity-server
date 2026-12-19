@@ -15,6 +15,7 @@ import {
   addOrganizationSsoProvider,
   createOrganization,
   markOrganizationDomainsVerified,
+  organizationForSignIn,
   setOrganizationRequireSso,
   ssoProviderAwaitsSetup,
 } from "./organizations";
@@ -196,5 +197,35 @@ describe("a provider added from a setup link", () => {
     expect(await getSsoProvider(db, "acme")).toMatchObject({ disabled: false });
     // Once it's on there's nothing to test.
     expect(await startSsoProviderTest(db, "acme", until)).toBe(false);
+  });
+});
+
+describe("an organization named by an app's sign-in", () => {
+  it("has its name, and its provider once that can sign people in", async () => {
+    const db = await createTestDb();
+    const made = await createOrganization(db, { name: "Acme", domains: ["acme.example"] });
+    if (made.status !== "created") throw new Error(made.status);
+    const provider = {
+      providerId: "acme",
+      issuer: "https://login.acme.example",
+      name: "Acme login",
+      oidcConfig: '{"clientId":"acme"}',
+      samlConfig: null,
+    };
+    await addOrganizationSsoProvider(db, made.id, provider);
+
+    expect(await organizationForSignIn(db, made.id)).toEqual({
+      id: made.id,
+      name: "Acme",
+      provider: undefined,
+    });
+    await markOrganizationDomainsVerified(db, made.id, ["acme.example"]);
+    expect((await organizationForSignIn(db, made.id))?.provider).toBeUndefined();
+    await turnOnSsoProvider(db, "acme");
+    expect((await organizationForSignIn(db, made.id))?.provider).toEqual({
+      providerId: "acme",
+      name: "Acme login",
+    });
+    expect(await organizationForSignIn(db, crypto.randomUUID())).toBeUndefined();
   });
 });
