@@ -1,0 +1,127 @@
+using Microsoft.Extensions.DependencyInjection;
+using NextIdp.Management;
+
+namespace NextIdp.Tests;
+
+public sealed class OrganizationTests : IDisposable
+{
+    private const string Id = FakeIssuer.OrganizationId;
+    private const string Base = $"/organizations/{Id}";
+
+    private readonly FakeIssuer _issuer = new();
+    private readonly List<ServiceProvider> _providers = [];
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        foreach (var provider in _providers)
+        {
+            provider.Dispose();
+        }
+
+        _issuer.Dispose();
+    }
+
+    [Fact]
+    public async Task ManagesThePlatformsOrganizationsNamingWhoAsked()
+    {
+        var organizations = Start();
+        var made = await organizations.CreateAsync(new NewOrganization { Id = Id, Name = "Acme", Domains = ["acme.test"] }, "platform-user-7", Cancel);
+        var domain = Assert.Single(made.Domains);
+        Assert.Equal("_next-identity.acme.test", domain.RecordName);
+        Assert.True(domain.Verified);
+        Assert.Equal(new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero), made.CreatedAt);
+
+        await organizations.RenameAsync(Id, "Acme Inc.", cancellationToken: Cancel);
+        await organizations.SetDomainsAsync(Id, ["acme.test", "acme.example"], cancellationToken: Cancel);
+        Assert.Equal(["acme.example"], (await organizations.VerifyDomainsAsync(Id, cancellationToken: Cancel)).Missing);
+        Assert.Equal("Acme", (await organizations.GetAsync(Id, Cancel))?.Name);
+        Assert.True(await organizations.DeleteAsync(Id, cancellationToken: Cancel));
+
+        Assert.Equal(
+        [
+            ("POST", "/organizations", """{"id":"0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b","name":"Acme","domains":["acme.test"]}""", "platform-user-7"),
+            ("POST", $"{Base}/rename", """{"name":"Acme Inc."}""", null),
+            ("POST", $"{Base}/domains", """{"domains":["acme.test","acme.example"]}""", null),
+            ("POST", $"{Base}/verify-domains", "{}", null),
+            ("GET", Base, null, null),
+            ("POST", $"{Base}/delete", "{}", null),
+        ],
+            _issuer.OrganizationCalls);
+        var asked = Assert.Single(_issuer.Requests, request => request.Path == "/token").Body;
+        Assert.Contains("scope=organizations%3Amanage", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AnswersNoneForWhatItDoesNotHave()
+    {
+        var organizations = Start();
+        const string Other = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+        Assert.Null(await organizations.GetAsync(Other, Cancel));
+        Assert.False(await organizations.DeleteAsync(Other, cancellationToken: Cancel));
+        Assert.Null(await organizations.FindAccountByEmailAsync(Id, "bo@elsewhere.test", Cancel));
+        var gone = await Assert.ThrowsAsync<NextIdpManagementException>(() => organizations.ListAccountsAsync(Other, cancellationToken: Cancel));
+        Assert.Equal(ManagementRefusals.NotFound, gone.Refusal);
+    }
+
+    [Fact]
+    public async Task ActsOnManagedAccountsAtOnce()
+    {
+        var organizations = Start();
+        var page = await organizations.ListAccountsAsync(Id, 2, Cancel);
+        Assert.Equal((2, 2, 51), (page.Page, page.PageCount, page.Total));
+        Assert.Equal("ada@acme.test", Assert.Single(page.Accounts).Email);
+        Assert.Equal(FakeIssuer.Subject, (await organizations.FindAccountByIdAsync(Id, FakeIssuer.Subject, Cancel))?.Id);
+
+        const string Acting = "platform-user-7";
+        var until = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.FromHours(1));
+        await organizations.SignOutAsync(Id, FakeIssuer.Subject, Acting, Cancel);
+        await organizations.DisableAsync(Id, FakeIssuer.Subject, until, "Left", Acting, Cancel);
+        Assert.Equal(FakeIssuer.Subject, (await organizations.ResetTwoFactorAsync(Id, FakeIssuer.Subject, Acting, Cancel)).Id);
+        var elsewhere = await Assert.ThrowsAsync<NextIdpManagementException>(() => organizations.EnableAsync(Id, FakeIssuer.Subject, Acting, Cancel));
+        Assert.Equal(ManagementRefusals.DisabledElsewhere, elsewhere.Refusal);
+        Assert.Equal(409, elsewhere.Status);
+
+        Assert.Equal(
+        [
+            ("GET", $"{Base}/accounts?page=2", null, null),
+            ("GET", $"{Base}/accounts/lookup?id=user-1", null, null),
+            ("POST", $"{Base}/accounts/sign-out", """{"userId":"user-1"}""", Acting),
+            ("POST", $"{Base}/accounts/disable", """{"userId":"user-1","until":"2026-12-31T23:00:00.000Z","reason":"Left"}""", Acting),
+            ("POST", $"{Base}/accounts/reset-two-factor", """{"userId":"user-1"}""", Acting),
+            ("POST", $"{Base}/accounts/enable", """{"userId":"user-1"}""", Acting),
+        ],
+            _issuer.OrganizationCalls);
+        var asked = Assert.Single(_issuer.Requests, request => request.Path == "/token").Body;
+        Assert.Contains("scope=organizations%3Aaccounts", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RefusesAnActingUserItCouldNotSend()
+    {
+        var organizations = Start();
+        var error = await Assert.ThrowsAsync<NextIdpException>(() => organizations.SignOutAsync(Id, FakeIssuer.Subject, "ada\r\nX-Evil: 1", Cancel));
+        Assert.Equal(NextIdpErrorCodes.Misconfigured, error.Code);
+        Assert.Empty(_issuer.OrganizationCalls);
+    }
+
+    [Fact]
+    public void IsTheManagementClientsGroupAndInjectableByItself()
+    {
+        var services = new ServiceCollection();
+        services.AddFakeNextIdp(_issuer).AddManagement();
+        using var provider = services.BuildServiceProvider();
+        Assert.Same(provider.GetRequiredService<INextIdpManagement>().Organizations, provider.GetRequiredService<INextIdpOrganizations>());
+    }
+
+    private INextIdpOrganizations Start()
+    {
+        var services = new ServiceCollection();
+        services.AddFakeNextIdp(_issuer).AddManagement();
+        var provider = services.BuildServiceProvider();
+        _providers.Add(provider);
+        Setup.ValidateOnStart(provider);
+        return provider.GetRequiredService<INextIdpManagement>().Organizations;
+    }
+}
