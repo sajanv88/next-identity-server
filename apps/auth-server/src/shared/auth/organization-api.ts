@@ -1,6 +1,7 @@
 import {
   countUsers,
   createOrganization,
+  createSetupLink,
   deleteOrganization,
   deleteSsoProvider,
   type Executor,
@@ -52,6 +53,7 @@ import { managedUserView } from "./management-api";
 import { organizationDomainRecord, verifyOrganizationDomains } from "./organization-domains";
 import type { PlatformClient } from "./platform-client";
 import { type EndpointContext, parse, refuse, serviceCaller } from "./service-api";
+import { hashSetupSecret, newSetupSecret, SETUP_LINK_HOURS, setupLinkUrl } from "./setup-links";
 import { twoFactorRequired } from "./two-factor-policy";
 
 // The organization API (plan_multi_tenant.md): the platform's side of its customers'
@@ -317,6 +319,27 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           await audit(organization.id, "organization.require_sso", who, requireSso ? "on" : "off");
         }
         return ctx.json({ organization: await fresh(organization.id) });
+      }),
+
+      organizationSetupLink: createAuthEndpoint(`${base}/:id/setup-link`, post, async (ctx) => {
+        const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
+        const organization = await own(who.clientId, ctx.params.id);
+        const token = newSetupSecret("nsl");
+        const expiresAt = new Date(Date.now() + SETUP_LINK_HOURS * 60 * 60 * 1000);
+        await createSetupLink(database, {
+          organizationId: organization.id,
+          tokenHash: hashSetupSecret(token),
+          expiresAt,
+          createdByClient: who.clientId,
+          actingUser: who.actingUser,
+        });
+        await audit(organization.id, "organization.setup_link", who);
+        ctx.setStatus(201);
+        ctx.setHeader("Cache-Control", "no-store");
+        return ctx.json({
+          url: setupLinkUrl(env.betterAuthUrl, token),
+          expiresAt: expiresAt.toISOString(),
+        });
       }),
 
       organizationVerifyDomains: createAuthEndpoint(

@@ -13,6 +13,9 @@ export const SSO_PROVIDER_FIELDS = {
   disabled: { type: "boolean", required: false, defaultValue: false },
   enforced: { type: "boolean", required: false, defaultValue: false },
   allowSignUp: { type: "boolean", required: false, defaultValue: true },
+  testUntil: { type: "date", required: false },
+  enabledAt: { type: "date", required: false },
+  addedFromSetup: { type: "boolean", required: false, defaultValue: false },
 } as const;
 
 /** Why a sign-in through a provider was refused: it comes back to the login page as ?error=. */
@@ -38,7 +41,16 @@ export const SSO_UNUSED_PATHS = [
 
 const SSO_SESSION_PATH = /^\/sso\/(?:callback|saml2\/sp\/acs)\/:providerId$/;
 
-type ProviderRow = { disabled?: boolean; allowSignUp?: boolean };
+type ProviderRow = { disabled?: boolean; allowSignUp?: boolean; testUntil?: Date | null };
+
+/**
+ * Whether the provider may sign someone in now: when it's on, or while its organization's admin
+ * tests it from their setup link (a provider added there starts off).
+ */
+export function providerSignsIn(provider: ProviderRow, now = new Date()): boolean {
+  if (!provider.disabled) return true;
+  return provider.testUntil instanceof Date && provider.testUntil > now;
+}
 
 /**
  * Company identity providers, over SAML 2.0 or OpenID Connect, added by admins only. A provider
@@ -69,7 +81,7 @@ export function singleSignOn({
         model: "ssoProvider",
         where: [{ field: "providerId", value: input.providerId }],
       });
-      if (!provider || provider.disabled) {
+      if (!provider || !providerSignsIn(provider)) {
         return { action: "reject", code: SSO_REFUSALS.disabled };
       }
       if (provider.allowSignUp !== false) return { action: "continue" };

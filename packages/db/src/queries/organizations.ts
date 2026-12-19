@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm";
 import type { Executor } from "../executor";
 import {
+  accounts,
   type OrganizationActionKind,
   organizationActions,
   organizationDomains,
@@ -156,6 +157,50 @@ export async function createOrganization(
       }
       throw error;
     });
+}
+
+export type NewOrganizationSsoProvider = {
+  providerId: string;
+  issuer: string;
+  name: string;
+  /** As the SSO plugin's registration writes them: JSON text, one of the two. */
+  oidcConfig: string | null;
+  samlConfig: string | null;
+};
+
+/**
+ * A provider for an organization that exists, added from its setup link rather than through
+ * the SSO plugin (which only admins may call): off until it's tested and turned on, with the
+ * organization's domains and require_sso copied to it. "taken" when the id is someone's.
+ */
+export async function addOrganizationSsoProvider(
+  db: Executor,
+  organizationId: string,
+  provider: NewOrganizationSsoProvider,
+): Promise<"added" | "taken"> {
+  return db.transaction(async (tx) => {
+    const [taken] = await tx
+      .select({ id: ssoProviders.id })
+      .from(ssoProviders)
+      .where(eq(ssoProviders.providerId, provider.providerId));
+    // Accounts left under the id (another sign-in's) would become this provider's.
+    const [used] = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(eq(accounts.providerId, provider.providerId))
+      .limit(1);
+    if (taken || used) return "taken";
+    await tx.insert(ssoProviders).values({
+      ...provider,
+      domain: "",
+      domainVerified: false,
+      organizationId,
+      disabled: true,
+      addedFromSetup: true,
+    });
+    await syncProviders(tx, organizationId);
+    return "added";
+  });
 }
 
 /** Ties a provider to its organization, and copies the organization's domains to it. */
@@ -576,4 +621,21 @@ export async function setPlatformClient(
     );
     return { moved: moving.length };
   });
+}
+
+/**
+ * Whether a provider still waits for its setup: added from a setup link (marked so when it was
+ * added), still off, and never turned on. Only then may the setup page test it or turn it on; one that
+ * was on and is off now was turned off by this server's admins, and stays theirs.
+ */
+export async function ssoProviderAwaitsSetup(db: Executor, providerId: string): Promise<boolean> {
+  const [provider] = await db
+    .select({
+      addedFromSetup: ssoProviders.addedFromSetup,
+      disabled: ssoProviders.disabled,
+      enabledAt: ssoProviders.enabledAt,
+    })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.providerId, providerId));
+  return provider?.addedFromSetup === true && provider.disabled && provider.enabledAt === null;
 }

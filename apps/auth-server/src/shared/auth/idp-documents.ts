@@ -1,4 +1,5 @@
 import { fetchClientMetadataResource } from "@better-auth/cimd/node";
+import { isPublicRoutableHost } from "@better-auth/core/utils/host";
 import {
   computeDiscoveryUrl,
   DEFAULT_MAX_SAML_METADATA_SIZE,
@@ -24,7 +25,8 @@ export type IdpDocumentProblem =
   | "too-large"
   | "unreadable"
   | "incomplete"
-  | "issuer-mismatch";
+  | "issuer-mismatch"
+  | "private-address";
 
 export type IdpDocumentResult<T> =
   | { ok: true; value: T }
@@ -54,6 +56,12 @@ export function idpFetch(env: Pick<ServerEnv, "isProduction">): IdpFetch {
     }
     return fetchClientMetadataResource(url, init);
   };
+}
+
+function publicEndpoint(value: string, env: Pick<ServerEnv, "isProduction">): boolean {
+  if (!allowedUrl(value, env)) return false;
+  const url = new URL(value);
+  return isPublicRoutableHost(url.hostname) || (!env.isProduction && isLocalHost(url));
 }
 
 function allowedUrl(value: string, env: Pick<ServerEnv, "isProduction">): boolean {
@@ -145,6 +153,18 @@ export async function discoverOidcIdp(
     if (!(error instanceof DiscoveryError)) throw error;
     if (error.code === "issuer_mismatch") return { ok: false, problem: "issuer-mismatch" };
     return { ok: false, problem: "incomplete" };
+  }
+  // The endpoints this server will call, and the one people are sent to, on public addresses
+  // only (this machine too, outside production). The plugin checks again, resolving DNS, before
+  // each request; this refuses an internal address when the provider is added.
+  const endpoints = [
+    document.authorization_endpoint,
+    document.token_endpoint,
+    document.jwks_uri,
+    document.userinfo_endpoint,
+  ].filter((endpoint): endpoint is string => typeof endpoint === "string");
+  if (!endpoints.every((endpoint) => publicEndpoint(endpoint, env))) {
+    return { ok: false, problem: "private-address" };
   }
 
   return {

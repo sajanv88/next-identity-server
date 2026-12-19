@@ -76,6 +76,16 @@ export {
 } from "./queries/oauth-pushed-requests";
 export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
 export {
+  createSetupLink,
+  endSetupSession,
+  type NewSetupLink,
+  redeemSetupLink,
+  type SetupTarget,
+  setupSession,
+  usableSetupLink,
+} from "./queries/organization-setup";
+export {
+  addOrganizationSsoProvider,
   claimedDomains,
   countOrganizations,
   countPlatformOrganizations,
@@ -89,6 +99,7 @@ export {
   listOrganizations,
   markOrganizationDomainsVerified,
   type NewOrganizationAction,
+  type NewOrganizationSsoProvider,
   type OrganizationActionEntry,
   type OrganizationDomainState,
   type OrganizationSummary,
@@ -99,6 +110,7 @@ export {
   setOrganizationDomains,
   setOrganizationRequireSso,
   setPlatformClient,
+  ssoProviderAwaitsSetup,
   verifiedDomainsOf,
 } from "./queries/organizations";
 export {
@@ -130,8 +142,11 @@ export {
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoDomains,
+  ssoProviderHasSignedIn,
   ssoProviderIdTaken,
   ssoProvidersReady,
+  startSsoProviderTest,
+  turnOnSsoProvider,
   updateSsoProvider,
 } from "./queries/sso-providers";
 export {

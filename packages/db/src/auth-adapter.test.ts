@@ -80,6 +80,9 @@ function createAuth(db: TestDb, sentLinks: string[]) {
               disabled: { type: "boolean", required: false, defaultValue: false },
               enforced: { type: "boolean", required: false, defaultValue: false },
               allowSignUp: { type: "boolean", required: false, defaultValue: true },
+              testUntil: { type: "date", required: false },
+              enabledAt: { type: "date", required: false },
+              addedFromSetup: { type: "boolean", required: false, defaultValue: false },
             },
           },
         },
@@ -239,6 +242,9 @@ describe("Better Auth on the @repo/db schema", () => {
       disabled: false,
       enforced: false,
       allowSignUp: true,
+      testUntil: null,
+      enabledAt: null,
+      addedFromSetup: false,
     });
     expect(row?.id).toMatch(uuid);
     expect(JSON.parse(row?.oidcConfig ?? "{}")).toMatchObject({ clientId: "acme-client" });

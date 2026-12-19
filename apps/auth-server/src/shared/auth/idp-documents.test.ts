@@ -121,6 +121,21 @@ describe("discoverOidcIdp", () => {
     });
     expect(found).toEqual({ ok: false, problem: "unreachable" });
   });
+
+  it("refuses a public document that points this server at an internal address", async () => {
+    for (const endpoint of [
+      { token_endpoint: "https://10.0.0.5/token" },
+      { jwks_uri: "https://169.254.169.254/latest/meta-data" },
+      { userinfo_endpoint: "https://[::1]/userinfo" },
+      { authorization_endpoint: "https://192.168.1.10/authorize" },
+    ]) {
+      const { fetchIdp } = serving(() => Response.json(discovery(endpoint)));
+      expect(await discoverOidcIdp(issuer, { env: production, fetchIdp })).toEqual({
+        ok: false,
+        problem: "private-address",
+      });
+    }
+  });
 });
 
 describe("fetchSamlMetadata", () => {
