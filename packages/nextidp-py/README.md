@@ -204,6 +204,40 @@ async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SE
 
 Dates are aware `datetime`s. A refusal raises `nextidp.management.ManagementError` (an `IdpError` with the code `management_refused`), whose `refusal` is the API's code: `admin_account`, `not_disabled`, `disabled_by_admin`, `too_many_pending`, `insufficient_scope`, `invalid_token` or `invalid_request`. No answer at all is `management_unavailable`. Pass an `Idp` you already have (`Management(idp)`) to share its tokens and settings, and `url=` to point at another address than `<issuer>/api/auth/management`.
 
+### Organizations
+
+For a platform whose customers are companies, `Management.organizations` is Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client only, the one an admin chooses as the platform on the server's Organizations screen; any other, or any before one is chosen, is refused with `not_the_platform`. The platform creates organizations under its own ids, proves their email domains with DNS records, and acts on the accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and admins', read as none.
+
+```python
+async with Management() as management:
+    organizations = management.organizations
+    acting = "platform-user-7"  # who in the platform asked: recorded beside each change
+
+    acme = await organizations.create(org_id, "Acme", domains=["acme.com"], acting_user=acting)
+    # acme.domains[0].record_name, .record_value: the TXT record the customer publishes; then:
+    check = await organizations.verify_domains(acme.id, acting_user=acting)  # check.missing == ()
+
+    ada = await organizations.find_account(acme.id, email="ada@acme.com")
+    if ada:
+        await organizations.disable(acme.id, ada.id, reason="Left the company", acting_user=acting)
+```
+
+| Method | Scope | Returns |
+|---|---|---|
+| `create(organization_id, name, domains=)` | `organizations:manage` | `Organization`, with each domain's record |
+| `get(organization_id)` | `organizations:manage` | `Organization`, or None |
+| `rename(organization_id, name)`, `set_domains(organization_id, domains)` | `organizations:manage` | `Organization`; verified domains it keeps stay verified |
+| `verify_domains(organization_id)` | `organizations:manage` | `DomainCheck`: `organization`, `missing` |
+| `delete(organization_id)` | `organizations:manage` | True, or False when there was none; its company sign-in goes with it |
+| `accounts(organization_id, page=)` | `organizations:accounts` | `OrganizationAccountPage`: `accounts`, `page`, `page_count`, `total`; 50 a page |
+| `find_account(organization_id, email=)`, `find_account(organization_id, user_id=)` | `organizations:accounts` | `ManagedUser`, or None |
+| `sign_out(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, signed out everywhere |
+| `disable(organization_id, user_id, until=, reason=)` | `organizations:accounts` | `ManagedUser`, disabled until an aware `datetime` within a year or until enabled |
+| `enable(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`; only a disable this organization made |
+| `reset_two_factor(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, two-factor off |
+
+Every change takes `acting_user=`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with `not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the domain), `disabled_elsewhere` (an enable for a disable this organization didn't make), `not_disabled`, `admin_account` and `invalid_request` among their codes.
+
 ## Settings
 
 Every setting is a keyword argument, or else an environment variable. They're checked on first use, and a `misconfigured` error names everything that's wrong.

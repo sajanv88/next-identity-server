@@ -2,6 +2,8 @@
 
 The management API is Next-Identity Server's own (not OpenID Connect): a service looks accounts
 up at once, and asks for a sign-out, a disable or an enable, each of which waits for an admin.
+Its organization API is for the platform's own client: organizations, their domains, and the
+accounts they manage, which act at once.
 """
 
 from __future__ import annotations
@@ -20,6 +22,10 @@ READ_SCOPE = "management:users.read"
 """Looking accounts up."""
 MANAGE_SCOPE = "management:users.manage"
 """Asking for changes, and checking on them."""
+ORGANIZATIONS_MANAGE_SCOPE = "organizations:manage"
+"""The organization API: changing organizations and their domains."""
+ORGANIZATIONS_ACCOUNTS_SCOPE = "organizations:accounts"
+"""The organization API: acting on the accounts an organization manages."""
 
 ManagedUserStatus = Literal["active", "disabled", "unconfirmed"]
 ManagedRequestAction = Literal["user.sign_out", "user.disable", "user.enable"]
@@ -37,6 +43,10 @@ ManagementRefusal = Literal[
     "disabled_by_admin",
     "too_many_pending",
     "invalid_request",
+    "not_the_platform",
+    "exists",
+    "domain_taken",
+    "disabled_elsewhere",
 ]
 """What the API refuses with:
 
@@ -48,6 +58,11 @@ ManagementRefusal = Literal[
   or that an admin disabled on the admin pages.
 - ``too_many_pending`` (429): this service already has 100 requests waiting.
 - ``invalid_request`` (400): something in the call was wrong; the message says what.
+- ``not_the_platform`` (403): the organization API, from a client that isn't the platform's,
+  or before an admin chose one.
+- ``exists``, ``domain_taken`` (409): an organization with this id exists, or another one
+  claims one of these domains.
+- ``disabled_elsewhere`` (409): an enable for a disable this organization didn't make.
 """
 
 
@@ -96,6 +111,47 @@ class ManagedRequestPage:
     total: int
 
 
+@dataclass(frozen=True, slots=True)
+class OrganizationDomain:
+    """One of an organization's email domains, and the DNS TXT record that proves it."""
+
+    domain: str
+    verified: bool
+    record_name: str
+    """The host to publish the record at."""
+    record_value: str
+    """The record's text."""
+
+
+@dataclass(frozen=True, slots=True)
+class Organization:
+    """An organization as the organization API shows it, under the platform's own id."""
+
+    id: str
+    name: str
+    domains: tuple[OrganizationDomain, ...]
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class DomainCheck:
+    """What checking an organization's DNS records found."""
+
+    organization: Organization
+    missing: tuple[str, ...]
+    """The domains whose record wasn't there (yet)."""
+
+
+@dataclass(frozen=True, slots=True)
+class OrganizationAccountPage:
+    """One page of the accounts an organization manages, by email, 50 a page."""
+
+    accounts: tuple[ManagedUser, ...]
+    page: int
+    page_count: int
+    total: int
+
+
 class ManagementError(IdpError):
     """A refusal from the management API: ``refusal`` is its code (a ``ManagementRefusal``)."""
 
@@ -130,8 +186,11 @@ def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def user_of(data: object) -> ManagedUser:
-    user = _record(_record(data).get("user"))
+def user_of(data: object, key: str = "user") -> ManagedUser:
+    return _user(_record(_record(data).get(key)))
+
+
+def _user(user: dict[str, object]) -> ManagedUser:
     return ManagedUser(
         id=str(user.get("id")),
         email=str(user.get("email")),
@@ -175,6 +234,68 @@ def page_of(data: object) -> ManagedRequestPage:
         page_count=int(cast("int", body.get("pageCount", 1))),
         total=int(cast("int", body.get("total", 0))),
     )
+
+
+def _organization(record: dict[str, object]) -> Organization:
+    listed = record.get("domains")
+    domains: list[OrganizationDomain] = []
+    for item in listed if isinstance(listed, list) else []:
+        domain = _record(item)
+        proof = _record(domain.get("record"))
+        domains.append(
+            OrganizationDomain(
+                domain=str(domain.get("domain")),
+                verified=domain.get("verified") is True,
+                record_name=str(proof.get("name")),
+                record_value=str(proof.get("value")),
+            )
+        )
+    return Organization(
+        id=str(record.get("id")),
+        name=str(record.get("name")),
+        domains=tuple(domains),
+        created_at=_required_moment(record.get("createdAt")),
+    )
+
+
+def organization_of(data: object) -> Organization:
+    return _organization(_record(_record(data).get("organization")))
+
+
+def domain_check_of(data: object) -> DomainCheck:
+    body = _record(data)
+    missing = body.get("missing")
+    return DomainCheck(
+        organization=organization_of(body),
+        missing=tuple(str(item) for item in (missing if isinstance(missing, list) else [])),
+    )
+
+
+def account_page_of(data: object) -> OrganizationAccountPage:
+    body = _record(data)
+    listed = body.get("accounts")
+    return OrganizationAccountPage(
+        accounts=tuple(
+            _user(_record(item)) for item in (listed if isinstance(listed, list) else [])
+        ),
+        page=int(cast("int", body.get("page", 1))),
+        page_count=int(cast("int", body.get("pageCount", 1))),
+        total=int(cast("int", body.get("total", 0))),
+    )
+
+
+_LONGEST_ACTING_USER = 200
+_CONTROL = frozenset(map(chr, [*range(0x20), 0x7F]))
+
+
+def acting_headers(acting_user: str | None) -> dict[str, str]:
+    """The X-Acting-User header: who in the platform asked, recorded beside the change."""
+    name = (acting_user or "").strip()
+    if not name:
+        return {}
+    if len(name) > _LONGEST_ACTING_USER or any(char in _CONTROL for char in name):
+        raise misconfigured("acting_user must be at most 200 characters, without line breaks")
+    return {"X-Acting-User": name}
 
 
 def refusal_of(status: int, data: object) -> ManagementError:

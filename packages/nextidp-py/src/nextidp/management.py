@@ -2,12 +2,16 @@
 
 ``Management`` here is synchronous; ``nextidp.aio.Management`` is the same for asyncio. A lookup
 answers at once; ``sign_out``, ``disable`` and ``enable`` return a request that waits for an
-admin, which ``request`` and ``requests`` check on.
+admin, which ``request`` and ``requests`` check on. ``Management.organizations`` is the
+organization API (ORGANIZATION_API=true), for the client an admin chose as the platform.
 """
 
 from nextidp._management import (
     MANAGE_SCOPE,
+    ORGANIZATIONS_ACCOUNTS_SCOPE,
+    ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
+    DomainCheck,
     ManagedRequest,
     ManagedRequestAction,
     ManagedRequestPage,
@@ -16,12 +20,18 @@ from nextidp._management import (
     ManagedUserStatus,
     ManagementError,
     ManagementRefusal,
+    Organization,
+    OrganizationAccountPage,
+    OrganizationDomain,
 )
-from nextidp._sync.management import Management
+from nextidp._sync.management import Management, Organizations
 
 __all__ = [
     "MANAGE_SCOPE",
+    "ORGANIZATIONS_ACCOUNTS_SCOPE",
+    "ORGANIZATIONS_MANAGE_SCOPE",
     "READ_SCOPE",
+    "DomainCheck",
     "ManagedRequest",
     "ManagedRequestAction",
     "ManagedRequestPage",
@@ -31,4 +41,8 @@ __all__ = [
     "Management",
     "ManagementError",
     "ManagementRefusal",
+    "Organization",
+    "OrganizationAccountPage",
+    "OrganizationDomain",
+    "Organizations",
 ]

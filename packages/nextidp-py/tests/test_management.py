@@ -14,6 +14,8 @@ from nextidp.aio import Idp
 from nextidp.aio import Management as AsyncManagement
 from nextidp.management import (
     MANAGE_SCOPE,
+    ORGANIZATIONS_ACCOUNTS_SCOPE,
+    ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
     Management,
     ManagementError,
@@ -22,6 +24,7 @@ from tests.fake_issuer import API_CLIENT_ID, API_CLIENT_SECRET, ISSUER, FakeIssu
 
 API = f"{ISSUER}/api/auth/management"
 USER_ID = "6f1c1a1e-2b3c-4d5e-8f90-123456789abc"
+ORG_ID = "0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b"
 SETTINGS: dict[str, object] = {
     "issuer": ISSUER,
     "client_id": API_CLIENT_ID,
@@ -46,6 +49,24 @@ def pending(**overrides: object) -> dict[str, object]:
     }
 
 
+def acme() -> dict[str, object]:
+    return {
+        "id": ORG_ID,
+        "name": "Acme",
+        "domains": [
+            {
+                "domain": "acme.example",
+                "verified": False,
+                "record": {
+                    "name": "_next-identity.acme.example",
+                    "value": "next-identity-domain=abc",
+                },
+            }
+        ],
+        "createdAt": "2026-12-19T12:00:00.000Z",
+    }
+
+
 @dataclass
 class Call:
     method: str
@@ -53,6 +74,7 @@ class Call:
     query: dict[str, str]
     body: object
     token: str
+    acting_user: str | None = None
 
 
 @dataclass
@@ -68,7 +90,16 @@ class FakeManagement:
         path = request.url.path.removeprefix("/api/auth/management")
         token = request.headers.get("authorization", "").removeprefix("Bearer ")
         body = json.loads(request.content) if request.content else None
-        self.calls.append(Call(request.method, path, dict(request.url.params), body, token))
+        self.calls.append(
+            Call(
+                request.method,
+                path,
+                dict(request.url.params),
+                body,
+                token,
+                request.headers.get("x-acting-user"),
+            )
+        )
         if token in self.refused:
             return httpx.Response(401, json={"error": "invalid_token"})
         queued = self.answers.get(path)
@@ -77,13 +108,34 @@ class FakeManagement:
             return httpx.Response(status, json=answer)
         if path == "/users":
             return httpx.Response(200, json={"user": self.user(request.url.params.get("email"))})
-        if path.startswith("/requests/"):
-            return httpx.Response(200, json={"request": pending(id=path.split("/")[-1])})
+        if path.startswith("/requests"):
+            return self.requests(path)
+        if path.startswith("/organizations"):
+            return self.organizations(path)
+        return httpx.Response(202, json={"request": pending()})
+
+    @staticmethod
+    def requests(path: str) -> httpx.Response:
         if path == "/requests":
             return httpx.Response(
                 200, json={"requests": [pending()], "page": 1, "pageCount": 1, "total": 1}
             )
-        return httpx.Response(202, json={"request": pending()})
+        return httpx.Response(200, json={"request": pending(id=path.rsplit("/", maxsplit=1)[-1])})
+
+    def organizations(self, path: str) -> httpx.Response:
+        account = self.user("ada@acme.example")
+        if path == "/organizations":
+            return httpx.Response(201, json={"organization": acme()})
+        if path.endswith("/verify-domains"):
+            return httpx.Response(200, json={"organization": acme(), "missing": ["acme.test"]})
+        if path.endswith("/delete"):
+            return httpx.Response(200, json={"deleted": True})
+        if path.endswith("/accounts"):
+            listed = {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}
+            return httpx.Response(200, json=listed)
+        if "/accounts" in path:
+            return httpx.Response(200, json={"account": account})
+        return httpx.Response(200, json={"organization": acme()})
 
     @staticmethod
     def user(email: str | None) -> dict[str, object]:
@@ -237,6 +289,110 @@ class TestAsync:
             await AsyncManagement(**SETTINGS).find_user()  # type: ignore[arg-type]
 
 
+class TestOrganizations:
+    pytestmark = pytest.mark.anyio
+
+    async def test_manages_the_platforms_organizations_naming_who_asked(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            made = await organizations.create(
+                ORG_ID, "Acme", domains=["acme.example"], acting_user="platform-user-7"
+            )
+            assert made.domains[0].record_name == "_next-identity.acme.example"
+            assert made.created_at == datetime(2026, 12, 19, 12, tzinfo=UTC)
+            await organizations.rename(ORG_ID, "Acme Inc.")
+            await organizations.set_domains(ORG_ID, ["acme.example", "acme.test"])
+            check = await organizations.verify_domains(ORG_ID)
+            assert check.missing == ("acme.test",)
+            assert await organizations.get(ORG_ID) == made
+            assert await organizations.delete(ORG_ID)
+        base = f"/organizations/{ORG_ID}"
+        assert [(call.method, call.path, call.body, call.acting_user) for call in api.calls] == [
+            (
+                "POST",
+                "/organizations",
+                {"id": ORG_ID, "name": "Acme", "domains": ["acme.example"]},
+                "platform-user-7",
+            ),
+            ("POST", f"{base}/rename", {"name": "Acme Inc."}, None),
+            ("POST", f"{base}/domains", {"domains": ["acme.example", "acme.test"]}, None),
+            ("POST", f"{base}/verify-domains", {}, None),
+            ("GET", base, None, None),
+            ("POST", f"{base}/delete", {}, None),
+        ]
+        assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_MANAGE_SCOPE]
+
+    async def test_answers_none_for_what_it_doesnt_have(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        del issuer
+        base = f"/organizations/{ORG_ID}"
+        missing = (404, {"error": "not_found"})
+        for path in (base, f"{base}/delete", f"{base}/accounts/lookup", f"{base}/accounts"):
+            api.answers[path] = [missing]
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            assert await organizations.get(ORG_ID) is None
+            assert not await organizations.delete(ORG_ID)
+            assert await organizations.find_account(ORG_ID, email="bo@elsewhere.example") is None
+            with pytest.raises(ManagementError) as gone:
+                await organizations.accounts(ORG_ID)
+            assert gone.value.refusal == "not_found"
+            with pytest.raises(TypeError):
+                await organizations.find_account(ORG_ID)
+
+    async def test_acts_on_managed_accounts_at_once(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            page = await organizations.accounts(ORG_ID, page=2)
+            assert (page.page, page.page_count, page.total) == (2, 2, 51)
+            assert page.accounts[0].email == "ada@acme.example"
+            found = await organizations.find_account(ORG_ID, user_id=USER_ID)
+            assert found is not None
+            acting = "platform-user-7"
+            until = datetime(2027, 1, 3, tzinfo=UTC)
+            await organizations.sign_out(ORG_ID, USER_ID, acting_user=acting)
+            await organizations.disable(
+                ORG_ID, USER_ID, until=until, reason="Left", acting_user=acting
+            )
+            await organizations.enable(ORG_ID, USER_ID, acting_user=acting)
+            reset = await organizations.reset_two_factor(ORG_ID, USER_ID, acting_user=acting)
+            assert reset.id == USER_ID
+        base = f"/organizations/{ORG_ID}/accounts"
+        assert api.calls[0].query == {"page": "2"}
+        assert api.calls[1].query == {"id": USER_ID}
+        assert [(call.path, call.body, call.acting_user) for call in api.calls[2:]] == [
+            (f"{base}/sign-out", {"userId": USER_ID}, acting),
+            (
+                f"{base}/disable",
+                {"userId": USER_ID, "until": "2027-01-03T00:00:00Z", "reason": "Left"},
+                acting,
+            ),
+            (f"{base}/enable", {"userId": USER_ID}, acting),
+            (f"{base}/reset-two-factor", {"userId": USER_ID}, acting),
+        ]
+        assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_ACCOUNTS_SCOPE]
+
+    async def test_names_a_refusal_and_refuses_an_acting_user_it_couldnt_send(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        del issuer
+        api.answers["/organizations"] = [(403, {"error": "not_the_platform"})]
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            with pytest.raises(ManagementError) as refused:
+                await organizations.create(ORG_ID, "Acme")
+            assert (refused.value.refusal, refused.value.status) == ("not_the_platform", 403)
+            with pytest.raises(IdpError) as bad:
+                await organizations.sign_out(ORG_ID, USER_ID, acting_user="ada\r\nx-evil: 1")
+            assert bad.value.code == "misconfigured"
+        assert len(api.calls) == 1
+
+
 class TestSync:
     def test_does_the_same_without_asyncio(self, issuer: FakeIssuer, api: FakeManagement) -> None:
         with Management(**SETTINGS) as accounts:  # type: ignore[arg-type]
@@ -250,4 +406,12 @@ class TestSync:
             with pytest.raises(ManagementError) as refused:
                 accounts.sign_out(USER_ID)
             assert refused.value.refusal == "too_many_pending"
-        assert [form["scope"] for form in asked(issuer)] == [READ_SCOPE, MANAGE_SCOPE]
+            organization = accounts.organizations.create(ORG_ID, "Acme", acting_user="ops")
+            assert organization.name == "Acme"
+            assert accounts.organizations.disable(ORG_ID, USER_ID).email == "ada@acme.example"
+        assert [form["scope"] for form in asked(issuer)] == [
+            READ_SCOPE,
+            MANAGE_SCOPE,
+            ORGANIZATIONS_MANAGE_SCOPE,
+            ORGANIZATIONS_ACCOUNTS_SCOPE,
+        ]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `Management.organizations` (`Organizations`, in `nextidp.management` and `nextidp.aio`): Next-Identity Server's organization API (`ORGANIZATION_API=true` there), for the client an admin chose as the platform. `create`, `get`, `rename`, `set_domains`, `verify_domains` and `delete` with `organizations:manage` (`ORGANIZATIONS_MANAGE_SCOPE`); `accounts`, `find_account`, `sign_out`, `disable`, `enable` and `reset_two_factor` with `organizations:accounts` (`ORGANIZATIONS_ACCOUNTS_SCOPE`), which act at once on the accounts the organization manages. Every change takes `acting_user=`, sent as `X-Acting-User`. New dataclasses `Organization`, `OrganizationDomain`, `DomainCheck` and `OrganizationAccountPage`; new refusals `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere`.
+
 ## 0.4.0
 
 - `GET <base_path>/login?ui_locales=nl` passes the languages to show sign-in in on to the auth server (OIDC Core 3.1.2.1), pushed with PAR too: up to 10 tags shaped like `nl` or `nl-BE`, space-separated, each once; anything else and none at all.
