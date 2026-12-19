@@ -267,7 +267,7 @@ All under `basePath` (default `/auth`):
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)), `login_hint` ([below](#who-is-signing-in)) and `ui_locales` ([below](#in-their-language)) too. |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)), `login_hint` ([below](#who-is-signing-in)), `ui_locales` ([below](#in-their-language)) and `organization` ([below](#to-which-organization)) too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. |
 | `POST /auth/refresh` | New tokens now, then back to the form's `returnTo`. |
@@ -280,7 +280,7 @@ The POST routes accept forms from this app's own pages only (they check `Origin`
 session is still live; `consent` shows the consent screen again; `select_account` asks which
 account. Several go together, separated by spaces (`prompt=login consent`). Any other value
 (`none` included) is left out, and nothing else in the query reaches the auth server but
-`login_hint` and `ui_locales`.
+`login_hint`, `ui_locales` and `organization`.
 
 Signing out of the app alone leaves the auth server's session live, so by default the next
 sign-in goes straight through: on a shared computer, as the person before. With
@@ -298,7 +298,7 @@ cookie.
 <a href={auth.signInPath("/settings", { prompt: "consent" })}>Review permissions</a>
 ```
 
-`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint, uiLocales })` builds these links.
+`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint, uiLocales, organization })` builds these links.
 
 ### Who is signing in
 
@@ -324,6 +324,17 @@ it's pushed with the rest.
 
 ```tsx
 <a href={auth.signInPath("/", { uiLocales: locale })}>Sign in</a>
+```
+
+### To which organization
+
+`GET /auth/login?organization=<id>` names the organization someone is signing in to, by the id
+your platform gave it ([organizations](#organizations)). Next-Identity Server's sign-in page then
+shows its name, and its company sign-in above every other way in. Only a UUID is passed on,
+lowercased. With PAR it's pushed with the rest.
+
+```tsx
+<a href={auth.signInPath("/", { organization: org.id, loginHint: invite.email })}>Accept</a>
 ```
 
 ### Pushing the sign-in first (PAR)
@@ -762,6 +773,8 @@ if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the compan
 | `get(id)` | `organizations:manage` | The organization, or undefined |
 | `rename(id, name)`, `setDomains(id, domains)` | `organizations:manage` | The organization; verified domains it keeps stay verified |
 | `verifyDomains(id)` | `organizations:manage` | `{ organization, missing }` |
+| `settings(id, { requireSso? })` | `organizations:manage` | The organization; with `requireSso`, its managed accounts must use its company sign-in once that's on |
+| `setupLink(id)` | `organizations:manage` | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
 | `delete(id)` | `organizations:manage` | True, or false when there was none; its company sign-in goes with it |
 | `accounts(id, { page? })` | `organizations:accounts` | `{ accounts, page, pageCount, total }`, 50 a page |
 | `findAccount(id, { email })`, `findAccount(id, { id })` | `organizations:accounts` | The account, or undefined |

@@ -103,7 +103,7 @@ describe("prompt on the sign-in link", () => {
     },
   );
 
-  it("passes nothing else from the query to the auth server but login_hint and ui_locales", async () => {
+  it("passes nothing else from the query to the auth server but the hints", async () => {
     const { params } = await login(
       client(),
       new Browser(),
@@ -113,6 +113,7 @@ describe("prompt on the sign-in link", () => {
         login_hint: "someone@example.test",
         acr_values: "mfa",
         ui_locales: "fr",
+        organization: "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01",
         redirect_uri: "https://evil.example.test/",
         returnTo: "/settings",
       })}`,
@@ -124,6 +125,7 @@ describe("prompt on the sign-in link", () => {
         "code_challenge_method",
         "login_hint",
         "nonce",
+        "organization",
         "prompt",
         "redirect_uri",
         "response_type",
@@ -203,6 +205,39 @@ describe("ui_locales on the sign-in link", () => {
       "/auth/login?ui_locales=nl+en",
     );
     expect(auth.signInPath(undefined, { uiLocales: "nl;en" })).toBe("/auth/login");
+  });
+});
+
+describe("organization on the sign-in link", () => {
+  it("passes on the organization's id, lowercased", async () => {
+    const { params } = await login(
+      client(),
+      new Browser(),
+      "?organization=5D0C7A52-58A5-4C8E-9A35-2F6F0F7B1C01",
+    );
+    expect(params.get("organization")).toBe("5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01");
+  });
+
+  it.each([
+    "",
+    "acme",
+    "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01x",
+    "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01 x",
+  ])("leaves out %j", async (value) => {
+    const { params } = await login(
+      client(),
+      new Browser(),
+      `?${new URLSearchParams({ organization: value })}`,
+    );
+    expect(params.has("organization")).toBe(false);
+  });
+
+  it("is in the links signInPath builds", () => {
+    const auth = client();
+    expect(auth.signInPath("/x", { organization: "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01" })).toBe(
+      "/auth/login?returnTo=%2Fx&organization=5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01",
+    );
+    expect(auth.signInPath(undefined, { organization: "acme" })).toBe("/auth/login");
   });
 });
 

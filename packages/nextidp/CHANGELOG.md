@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `GET <basePath>/login?organization=<id>` passes on the organization someone is signing in
+  to (a UUID, lowercased; anything else and none), and `signInPath`'s `organization` adds it to
+  a link. With PAR it's pushed with the rest. Next-Identity Server shows the organization's name
+  and its company sign-in first.
+- `organizations.settings(id, { requireSso })` and `organizations.setupLink(id)` (a single-use
+  link, `{ url, expiresAt }`, for the organization's own admin). Organizations carry
+  `requireSso`.
 - `management()` has an `organizations` group for Next-Identity Server's organization API
   (`ORGANIZATION_API=true` there), for the client an admin chose as the platform: `create`,
   `get`, `rename`, `setDomains`, `verifyDomains` and `delete` with `organizations:manage`;
