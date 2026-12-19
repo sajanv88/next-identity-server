@@ -2,7 +2,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { DOCS_PAGES } from "@/content/site";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable } from "../content/content";
+import { C, DataTable, DocsLink } from "../content/content";
 
 const PACKAGES = {
   node: {
@@ -24,7 +24,10 @@ const PACKAGES = {
 
 /** nextidp: what the three packages share. Each language's code is on its own page. */
 export function Nextidp() {
-  const languages = DOCS_PAGES.filter((page) => page.key !== "guide");
+  const languages = DOCS_PAGES.filter(
+    (page): page is Extract<(typeof DOCS_PAGES)[number], { key: keyof typeof PACKAGES }> =>
+      page.key in PACKAGES,
+  );
   return (
     <Section id="nextidp" title="Apps and APIs with nextidp">
       <p className="article__text">
@@ -74,11 +77,15 @@ export function Nextidp() {
       <p className="article__text">
         A failed sign-in lands on <C>/?error=</C> with <C>access_denied</C>, <C>expired</C>,{" "}
         <C>state_mismatch</C>, <C>token_failed</C> or <C>invalid_id_token</C>, for your page to
-        explain. The login route passes on <C>prompt</C> (<C>login</C>, <C>consent</C> or{" "}
-        <C>select_account</C>), <C>login_hint</C> (an email, which sends someone at a company with{" "}
-        <a href="#sso">single sign-on</a> straight to it) and <C>ui_locales</C>, and nothing else
-        from the query. <C>/auth/login?ui_locales=nl</C> shows sign-in in Dutch when that language
-        is on (<a href="#languages">Languages</a>).
+        explain. The login route passes on <C>prompt</C> (<C>login</C>, <C>consent</C>,{" "}
+        <C>select_account</C>, or <C>create</C> for an invitation), <C>login_hint</C> (an email,
+        which sends someone at a company with <a href="#sso">single sign-on</a> straight to it),{" "}
+        <C>ui_locales</C> and <C>organization</C> (see{" "}
+        <DocsLink page="organizations" id="org-sign-in">
+          Organizations
+        </DocsLink>
+        ), and nothing else from the query. <C>/auth/login?ui_locales=nl</C> shows sign-in in Dutch
+        when that language is on (<a href="#languages">Languages</a>).
       </p>
 
       <Subheading id="nextidp-api">How APIs check tokens</Subheading>

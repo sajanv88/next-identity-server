@@ -18,6 +18,19 @@ export function GuideLink({ id, children }: { id: string; children: ReactNode })
   return <Link href={`${DOCS_PATH}/#${id}` as Route}>{children}</Link>;
 }
 
+/** A link to another docs page, or a part of it. next/link adds the base path. */
+export function DocsLink({
+  page,
+  id,
+  children,
+}: {
+  page: string;
+  id?: string;
+  children: ReactNode;
+}) {
+  return <Link href={`${DOCS_PATH}/${page}${id ? `#${id}` : ""}` as Route}>{children}</Link>;
+}
+
 /** Code inside a sentence. Blocks of code are `Code`. */
 export function C({ children }: { children: ReactNode }) {
   return <code className="inline-code">{children}</code>;

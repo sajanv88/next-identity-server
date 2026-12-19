@@ -2,7 +2,7 @@ import type { TableOfContentsItem } from "@nuvui/react";
 import { repo } from "@/content/site";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable, GuideLink } from "../content/content";
+import { C, DataTable, DocsLink, GuideLink } from "../content/content";
 import { Step, Steps } from "../steps/steps";
 
 const PYPI = "https://pypi.org/project/nextidp/";
@@ -124,7 +124,13 @@ def dashboard():
         <p className="article__text">
           The routes, the codes a failed sign-in lands with, and what <C>ui_locales</C> and{" "}
           <C>login_hint</C> do are the same in every language:{" "}
-          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>.
+          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>. An
+          organization's sign-in (<C>sign_in_path("/", organization=org_id)</C>) and invitations (
+          <C>prompt="create"</C>) are on{" "}
+          <DocsLink page="organizations" id="org-sign-in">
+            Organizations
+          </DocsLink>
+          .
         </p>
       </Section>
 
@@ -275,7 +281,12 @@ async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SE
           ]}
         />
         <p className="article__text">
-          The <a href={README}>README</a> lists every setting and option.
+          For a platform with company customers, <C>Management().organizations</C> is the
+          organization API:
+          <DocsLink page="organizations" id="org-nextidp">
+            Organizations
+          </DocsLink>
+          . The <a href={README}>README</a> lists every setting and option.
         </p>
       </Section>
     </>
