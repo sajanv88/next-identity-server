@@ -120,14 +120,15 @@ public sealed partial class SignInTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task PassesOnPromptLoginHintAndUiLocalesAndNothingElse()
+    public async Task PassesOnPromptAndTheHintsAndNothingElse()
     {
         var browser = await StartAsync(signIn: options => options.PushedAuthorization = PushedAuthorization.Off);
-        var start = await browser.GetAsync("/auth/login?prompt=login%20consent&login_hint=%20ada@acme.test%20&ui_locales=nl-BE%20en&scope=admin&foo=bar");
+        var start = await browser.GetAsync("/auth/login?prompt=login%20consent&login_hint=%20ada@acme.test%20&ui_locales=nl-BE%20en&organization=5D0C7A52-58A5-4C8E-9A35-2F6F0F7B1C01&scope=admin&foo=bar");
         var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
         Assert.Equal("login consent", query["prompt"]);
         Assert.Equal("ada@acme.test", query["login_hint"]);
         Assert.Equal("nl-BE en", query["ui_locales"]);
+        Assert.Equal("5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01", query["organization"]);
         Assert.Equal("openid profile email offline_access", query["scope"]);
         Assert.False(query.ContainsKey("foo"));
     }
@@ -137,6 +138,8 @@ public sealed partial class SignInTests : IAsyncDisposable
     [InlineData("prompt=login%20none")]
     [InlineData("ui_locales=not%20a%20%3Ctag%3E")]
     [InlineData("login_hint=%01")]
+    [InlineData("organization=acme")]
+    [InlineData("organization={5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01}")]
     public async Task LeavesOutWhatIsNotAllowed(string parameter)
     {
         var browser = await StartAsync(signIn: options => options.PushedAuthorization = PushedAuthorization.Off);
@@ -148,9 +151,10 @@ public sealed partial class SignInTests : IAsyncDisposable
     public async Task PushesTheHintAndTheLocalesToo()
     {
         var browser = await StartAsync();
-        await browser.GetAsync("/auth/login?login_hint=ada@acme.test&ui_locales=nl");
+        await browser.GetAsync("/auth/login?login_hint=ada@acme.test&ui_locales=nl&organization=5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01");
         Assert.Equal("ada@acme.test", _issuer.LastPush["login_hint"]);
         Assert.Equal("nl", _issuer.LastPush["ui_locales"]);
+        Assert.Equal("5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01", _issuer.LastPush["organization"]);
     }
 
     [Theory]

@@ -110,8 +110,16 @@ export type Organization = {
   id: string;
   name: string;
   domains: OrganizationDomain[];
+  /** Its managed accounts must sign in through its company sign-in, once that's on. */
+  requireSso: boolean;
   createdAt: string;
 };
+
+/** What `settings` changes; anything left out stays. */
+export type OrganizationSettings = { requireSso?: boolean | undefined };
+
+/** A single-use link for the organization's own admin to set up its company sign-in. */
+export type SetupLink = { url: string; expiresAt: string };
 
 export type NewOrganization = {
   /** The platform's own id for it, a UUID: the auth server keeps it as the organization's id. */
@@ -209,6 +217,9 @@ export type Organizations = {
   setDomains(id: string, domains: string[], options?: ActingAs): Promise<Organization>;
   /** Looks for each domain's DNS record now. */
   verifyDomains(id: string, options?: ActingAs): Promise<DomainCheck>;
+  settings(id: string, settings: OrganizationSettings, options?: ActingAs): Promise<Organization>;
+  /** A new link, valid for 24 hours. Send it to the organization's admin only. */
+  setupLink(id: string, options?: ActingAs): Promise<SetupLink>;
   /**
    * Deletes it, with its company sign-in (and the accounts that came only through it).
    * False when there was none.
@@ -433,6 +444,19 @@ export function management(
 
     verifyDomains: (id, options) =>
       change<DomainCheck>(ORGANIZATION_SCOPES.manage, at(id, "/verify-domains"), {}, options),
+
+    async settings(id, settings, options) {
+      const data = await change<{ organization: Organization }>(
+        ORGANIZATION_SCOPES.manage,
+        at(id, "/settings"),
+        settings.requireSso === undefined ? {} : { requireSso: settings.requireSso },
+        options,
+      );
+      return data.organization;
+    },
+
+    setupLink: (id, options) =>
+      change<SetupLink>(ORGANIZATION_SCOPES.manage, at(id, "/setup-link"), {}, options),
 
     async delete(id, options) {
       try {

@@ -56,6 +56,7 @@ internal sealed partial class SignInEvents(
     public const string NonceItem = ".nextidp.nonce";
     public const string LoginHintParameter = "nextidp.login_hint";
     public const string UiLocalesParameter = "nextidp.ui_locales";
+    public const string OrganizationParameter = "nextidp.organization";
 
     private const int MaxProfileValue = 1024;
 
@@ -76,6 +77,11 @@ internal sealed partial class SignInEvents(
         if (context.Properties.GetParameter<string>(UiLocalesParameter) is { } locales)
         {
             message.UiLocales = locales;
+        }
+
+        if (context.Properties.GetParameter<string>(OrganizationParameter) is { } organization)
+        {
+            message.SetParameter("organization", organization);
         }
 
         return Task.CompletedTask;

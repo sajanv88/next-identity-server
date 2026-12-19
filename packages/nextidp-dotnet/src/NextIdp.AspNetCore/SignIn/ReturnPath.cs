@@ -52,6 +52,10 @@ internal static partial class ReturnPath
         return string.Join(' ', tags.Distinct(StringComparer.Ordinal));
     }
 
+    /// <summary><c>organization</c>: a UUID, lowercased, as Next-Identity Server keeps organizations; anything else and none.</summary>
+    public static string? Organization(string? value) =>
+        Guid.TryParseExact(value?.Trim(), "D", out var id) ? id.ToString("D") : null;
+
     [GeneratedRegex("^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$", RegexOptions.CultureInvariant)]
     private static partial Regex LanguageTag();
 }

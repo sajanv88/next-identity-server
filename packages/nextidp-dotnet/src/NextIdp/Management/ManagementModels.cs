@@ -233,8 +233,28 @@ public sealed record Organization
     /// <summary>The email domains it claims.</summary>
     public required IReadOnlyList<OrganizationDomain> Domains { get; init; }
 
+    /// <summary>Its managed accounts must sign in through its company sign-in, once that's on.</summary>
+    public bool RequireSso { get; init; }
+
     /// <summary>When it was created.</summary>
     public required DateTimeOffset CreatedAt { get; init; }
+}
+
+/// <summary>What <see cref="INextIdpOrganizations.UpdateSettingsAsync"/> changes; anything left null stays.</summary>
+public sealed record OrganizationSettings
+{
+    /// <summary>Whether its managed accounts must sign in through its company sign-in.</summary>
+    public bool? RequireSso { get; init; }
+}
+
+/// <summary>A single-use link for the organization's own admin to set up its company sign-in.</summary>
+public sealed record SetupLink
+{
+    /// <summary>The link. Send it to the organization's admin only.</summary>
+    public required Uri Url { get; init; }
+
+    /// <summary>When it stops working: 24 hours after it was made.</summary>
+    public required DateTimeOffset ExpiresAt { get; init; }
 }
 
 /// <summary>An organization to create.</summary>

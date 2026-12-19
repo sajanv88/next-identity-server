@@ -69,6 +69,7 @@ const acme = (overrides: Partial<Organization> = {}): Organization => ({
       record: { name: "_next-identity.acme.example", value: "next-identity-domain=abc" },
     },
   ],
+  requireSso: false,
   createdAt: "2026-12-19T12:00:00.000Z",
   ...overrides,
 });
@@ -103,6 +104,13 @@ async function fakeManagement(request: Request): Promise<Response> {
     if (path === "/organizations") return json({ organization: acme() }, 201);
     if (path.endsWith("/verify-domains")) return json({ organization: acme(), missing: [] });
     if (path.endsWith("/delete")) return json({ deleted: true });
+    if (path.endsWith("/setup-link")) {
+      return json(
+        { url: `${ISSUER}/setup?token=nsl_x`, expiresAt: "2026-12-21T10:00:00.000Z" },
+        201,
+      );
+    }
+    if (path.endsWith("/settings")) return json({ organization: { ...acme(), requireSso: true } });
     if (path.endsWith("/accounts")) {
       return json({ accounts: [account], page: 1, pageCount: 1, total: 1 });
     }
@@ -334,12 +342,21 @@ describe("management's organizations", () => {
     await organizations.setDomains(ORG_ID, ["acme.example", "acme.test"]);
     expect(await organizations.verifyDomains(ORG_ID)).toMatchObject({ missing: [] });
     expect(await organizations.get(ORG_ID)).toMatchObject({ id: ORG_ID });
+    expect(await organizations.settings(ORG_ID, { requireSso: true })).toMatchObject({
+      requireSso: true,
+    });
+    expect(await organizations.setupLink(ORG_ID, { actingUser: "platform-user-7" })).toEqual({
+      url: `${ISSUER}/setup?token=nsl_x`,
+      expiresAt: "2026-12-21T10:00:00.000Z",
+    });
     expect(await organizations.delete(ORG_ID)).toBe(true);
     expect(calls.slice(1).map((call) => [call.method, call.path, call.body])).toEqual([
       ["POST", `/organizations/${ORG_ID}/rename`, { name: "Acme Inc." }],
       ["POST", `/organizations/${ORG_ID}/domains`, { domains: ["acme.example", "acme.test"] }],
       ["POST", `/organizations/${ORG_ID}/verify-domains`, {}],
       ["GET", `/organizations/${ORG_ID}`, undefined],
+      ["POST", `/organizations/${ORG_ID}/settings`, { requireSso: true }],
+      ["POST", `/organizations/${ORG_ID}/setup-link`, {}],
       ["POST", `/organizations/${ORG_ID}/delete`, {}],
     ]);
     expect(calls[1]?.actingUser).toBeNull();

@@ -28,6 +28,7 @@ from nextidp._management import (
     ManagementError,
     Organization,
     OrganizationAccountPage,
+    SetupLink,
     account_page_of,
     acting_headers,
     api_url,
@@ -37,6 +38,7 @@ from nextidp._management import (
     page_of,
     refusal_of,
     request_of,
+    setup_link_of,
     user_of,
 )
 from nextidp.errors import IdpError
@@ -313,6 +315,27 @@ class Organizations:
         path = _quoted(organization_id, "/verify-domains")
         data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
         return domain_check_of(data)
+
+    async def settings(
+        self,
+        organization_id: str,
+        *,
+        require_sso: bool | None = None,
+        acting_user: str | None = None,
+    ) -> Organization:
+        """Change its settings; anything left as None stays."""
+        path = _quoted(organization_id, "/settings")
+        body = {} if require_sso is None else {"requireSso": require_sso}
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, body, acting_user)
+        return organization_of(data)
+
+    async def setup_link(
+        self, organization_id: str, *, acting_user: str | None = None
+    ) -> SetupLink:
+        """A new link, valid for 24 hours. Send it to the organization's admin only."""
+        path = _quoted(organization_id, "/setup-link")
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        return setup_link_of(data)
 
     async def delete(self, organization_id: str, *, acting_user: str | None = None) -> bool:
         """Delete it, with its company sign-in. False when there was none."""

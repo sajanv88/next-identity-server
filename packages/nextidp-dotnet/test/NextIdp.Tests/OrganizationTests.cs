@@ -37,6 +37,11 @@ public sealed class OrganizationTests : IDisposable
         await organizations.SetDomainsAsync(Id, ["acme.test", "acme.example"], cancellationToken: Cancel);
         Assert.Equal(["acme.example"], (await organizations.VerifyDomainsAsync(Id, cancellationToken: Cancel)).Missing);
         Assert.Equal("Acme", (await organizations.GetAsync(Id, Cancel))?.Name);
+        Assert.False(made.RequireSso);
+        Assert.True((await organizations.UpdateSettingsAsync(Id, new OrganizationSettings { RequireSso = true }, cancellationToken: Cancel)).RequireSso);
+        var link = await organizations.CreateSetupLinkAsync(Id, "platform-user-7", Cancel);
+        Assert.Equal(new Uri("https://auth.example.test/setup?token=nsl_x"), link.Url);
+        Assert.Equal(new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero), link.ExpiresAt);
         Assert.True(await organizations.DeleteAsync(Id, cancellationToken: Cancel));
 
         Assert.Equal(
@@ -46,6 +51,8 @@ public sealed class OrganizationTests : IDisposable
             ("POST", $"{Base}/domains", """{"domains":["acme.test","acme.example"]}""", null),
             ("POST", $"{Base}/verify-domains", "{}", null),
             ("GET", Base, null, null),
+            ("POST", $"{Base}/settings", """{"requireSso":true}""", null),
+            ("POST", $"{Base}/setup-link", "{}", "platform-user-7"),
             ("POST", $"{Base}/delete", "{}", null),
         ],
             _issuer.OrganizationCalls);

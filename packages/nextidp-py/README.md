@@ -56,7 +56,7 @@ def me():
 ```
 
 With `sign_in=True`, nextidp answers its routes under `/auth`:
-- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it. `ui_locales=nl` asks for sign-in in that language (several, best first, separated by spaces): up to 10 tags shaped like `nl` or `nl-BE`, else none. `idp.sign_in_path("/", ui_locales="nl")` adds it, from a string or a list.
+- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it. `ui_locales=nl` asks for sign-in in that language (several, best first, separated by spaces): up to 10 tags shaped like `nl` or `nl-BE`, else none. `idp.sign_in_path("/", ui_locales="nl")` adds it, from a string or a list. `organization=<id>` names the organization someone is signing in to, by your platform's id for it: the sign-in page shows its name and its company sign-in first. Only a UUID is passed on. `idp.sign_in_path("/", organization=org.id)` adds it. Each is pushed with PAR too.
 - `GET /auth/callback` finishes it.
 - `POST /auth/logout` signs out. A form field `signOutOfIdp=true` also signs out of the auth server.
 - `POST /auth/refresh` refreshes the session.
@@ -228,6 +228,8 @@ async with Management() as management:
 | `get(organization_id)` | `organizations:manage` | `Organization`, or None |
 | `rename(organization_id, name)`, `set_domains(organization_id, domains)` | `organizations:manage` | `Organization`; verified domains it keeps stay verified |
 | `verify_domains(organization_id)` | `organizations:manage` | `DomainCheck`: `organization`, `missing` |
+| `settings(organization_id, require_sso=)` | `organizations:manage` | The `Organization`; with `require_sso`, its managed accounts must use its company sign-in once that's on |
+| `setup_link(organization_id)` | `organizations:manage` | `SetupLink`: `url`, `expires_at`; a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
 | `delete(organization_id)` | `organizations:manage` | True, or False when there was none; its company sign-in goes with it |
 | `accounts(organization_id, page=)` | `organizations:accounts` | `OrganizationAccountPage`: `accounts`, `page`, `page_count`, `total`; 50 a page |
 | `find_account(organization_id, email=)`, `find_account(organization_id, user_id=)` | `organizations:accounts` | `ManagedUser`, or None |
