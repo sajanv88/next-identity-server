@@ -6,7 +6,6 @@ import {
   deleteOrphanOrganization,
   deleteSsoProvider,
   type Executor,
-  endSsoProviderSessions,
   getOrganization,
   getSsoProvider,
   linkSsoProvider,
@@ -32,6 +31,7 @@ import {
   verifyOrganizationDomains,
 } from "@/shared/auth/organization-domains";
 import { selfSignedSigningKey } from "@/shared/auth/saml-signing";
+import { END_SSO_SESSIONS_PATH } from "@/shared/auth/single-sign-on";
 import { env, type ServerEnv } from "@/shared/config/env";
 import type {
   AddOidcProviderInput,
@@ -148,11 +148,13 @@ function parsedConfig(json: string | null): Record<string, unknown> | undefined 
   }
 }
 
-/** Ends the sessions that came through the provider, and those people's apps' tokens. */
-async function endProviderSessions(database: Executor, providerId: string): Promise<void> {
-  for (const userId of await endSsoProviderSessions(database, providerId)) {
-    await revokeUserOAuthTokens(database, userId);
-  }
+/**
+ * Ends the sessions that came through the provider, and those people's apps' tokens, through
+ * Better Auth, so the apps are told (back-channel logout).
+ */
+async function endProviderSessions(call: AuthCaller, providerId: string): Promise<boolean> {
+  const ended = await call({ path: END_SSO_SESSIONS_PATH, body: { providerId } });
+  return ended.ok;
 }
 
 type OidcRegistration = { issuer: string; oidcConfig: Record<string, unknown> };
@@ -470,7 +472,7 @@ export async function verifyProviderDomains(
  * platform sets them, so they're left as they are.
  */
 export async function updateProviderSettings(
-  deps: Pick<SsoAdminDeps, "db"> & { actorUserId: string },
+  deps: Pick<SsoAdminDeps, "db" | "call"> & { actorUserId: string },
   input: ProviderSettingsInput,
 ): Promise<SsoResult> {
   const updated = await updateSsoProvider(deps.db, input.providerId, {
@@ -503,7 +505,9 @@ export async function updateProviderSettings(
       detail: input.requireTwoFactor ? "on" : "off",
     });
   }
-  if (!input.enabled) await endProviderSessions(deps.db, input.providerId);
+  if (!input.enabled && !(await endProviderSessions(deps.call, input.providerId))) {
+    return { ok: false, problem: "sessions-not-ended" };
+  }
   return { ok: true };
 }
 
@@ -537,7 +541,7 @@ export async function rotateProviderSecret(
 }
 
 export async function deleteProvider(
-  deps: Pick<SsoAdminDeps, "db">,
+  deps: Pick<SsoAdminDeps, "db" | "call">,
   providerId: string,
   confirmation: string,
 ): Promise<SsoResult> {
@@ -546,6 +550,7 @@ export async function deleteProvider(
   if (confirmation.trim().toLowerCase() !== provider.name.trim().toLowerCase()) {
     return { ok: false, problem: "confirmation" };
   }
+  if (!(await endProviderSessions(deps.call, providerId))) return { ok: false, problem: "failed" };
   const organizationId = await organizationOfProvider(deps.db, providerId);
   const userIds = await deleteSsoProvider(deps.db, providerId);
   if (!userIds) return { ok: false, problem: "not-found" };

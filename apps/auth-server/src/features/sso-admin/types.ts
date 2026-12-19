@@ -14,6 +14,7 @@ export type SsoProblem =
   | "not-found"
   | "changed"
   | "confirmation"
+  | "sessions-not-ended"
   | "failed";
 
 export type SsoResult<T extends object = object> =

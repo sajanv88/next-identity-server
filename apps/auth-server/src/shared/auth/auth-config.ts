@@ -40,7 +40,12 @@ import { managementApi } from "./management-api";
 import { organizationApi } from "./organization-api";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
-import { SSO_UNUSED_PATHS, singleSignOn, ssoSessionPolicy } from "./single-sign-on";
+import {
+  SSO_UNUSED_PATHS,
+  singleSignOn,
+  ssoProviderSessionEnding,
+  ssoSessionPolicy,
+} from "./single-sign-on";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
 import { tokenExchange } from "./token-exchange";
@@ -408,6 +413,7 @@ export function createAuth({
       ...(ssoProviders.length > 0 ? [genericOAuth({ config: ssoProviders })] : []),
       // Company identity providers that admins add, over SAML or OpenID Connect.
       singleSignOn({ database, isAdmin }),
+      ssoProviderSessionEnding({ database, isAdmin }),
 
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),

@@ -134,7 +134,7 @@ export async function saveSettingsAction(
   if (!(await formPassesTurnstile(form))) return { attempt, formError: CAPTCHA_MESSAGE };
 
   const result = await traceFlow("admin.sso_provider.update", () =>
-    updateProviderSettings({ db, actorUserId: session.user.id }, parsed.value),
+    updateProviderSettings({ db, call: callAuth, actorUserId: session.user.id }, parsed.value),
   );
   if (!result.ok) return { attempt, formError: SSO_PROBLEMS[result.problem] };
   getTwoFactorDomains().clear();
@@ -214,7 +214,7 @@ export async function deleteProviderAction(
   if (!(await formPassesTurnstile(form))) return { attempt, formError: CAPTCHA_MESSAGE };
 
   const result = await traceFlow("admin.sso_provider.delete", () =>
-    deleteProvider({ db }, parsed.value.providerId, parsed.value.confirmation),
+    deleteProvider({ db, call: callAuth }, parsed.value.providerId, parsed.value.confirmation),
   );
   if (!result.ok) {
     return result.problem === "confirmation"

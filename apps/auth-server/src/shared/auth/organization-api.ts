@@ -56,6 +56,7 @@ import { organizationDomainRecord, verifyOrganizationDomains } from "./organizat
 import type { PlatformClient } from "./platform-client";
 import { type EndpointContext, parse, refuse, serviceCaller } from "./service-api";
 import { hashSetupSecret, newSetupSecret, SETUP_LINK_HOURS, setupLinkUrl } from "./setup-links";
+import { endProviderSessions } from "./single-sign-on";
 import type { TwoFactorDomains } from "./two-factor-domains";
 import { twoFactorRequired } from "./two-factor-policy";
 
@@ -399,6 +400,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         const organization = await own(who.clientId, ctx.params.id);
         // Its company sign-in goes first, with the accounts and sessions that came through it.
         for (const provider of organization.providers) {
+          await endProviderSessions(ctx, database, provider.providerId);
           for (const userId of (await deleteSsoProvider(database, provider.providerId)) ?? []) {
             await revokeUserOAuthTokens(database, userId);
           }
