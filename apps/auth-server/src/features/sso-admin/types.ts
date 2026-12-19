@@ -38,7 +38,8 @@ export type SsoProviderView = {
         certificateWarning: "expired" | "soon" | undefined;
       }
     | undefined;
-  domains: { domain: string; record: { name: string; value: string } }[];
+  /** The organization's domains, each verified on its own. */
+  domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   domainVerified: boolean;
   disabled: boolean;
   enforced: boolean;

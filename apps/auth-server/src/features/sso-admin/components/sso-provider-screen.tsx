@@ -165,6 +165,7 @@ function SamlSetup({
 }
 
 function Domains({ provider }: { provider: SsoProviderView }) {
+  const unverified = provider.domains.some((domain) => !domain.verified);
   return (
     <Card>
       <CardHeader>
@@ -172,23 +173,23 @@ function Domains({ provider }: { provider: SsoProviderView }) {
           <h2>Domains</h2>
         </CardTitle>
         <CardDescription>
-          {provider.domainVerified
-            ? "Verified: people with these addresses sign in through this provider."
-            : "Create a TXT record for each domain, then check them. Nobody signs in through this provider until every one is verified."}
+          {unverified
+            ? "Create a TXT record for each domain that isn't verified, then check them. People sign in through this provider only at verified domains."
+            : "Verified: people with these addresses sign in through this provider."}
         </CardDescription>
       </CardHeader>
       <CardContent className="sso-provider-screen__stack">
-        {provider.domains.map(({ domain, record }) => (
+        {provider.domains.map(({ domain, verified, record }) => (
           <section key={domain} className="sso-provider-screen__domain" aria-label={domain}>
             <div className="sso-provider-screen__domain-name">
               <strong>{domain}</strong>
-              {provider.domainVerified ? (
+              {verified ? (
                 <Badge intent="success">Verified</Badge>
               ) : (
                 <Badge intent="warning">Not verified</Badge>
               )}
             </div>
-            {provider.domainVerified ? null : (
+            {verified ? null : (
               <dl className="sso-provider-screen__facts">
                 <dt className="sso-provider-screen__term">Record name</dt>
                 <dd className="sso-provider-screen__detail">
@@ -202,7 +203,7 @@ function Domains({ provider }: { provider: SsoProviderView }) {
             )}
           </section>
         ))}
-        {provider.domainVerified ? null : <VerifyDomainsForm providerId={provider.providerId} />}
+        {unverified ? <VerifyDomainsForm providerId={provider.providerId} /> : null}
         <DomainsForm
           providerId={provider.providerId}
           domains={provider.domains.map((d) => d.domain)}
