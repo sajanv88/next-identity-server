@@ -12,16 +12,22 @@ import "@/styles/globals.scss";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { APPLY_STORED_APPEARANCE } from "@/components/appearance-menu/appearance";
-import { OG_IMAGE, PRODUCT_NAME } from "@/content/site";
+import { OG_IMAGE, PRODUCT_NAME, SITE_DESCRIPTION, SITE_URL } from "@/content/site";
 
-const description =
-  "A self-hosted OpenID Connect server for your apps, your APIs and the MCP servers AI agents call: sign-in, two-factor, consent, MCP client registration, token exchange and an admin for clients, on Next.js 16 and Better Auth, shipped as a Docker image and a Helm chart.";
+const description = SITE_DESCRIPTION;
 
 const keywords = [
   "OpenID Connect",
   "OAuth 2.0",
   "identity server",
   "self-hosted",
+  "single sign-on",
+  "SSO",
+  "SAML",
+  "organizations",
+  "multi-tenant",
+  "B2B",
+  "two-factor authentication",
   "MCP",
   "Model Context Protocol",
   "MCP authorization",
@@ -29,14 +35,15 @@ const keywords = [
   "token exchange",
   "Dynamic Client Registration",
   "Better Auth",
+  "nextidp",
+  "ASP.NET Core",
+  "FastAPI",
   "Next.js",
   "Docker",
   "Helm",
 ];
 
-// Sites that show a link's preview need absolute URLs. The Pages workflow passes the site's
-// address, base path included (https://sajanv88.github.io/next-identity-server).
-const siteUrl = process.env.SITE_URL ?? "http://localhost:3002";
+// Sites that show a link's preview need absolute URLs (SITE_URL, base path included).
 const ogImage = {
   url: OG_IMAGE.path,
   width: OG_IMAGE.width,
@@ -45,14 +52,17 @@ const ogImage = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: `${PRODUCT_NAME}: self-hosted OpenID Connect for apps, APIs and AI agents`,
+  metadataBase: new URL(`${SITE_URL}/`),
+  title: `${PRODUCT_NAME}: self-hosted OpenID Connect, company SSO and sign-in for AI agents`,
   description,
   keywords,
+  alternates: { canonical: "./" },
   openGraph: {
     title: `${PRODUCT_NAME}: the identity server you run yourself`,
     description,
     type: "website",
+    url: "./",
+    locale: "en_US",
     siteName: PRODUCT_NAME,
     images: [ogImage],
   },
