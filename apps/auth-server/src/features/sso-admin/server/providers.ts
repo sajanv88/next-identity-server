@@ -12,9 +12,11 @@ import {
   listSsoProviders,
   type OrganizationSummary,
   organizationOfProvider,
+  recordOrganizationAction,
   revokeUserOAuthTokens,
   type SsoProviderSummary,
   setOrganizationDomains,
+  setOrganizationRequireSso,
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoProviderIdTaken,
@@ -321,17 +323,31 @@ export async function verifyProviderDomains(
   return checked ? { ok: true, missing: checked.missing } : { ok: false, problem: "not-found" };
 }
 
+/**
+ * Its name and switches. "Require single sign-on" is its organization's, for every provider it
+ * has; for an organization the platform made, the platform sets it, so it's left as it is.
+ */
 export async function updateProviderSettings(
-  deps: Pick<SsoAdminDeps, "db">,
+  deps: Pick<SsoAdminDeps, "db"> & { actorUserId: string },
   input: ProviderSettingsInput,
 ): Promise<SsoResult> {
   const updated = await updateSsoProvider(deps.db, input.providerId, {
     name: input.name,
     disabled: !input.enabled,
-    enforced: input.enforced,
     allowSignUp: input.allowSignUp,
   });
   if (!updated) return { ok: false, problem: "not-found" };
+  const organizationId = await organizationOfProvider(deps.db, input.providerId);
+  const organization = organizationId ? await getOrganization(deps.db, organizationId) : undefined;
+  if (organization && !organization.createdByClient && organization.requireSso !== input.enforced) {
+    await setOrganizationRequireSso(deps.db, organization.id, input.enforced);
+    await recordOrganizationAction(deps.db, {
+      organizationId: organization.id,
+      action: "organization.require_sso",
+      actor: { userId: deps.actorUserId },
+      detail: input.enforced ? "on" : "off",
+    });
+  }
   if (!input.enabled) await endProviderSessions(deps.db, input.providerId);
   return { ok: true };
 }
@@ -424,7 +440,11 @@ export function providerView(
     })),
     domainVerified: provider.domainVerified,
     disabled: provider.disabled,
-    enforced: provider.enforced,
+    enforced: organization?.requireSso ?? provider.enforced,
+    organization: organization && {
+      name: organization.name,
+      fromPlatform: organization.createdByClient !== null,
+    },
     allowSignUp: provider.allowSignUp,
     accounts: provider.accounts,
   };

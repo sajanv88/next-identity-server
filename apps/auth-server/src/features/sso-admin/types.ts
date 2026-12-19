@@ -42,7 +42,10 @@ export type SsoProviderView = {
   domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   domainVerified: boolean;
   disabled: boolean;
+  /** Its organization's "require single sign-on", for every provider the organization has. */
   enforced: boolean;
+  /** Who it signs in for; the platform's organizations set "require single sign-on" themselves. */
+  organization: { name: string; fromPlatform: boolean } | undefined;
   allowSignUp: boolean;
   accounts: number;
 };

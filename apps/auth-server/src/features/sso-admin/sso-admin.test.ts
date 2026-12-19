@@ -1,7 +1,12 @@
 // The single sign-on admin screen's rules and server functions, against the real auth
 // configuration (PGlite). The issuer and DNS are played by stubs.
 
-import { getOrganization, getSsoProvider, organizationOfProvider } from "@repo/db";
+import {
+  getOrganization,
+  getSsoProvider,
+  listOrganizationActions,
+  organizationOfProvider,
+} from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { IdpFetch } from "@/shared/auth/idp-documents";
 import {
@@ -223,14 +228,19 @@ describe("managing providers", () => {
       "insert into sessions (token, user_id, expires_at, sso_provider_id) values ('t1', $1, now() + interval '1 day', 'acme'), ('t2', $1, now() + interval '1 day', null)",
       [userId],
     );
+    const { rows: admins } = await h.sql("select id from users where role = 'admin' limit 1");
+    const actorUserId = (admins[0] as { id: string }).id;
     expect(
-      await updateProviderSettings(deps, {
-        providerId: "acme",
-        name: "Acme Corp",
-        enabled: false,
-        enforced: true,
-        allowSignUp: false,
-      }),
+      await updateProviderSettings(
+        { ...deps, actorUserId },
+        {
+          providerId: "acme",
+          name: "Acme Corp",
+          enabled: false,
+          enforced: true,
+          allowSignUp: false,
+        },
+      ),
     ).toEqual({ ok: true });
     const { rows } = await h.sql("select token from sessions where user_id = $1", [userId]);
     expect(rows).toEqual([{ token: "t2" }]);
@@ -240,6 +250,30 @@ describe("managing providers", () => {
     expect(provider).toEqual([
       { name: "Acme Corp", disabled: true, enforced: true, allow_sign_up: false },
     ]);
+    // "Require single sign-on" is the organization's, recorded in its history.
+    const organizationId = (await organizationOfProvider(h.database, "acme")) ?? "";
+    expect((await getOrganization(h.database, organizationId))?.requireSso).toBe(true);
+    expect(await listOrganizationActions(h.database, organizationId)).toMatchObject([
+      { action: "organization.require_sso", detail: "on" },
+    ]);
+  });
+
+  it("leaves a platform organization's require single sign-on to the platform", async () => {
+    const { rows: admins } = await h.sql("select id from users where role = 'admin' limit 1");
+    const actorUserId = (admins[0] as { id: string }).id;
+    const organizationId = (await organizationOfProvider(h.database, "acme-2")) ?? "";
+    await h.sql("update organizations set created_by_client = 'platform' where id = $1", [
+      organizationId,
+    ]);
+    const settings = { providerId: "acme-2", name: "Acme 2", enabled: true, allowSignUp: true };
+    expect(
+      await updateProviderSettings({ ...deps, actorUserId }, { ...settings, enforced: true }),
+    ).toEqual({ ok: true });
+    expect((await getOrganization(h.database, organizationId))?.requireSso).toBe(false);
+    const provider = await getSsoProvider(h.database, "acme-2");
+    if (!provider) throw new Error("no provider");
+    const view = providerView(deps, provider, await getOrganization(h.database, organizationId));
+    expect(view.organization).toEqual({ name: expect.any(String), fromPlatform: true });
   });
 
   it("replaces the client secret, keeping the rest", async () => {
