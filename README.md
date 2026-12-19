@@ -250,6 +250,8 @@ Turn it on with `MANAGEMENT_API=true`, then give a machine client the API (`<BET
 - A service may only enable an account that a service's request disabled (409 `disabled_by_admin` otherwise). Admin accounts are refused (403 `admin_account`), and a service has at most 100 requests waiting (429 `too_many_pending`).
 - Only a service's own token is accepted: no sign-in can ask for these scopes, so a person never holds one.
 
+**Organizations** (`ORGANIZATION_API=true`, with `MANAGEMENT_API=true`): for a platform whose customers are companies. Add the platform as a service on **/admin/clients**, with the management API and the scopes `organizations:manage` and `organizations:accounts`, then choose it on **/admin/organizations**. That one client, the platform's, creates organizations under its own ids (`POST /api/auth/management/organizations`), sets the email domains each claims, checks their DNS records (`_next-identity.<domain>`), and acts on the accounts at those verified domains: look up, list, sign out, disable, enable, reset two-factor. These happen at once, without an admin's approval, but only for accounts the organization manages, never a guest's from another domain and never an admin's. Scopes `organizations:manage` and `organizations:accounts`; every change records the organization and the platform user named in `X-Acting-User`. A deployment admin sees organizations on **/admin/organizations** and can take a disputed domain claim away. Choosing another client there (new credentials) moves the platform's organizations to it.
+
 </details>
 
 <details>
