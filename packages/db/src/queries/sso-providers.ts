@@ -155,7 +155,12 @@ export async function updateSsoProvider(
 ): Promise<boolean> {
   const updated = await db
     .update(ssoProviders)
-    .set(changes)
+    .set({
+      ...changes,
+      ...(changes.disabled === false
+        ? { enabledAt: sql`coalesce(${ssoProviders.enabledAt}, now())` }
+        : {}),
+    })
     .where(eq(ssoProviders.providerId, providerId))
     .returning({ id: ssoProviders.id });
   return updated.length > 0;
@@ -241,7 +246,11 @@ export async function startSsoProviderTest(
 export async function turnOnSsoProvider(db: Executor, providerId: string): Promise<boolean> {
   const updated = await db
     .update(ssoProviders)
-    .set({ disabled: false, testUntil: null })
+    .set({
+      disabled: false,
+      testUntil: null,
+      enabledAt: sql`coalesce(${ssoProviders.enabledAt}, now())`,
+    })
     .where(eq(ssoProviders.providerId, providerId))
     .returning({ id: ssoProviders.id });
   return updated.length > 0;

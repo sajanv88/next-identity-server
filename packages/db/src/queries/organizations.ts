@@ -629,19 +629,17 @@ export async function setPlatformClient(
  */
 export async function ssoProviderAwaitsSetup(db: Executor, providerId: string): Promise<boolean> {
   const [provider] = await db
-    .select({ userId: ssoProviders.userId, disabled: ssoProviders.disabled })
+    .select({
+      userId: ssoProviders.userId,
+      disabled: ssoProviders.disabled,
+      enabledAt: ssoProviders.enabledAt,
+    })
     .from(ssoProviders)
     .where(eq(ssoProviders.providerId, providerId));
-  if (!provider || provider.userId !== null || !provider.disabled) return false;
-  const [turnedOn] = await db
-    .select({ id: organizationActions.id })
-    .from(organizationActions)
-    .where(
-      and(
-        eq(organizationActions.action, "organization.provider_on"),
-        eq(organizationActions.detail, providerId),
-      ),
-    )
-    .limit(1);
-  return turnedOn === undefined;
+  return (
+    provider !== undefined &&
+    provider.userId === null &&
+    provider.disabled &&
+    provider.enabledAt === null
+  );
 }

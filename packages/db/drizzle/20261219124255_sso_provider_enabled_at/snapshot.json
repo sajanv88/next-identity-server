@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "277ed68d-216d-46ec-a1b5-16a9e964974f",
+  "prevIds": [
+    "2a6e61a6-a37c-405c-8522-bfc237b80d77"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sso_providers",
+        "enabled_at"
+      ],
+      "writes": [
+        "s|col|public.sso_providers.enabled_at",
+        "n|col|public.sso_providers.enabled_at",
+        "e|col|public.sso_providers.enabled_at"
+      ],
+      "reads": [
+        "n|tbl|public.sso_providers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sso_providers",
+        "name": "enabled_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

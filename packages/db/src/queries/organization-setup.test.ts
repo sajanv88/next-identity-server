@@ -15,7 +15,6 @@ import {
   addOrganizationSsoProvider,
   createOrganization,
   markOrganizationDomainsVerified,
-  recordOrganizationAction,
   setOrganizationRequireSso,
   ssoProviderAwaitsSetup,
 } from "./organizations";
@@ -24,6 +23,7 @@ import {
   ssoProviderHasSignedIn,
   startSsoProviderTest,
   turnOnSsoProvider,
+  updateSsoProvider,
 } from "./sso-providers";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -164,12 +164,6 @@ describe("a provider added from a setup link", () => {
 
     expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(true);
     expect(await turnOnSsoProvider(db, "acme")).toBe(true);
-    await recordOrganizationAction(db, {
-      organizationId,
-      action: "organization.provider_on",
-      actor: { clientId: "platform" },
-      detail: "acme",
-    });
     // On, or off again after it was on: no longer waiting for its setup.
     expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(false);
     await db
@@ -181,6 +175,13 @@ describe("a provider added from a setup link", () => {
       .update(ssoProviders)
       .set({ disabled: false })
       .where(eq(ssoProviders.providerId, "acme"));
+
+    // Turned on by an admin, not from the link, counts as much.
+    await addOrganizationSsoProvider(db, organizationId, { ...provider, providerId: "acme-2" });
+    expect(await ssoProviderAwaitsSetup(db, "acme-2")).toBe(true);
+    await updateSsoProvider(db, "acme-2", { disabled: false });
+    await updateSsoProvider(db, "acme-2", { disabled: true });
+    expect(await ssoProviderAwaitsSetup(db, "acme-2")).toBe(false);
     expect(await getSsoProvider(db, "acme")).toMatchObject({ disabled: false });
     // Once it's on there's nothing to test.
     expect(await startSsoProviderTest(db, "acme", until)).toBe(false);
