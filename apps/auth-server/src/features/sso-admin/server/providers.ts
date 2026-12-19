@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  addOrganizationSsoProvider,
   createOrganization,
   db,
   deleteOrphanOrganization,
@@ -54,7 +55,13 @@ export type SsoAdminDeps = {
   resolveTxt?: (name: string) => Promise<string[][]>;
 };
 
+/**
+ * Ids other sign-ins use for their accounts: a provider with one of them could claim those
+ * accounts. The plugin's registration refuses them too; a provider added without it must.
+ */
 const RESERVED_IDS = new Set(["credential", "email", "google", "microsoft", "github", "sso"]);
+
+const PROVIDER_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 function slug(name: string): string {
   const base = name
@@ -147,42 +154,104 @@ async function endProviderSessions(database: Executor, providerId: string): Prom
   }
 }
 
-export async function addOidcProvider(
-  deps: SsoAdminDeps,
-  input: AddOidcProviderInput,
-): Promise<SsoResult<{ providerId: string }>> {
+type OidcRegistration = { issuer: string; oidcConfig: Record<string, unknown> };
+type SamlRegistration = { issuer: string; samlConfig: Record<string, unknown> };
+
+/** What the SSO plugin's registration takes for an OpenID Connect provider, from its issuer. */
+async function oidcRegistration(
+  deps: Pick<SsoAdminDeps, "env" | "fetchIdp">,
+  input: { issuer: string; clientId: string; clientSecret: string },
+): Promise<SsoResult<{ registration: OidcRegistration }>> {
   const discovered = await discoverOidcIdp(input.issuer, {
     env: deps.env,
     ...(deps.fetchIdp ? { fetchIdp: deps.fetchIdp } : {}),
   });
   if (!discovered.ok) return { ok: false, problem: `issuer-${discovered.problem}` };
-
   const config = discovered.value;
+  return {
+    ok: true,
+    registration: {
+      issuer: config.issuer,
+      oidcConfig: {
+        clientId: input.clientId,
+        clientSecret: input.clientSecret,
+        skipDiscovery: true,
+        discoveryEndpoint: config.discoveryEndpoint,
+        authorizationEndpoint: config.authorizationEndpoint,
+        tokenEndpoint: config.tokenEndpoint,
+        jwksEndpoint: config.jwksEndpoint,
+        ...(config.userInfoEndpoint ? { userInfoEndpoint: config.userInfoEndpoint } : {}),
+        tokenEndpointAuthentication:
+          config.tokenEndpointAuthentication === "client_secret_post"
+            ? "client_secret_post"
+            : "client_secret_basic",
+        pkce: true,
+        scopes: ["openid", "email", "profile"],
+      },
+    },
+  };
+}
+
+/**
+ * The provider's oidcConfig as the plugin's registration stores it (with skipDiscovery), for a
+ * provider added without the plugin. sso-admin.test.ts holds it to what the plugin writes.
+ */
+export function storedOidcConfig({ issuer, oidcConfig: config }: OidcRegistration): string {
+  return JSON.stringify({
+    issuer,
+    clientId: config.clientId,
+    clientSecret: config.clientSecret,
+    authorizationEndpoint: config.authorizationEndpoint,
+    tokenEndpoint: config.tokenEndpoint,
+    tokenEndpointAuthentication: config.tokenEndpointAuthentication || "client_secret_basic",
+    privateKeyId: config.privateKeyId,
+    privateKeyAlgorithm: config.privateKeyAlgorithm,
+    jwksEndpoint: config.jwksEndpoint,
+    pkce: config.pkce,
+    discoveryEndpoint: config.discoveryEndpoint || `${issuer}/.well-known/openid-configuration`,
+    mapping: config.mapping,
+    scopes: config.scopes,
+    userInfoEndpoint: config.userInfoEndpoint,
+    overrideUserInfo: false,
+  });
+}
+
+/** The provider's samlConfig as the plugin's registration stores it, likewise. */
+export function storedSamlConfig({ issuer, samlConfig: config }: SamlRegistration): string {
+  return JSON.stringify({
+    issuer,
+    entryPoint: config.entryPoint,
+    cert: config.cert,
+    audience: config.audience,
+    callbackUrl: config.callbackUrl,
+    idpInitiatedCallbackUrl: config.idpInitiatedCallbackUrl,
+    idpMetadata: config.idpMetadata,
+    spMetadata: config.spMetadata,
+    wantAssertionsSigned: config.wantAssertionsSigned,
+    authnRequestsSigned: config.authnRequestsSigned,
+    signatureAlgorithm: config.signatureAlgorithm,
+    digestAlgorithm: config.digestAlgorithm,
+    identifierFormat: config.identifierFormat,
+    privateKey: config.privateKey,
+    mapping: config.mapping,
+  });
+}
+
+export async function addOidcProvider(
+  deps: SsoAdminDeps,
+  input: AddOidcProviderInput,
+): Promise<SsoResult<{ providerId: string }>> {
+  const built = await oidcRegistration(deps, input);
+  if (!built.ok) return built;
   const providerId = await newProviderId(deps.db, input.name);
   return withOrganization(deps, input, providerId, () =>
     deps.call({
       path: "/sso/register",
       body: {
         providerId,
-        issuer: config.issuer,
         domain: input.domains.join(","),
         name: input.name,
-        oidcConfig: {
-          clientId: input.clientId,
-          clientSecret: input.clientSecret,
-          skipDiscovery: true,
-          discoveryEndpoint: config.discoveryEndpoint,
-          authorizationEndpoint: config.authorizationEndpoint,
-          tokenEndpoint: config.tokenEndpoint,
-          jwksEndpoint: config.jwksEndpoint,
-          ...(config.userInfoEndpoint ? { userInfoEndpoint: config.userInfoEndpoint } : {}),
-          tokenEndpointAuthentication:
-            config.tokenEndpointAuthentication === "client_secret_post"
-              ? "client_secret_post"
-              : "client_secret_basic",
-          pkce: true,
-          scopes: ["openid", "email", "profile"],
-        },
+        ...built.registration,
       },
     }),
   );
@@ -231,35 +300,106 @@ async function samlMetadata(
   return read.ok ? { ok: true, xml, idp: read.value } : read;
 }
 
+/** What the plugin's registration takes for a SAML provider, from the IdP's metadata. */
+async function samlRegistration(
+  deps: Pick<SsoAdminDeps, "env" | "fetchIdp">,
+  providerId: string,
+  name: string,
+  source: MetadataSource,
+): Promise<SsoResult<{ registration: SamlRegistration }>> {
+  const metadata = await samlMetadata(deps, source);
+  if (!metadata.ok) return metadata;
+  const signing = metadata.idp.wantsSignedRequests
+    ? await requestSigning(deps.env.betterAuthUrl, providerId, name)
+    : {};
+  return {
+    ok: true,
+    registration: {
+      issuer: samlEntityId(deps.env.betterAuthUrl, providerId),
+      samlConfig: {
+        entryPoint: metadata.idp.ssoUrl,
+        idpMetadata: { metadata: metadata.xml },
+        wantAssertionsSigned: true,
+        identifierFormat: EMAIL_NAME_ID,
+        ...signing,
+      },
+    },
+  };
+}
+
 export async function addSamlProvider(
   deps: SsoAdminDeps,
   input: AddSamlProviderInput,
 ): Promise<SsoResult<{ providerId: string }>> {
-  const metadata = await samlMetadata(deps, input);
-  if (!metadata.ok) return metadata;
-
   const providerId = await newProviderId(deps.db, input.name);
-  const signing = metadata.idp.wantsSignedRequests
-    ? await requestSigning(deps.env.betterAuthUrl, providerId, input.name)
-    : {};
+  const built = await samlRegistration(deps, providerId, input.name, input);
+  if (!built.ok) return built;
   return withOrganization(deps, input, providerId, () =>
     deps.call({
       path: "/sso/register",
       body: {
         providerId,
-        issuer: samlEntityId(deps.env.betterAuthUrl, providerId),
         domain: input.domains.join(","),
         name: input.name,
-        samlConfig: {
-          entryPoint: metadata.idp.ssoUrl,
-          idpMetadata: { metadata: metadata.xml },
-          wantAssertionsSigned: true,
-          identifierFormat: EMAIL_NAME_ID,
-          ...signing,
-        },
+        ...built.registration,
       },
     }),
   );
+}
+
+/** A provider's id for a new one with this name: what its addresses will carry. */
+export function nextProviderId(database: Executor, name: string): Promise<string> {
+  return newProviderId(database, name);
+}
+
+/** The addresses an IdP needs before a provider with this id exists. */
+export function providerAddresses(baseUrl: string, providerId: string) {
+  return {
+    redirectUri: redirectUri(baseUrl, providerId),
+    acsUrl: samlAcsUrl(baseUrl, providerId),
+    entityId: samlEntityId(baseUrl, providerId),
+  };
+}
+
+export type OrganizationProviderInput =
+  | {
+      protocol: "oidc";
+      providerId: string;
+      name: string;
+      issuer: string;
+      clientId: string;
+      clientSecret: string;
+    }
+  | ({ protocol: "saml"; providerId: string; name: string } & MetadataSource);
+
+/**
+ * A provider for an organization that exists, from its setup link: built as the admin screen's
+ * are, then written in the shape the plugin's registration writes (only admins may call it),
+ * off until it's tested and turned on.
+ */
+export async function addOrganizationProvider(
+  deps: Pick<SsoAdminDeps, "db" | "env" | "fetchIdp">,
+  organizationId: string,
+  input: OrganizationProviderInput,
+): Promise<SsoResult<{ providerId: string }>> {
+  if (!PROVIDER_ID.test(input.providerId) || RESERVED_IDS.has(input.providerId)) {
+    return { ok: false, problem: "id-taken" };
+  }
+  const built =
+    input.protocol === "oidc"
+      ? await oidcRegistration(deps, input)
+      : await samlRegistration(deps, input.providerId, input.name, input);
+  if (!built.ok) return built;
+  const added = await addOrganizationSsoProvider(deps.db, organizationId, {
+    providerId: input.providerId,
+    name: input.name,
+    issuer: built.registration.issuer,
+    oidcConfig: "oidcConfig" in built.registration ? storedOidcConfig(built.registration) : null,
+    samlConfig: "samlConfig" in built.registration ? storedSamlConfig(built.registration) : null,
+  });
+  return added === "added"
+    ? { ok: true, providerId: input.providerId }
+    : { ok: false, problem: "id-taken" };
 }
 
 /**

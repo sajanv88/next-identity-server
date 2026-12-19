@@ -2,6 +2,7 @@
 // configuration (PGlite). The issuer and DNS are played by stubs.
 
 import {
+  createOrganization,
   getOrganization,
   getSsoProvider,
   listOrganizationActions,
@@ -19,6 +20,7 @@ import { parseForm } from "@/shared/validation/field-errors";
 import { AddOidcProviderSchema, domainList, ProviderSettingsSchema } from "./schemas/sso-provider";
 import {
   addOidcProvider,
+  addOrganizationProvider,
   addSamlProvider,
   deleteProvider,
   providerView,
@@ -424,5 +426,106 @@ describe("SAML providers", () => {
     expect(
       await replaceSamlMetadata(deps, "globex", { metadataUrl: "", metadataXml: other.metadata }),
     ).toEqual({ ok: false, problem: "metadata-other-idp" });
+  });
+});
+
+describe("a provider added from a setup link", () => {
+  // The setup page can't call the plugin's registration (only admins may), so it writes the row
+  // itself: these hold that row to the one the plugin writes for the same provider.
+  let h: Harness;
+  let deps: SsoAdminDeps;
+  let organizationId: string;
+
+  beforeAll(async () => {
+    h = await createHarness();
+    const email = "admin@localtest.me";
+    await h.auth.api.signUpEmail({ body: { email, password, name: "Admin" } });
+    await h.sql("update users set role = 'admin', email_verified = true where email = $1", [email]);
+    const admin = h.browser("203.0.113.91");
+    await admin.request("POST", "/api/auth/sign-in/email", { json: { email, password } });
+    deps = { call: admin.caller(), db: h.database, env: h.env, fetchIdp: discovery };
+    const made = await createOrganization(h.database, {
+      name: "Setup",
+      createdByClient: "platform",
+      domains: ["setup.example"],
+    });
+    if (made.status !== "created") throw new Error(made.status);
+    organizationId = made.id;
+  });
+
+  async function stored(providerId: string) {
+    const { rows } = await h.sql(
+      "select issuer, oidc_config, saml_config, disabled, user_id, organization_id from sso_providers where provider_id = $1",
+      [providerId],
+    );
+    const row = rows[0] as {
+      issuer: string;
+      oidc_config: string | null;
+      saml_config: string | null;
+      disabled: boolean;
+      user_id: string | null;
+      organization_id: string | null;
+    };
+    return {
+      ...row,
+      oidc_config: row.oidc_config ? (JSON.parse(row.oidc_config) as unknown) : null,
+      saml_config: row.saml_config ? (JSON.parse(row.saml_config) as unknown) : null,
+    };
+  }
+
+  it("stores an OpenID Connect provider as the plugin does, off, for its organization", async () => {
+    const credentials = { issuer, clientId: "acme-client", clientSecret: "first-secret" };
+    await addOidcProvider(deps, { ...credentials, name: "By plugin", domains: ["plugin.example"] });
+    expect(
+      await addOrganizationProvider(deps, organizationId, {
+        protocol: "oidc",
+        providerId: "by-setup",
+        name: "By setup",
+        ...credentials,
+      }),
+    ).toEqual({ ok: true, providerId: "by-setup" });
+
+    const byPlugin = await stored("by-plugin");
+    const bySetup = await stored("by-setup");
+    expect(bySetup.issuer).toBe(byPlugin.issuer);
+    expect(bySetup.oidc_config).toEqual(byPlugin.oidc_config);
+    expect(bySetup).toMatchObject({
+      disabled: true,
+      user_id: null,
+      organization_id: organizationId,
+    });
+
+    expect(
+      await addOrganizationProvider(deps, organizationId, {
+        protocol: "oidc",
+        providerId: "by-setup",
+        name: "Again",
+        ...credentials,
+      }),
+    ).toEqual({ ok: false, problem: "id-taken" });
+  });
+
+  it("stores a SAML provider as the plugin does", async () => {
+    const IDP = "https://idp.setup.example";
+    const { metadata } = await createSamlIdp({ entityId: IDP, ssoUrl: `${IDP}/sso` });
+    const source = { metadataUrl: "", metadataXml: metadata };
+    await addSamlProvider(deps, {
+      name: "Plugin SAML",
+      domains: ["plugin-saml.example"],
+      ...source,
+    });
+    await addOrganizationProvider(deps, organizationId, {
+      protocol: "saml",
+      providerId: "setup-saml",
+      name: "Setup SAML",
+      ...source,
+    });
+    // Its entity ID carries its own id; everything else is the same.
+    const byPlugin = await stored("plugin-saml");
+    const bySetup = await stored("setup-saml");
+    expect(JSON.stringify(bySetup.saml_config).replaceAll("setup-saml", "plugin-saml")).toBe(
+      JSON.stringify(byPlugin.saml_config),
+    );
+    expect(bySetup.issuer).toBe(byPlugin.issuer.replace("plugin-saml", "setup-saml"));
   });
 });

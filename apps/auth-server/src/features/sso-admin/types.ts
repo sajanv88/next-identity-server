@@ -10,6 +10,7 @@ export type SsoProblem =
   | "metadata-missing"
   | "metadata-other-idp"
   | "domain-taken"
+  | "id-taken"
   | "not-found"
   | "changed"
   | "confirmation"
