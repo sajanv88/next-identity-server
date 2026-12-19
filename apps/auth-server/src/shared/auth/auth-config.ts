@@ -24,6 +24,7 @@ import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
 import { accountPolicy } from "./account-policy";
+import { authMethodClaims, authMethodsOf } from "./auth-methods";
 import { AUTH_PAGES } from "./auth-pages";
 import { CAPTCHA_ENDPOINTS } from "./captcha";
 import { clientMetadataDocuments } from "./client-metadata";
@@ -231,11 +232,22 @@ export function createAuth({
     },
 
     session: {
-      // The company identity provider a session came through (single-sign-on.ts).
-      additionalFields: { ssoProviderId: { type: "string", input: false, required: false } },
+      // The company identity provider a session came through (single-sign-on.ts), and how it
+      // signed in (auth-methods.ts).
+      additionalFields: {
+        ssoProviderId: { type: "string", input: false, required: false },
+        authMethods: { type: "string", input: false, required: false },
+      },
     },
     databaseHooks: {
-      session: { create: { before: ssoSessionPolicy } },
+      session: {
+        create: {
+          before: async (session, context) => {
+            const data = (await ssoSessionPolicy(session, context))?.data ?? session;
+            return { data: { ...data, authMethods: authMethodsOf(context) } };
+          },
+        },
+      },
       // Reads nothing: it runs inside the sign-up's transaction.
       user: {
         create: {
@@ -454,6 +466,8 @@ export function createAuth({
       pushedAuthorizationRequests(database),
       // Token exchange (RFC 8693), for clients whose policy allows it (token-exchange.ts).
       tokenExchange(),
+      // auth_methods and sso_org in ID tokens (auth-methods.ts).
+      authMethodClaims(database),
       // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
       ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
       // What a dynamically registered client may ask tokens for: the MCP servers.
