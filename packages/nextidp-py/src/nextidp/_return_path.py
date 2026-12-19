@@ -45,6 +45,15 @@ def login_hint_from(value: str | None) -> str | None:
     return None if any(unicodedata.category(c) == "Cc" for c in hint) else hint
 
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def organization_from(value: str | None) -> str | None:
+    """``organization``: a UUID, as Next-Identity Server keeps organizations; else None."""
+    organization = (value or "").strip()
+    return organization.lower() if _UUID.fullmatch(organization) else None
+
+
 _UI_LOCALES_MAX = 10
 _LANGUAGE_TAG_MAX = 35
 _LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", re.ASCII)

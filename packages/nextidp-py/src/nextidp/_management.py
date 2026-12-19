@@ -130,7 +130,17 @@ class Organization:
     id: str
     name: str
     domains: tuple[OrganizationDomain, ...]
+    require_sso: bool
+    """Its managed accounts must sign in through its company sign-in, once that's on."""
     created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SetupLink:
+    """A single-use link for the organization's own admin to set up its company sign-in."""
+
+    url: str
+    expires_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,7 +264,15 @@ def _organization(record: dict[str, object]) -> Organization:
         id=str(record.get("id")),
         name=str(record.get("name")),
         domains=tuple(domains),
+        require_sso=record.get("requireSso") is True,
         created_at=_required_moment(record.get("createdAt")),
+    )
+
+
+def setup_link_of(data: object) -> SetupLink:
+    record = _record(data)
+    return SetupLink(
+        url=str(record.get("url")), expires_at=_required_moment(record.get("expiresAt"))
     )
 
 

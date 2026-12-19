@@ -23,6 +23,7 @@ from nextidp._management import (
     Organization,
     OrganizationAccountPage,
     OrganizationDomain,
+    SetupLink,
 )
 from nextidp._sync.management import Management, Organizations
 
@@ -45,4 +46,5 @@ __all__ = [
     "OrganizationAccountPage",
     "OrganizationDomain",
     "Organizations",
+    "SetupLink",
 ]

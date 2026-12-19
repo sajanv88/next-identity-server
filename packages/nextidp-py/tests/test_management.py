@@ -19,12 +19,14 @@ from nextidp.management import (
     READ_SCOPE,
     Management,
     ManagementError,
+    SetupLink,
 )
 from tests.fake_issuer import API_CLIENT_ID, API_CLIENT_SECRET, ISSUER, FakeIssuer, form_of
 
 API = f"{ISSUER}/api/auth/management"
 USER_ID = "6f1c1a1e-2b3c-4d5e-8f90-123456789abc"
 ORG_ID = "0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b"
+EXPIRES = "2026-12-21T10:00:00.000Z"
 SETTINGS: dict[str, object] = {
     "issuer": ISSUER,
     "client_id": API_CLIENT_ID,
@@ -63,6 +65,7 @@ def acme() -> dict[str, object]:
                 },
             }
         ],
+        "requireSso": False,
         "createdAt": "2026-12-19T12:00:00.000Z",
     }
 
@@ -126,13 +129,17 @@ class FakeManagement:
         account = self.user("ada@acme.example")
         if path == "/organizations":
             return httpx.Response(201, json={"organization": acme()})
-        if path.endswith("/verify-domains"):
-            return httpx.Response(200, json={"organization": acme(), "missing": ["acme.test"]})
-        if path.endswith("/delete"):
-            return httpx.Response(200, json={"deleted": True})
-        if path.endswith("/accounts"):
-            listed = {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}
-            return httpx.Response(200, json=listed)
+        link = {"url": "https://auth.example.test/setup?token=nsl_x", "expiresAt": EXPIRES}
+        by_ending: dict[str, tuple[int, object]] = {
+            "/verify-domains": (200, {"organization": acme(), "missing": ["acme.test"]}),
+            "/delete": (200, {"deleted": True}),
+            "/settings": (200, {"organization": {**acme(), "requireSso": True}}),
+            "/setup-link": (201, link),
+            "/accounts": (200, {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}),
+        }
+        for ending, (status, body) in by_ending.items():
+            if path.endswith(ending):
+                return httpx.Response(status, json=body)
         if "/accounts" in path:
             return httpx.Response(200, json={"account": account})
         return httpx.Response(200, json={"organization": acme()})
@@ -307,6 +314,14 @@ class TestOrganizations:
             check = await organizations.verify_domains(ORG_ID)
             assert check.missing == ("acme.test",)
             assert await organizations.get(ORG_ID) == made
+            assert not made.require_sso
+            changed = await organizations.settings(ORG_ID, require_sso=True)
+            assert changed.require_sso
+            link = await organizations.setup_link(ORG_ID, acting_user="platform-user-7")
+            assert link == SetupLink(
+                url="https://auth.example.test/setup?token=nsl_x",
+                expires_at=datetime(2026, 12, 21, 10, tzinfo=UTC),
+            )
             assert await organizations.delete(ORG_ID)
         base = f"/organizations/{ORG_ID}"
         assert [(call.method, call.path, call.body, call.acting_user) for call in api.calls] == [
@@ -320,6 +335,8 @@ class TestOrganizations:
             ("POST", f"{base}/domains", {"domains": ["acme.example", "acme.test"]}, None),
             ("POST", f"{base}/verify-domains", {}, None),
             ("GET", base, None, None),
+            ("POST", f"{base}/settings", {"requireSso": True}, None),
+            ("POST", f"{base}/setup-link", {}, "platform-user-7"),
             ("POST", f"{base}/delete", {}, None),
         ]
         assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_MANAGE_SCOPE]

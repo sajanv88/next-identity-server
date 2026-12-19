@@ -30,7 +30,13 @@ from nextidp._cookies import (
 )
 from nextidp._pkce import challenge_for, random_token
 from nextidp._protocol import Client, Discovery, TokenResponse
-from nextidp._return_path import login_hint_from, prompt_from, safe_path, ui_locales_from
+from nextidp._return_path import (
+    login_hint_from,
+    organization_from,
+    prompt_from,
+    safe_path,
+    ui_locales_from,
+)
 from nextidp._sealed import Sealer
 from nextidp._session import (
     FLOW_MAX_AGE,
@@ -212,18 +218,22 @@ class SignIn:
         reauthenticate: bool = True,
         login_hint: str | None = None,
         ui_locales: str | Sequence[str] | None = None,
+        organization: str | None = None,
     ) -> str:
         """The path that starts a sign-in and returns to ``return_to`` (a path of this app).
         ``reauthenticate=False`` is for a "Create account" link, which mustn't ask for a
         password again after a sign-out. ``login_hint`` names who is signing in, usually their
         email: Next-Identity Server sends someone whose company signs them in straight there.
-        ``ui_locales`` are the languages to show sign-in in, best first.
+        ``ui_locales`` are the languages to show sign-in in, best first. ``organization`` is
+        the platform's id of the organization someone is signing in to: the sign-in page shows
+        its name and its company sign-in first.
         """
         query: dict[str, str] = {}
         safe = safe_path(return_to)
         allowed = prompt_from(prompt)
         hint = login_hint_from(login_hint)
         languages = ui_locales_from(ui_locales)
+        named = organization_from(organization)
         if safe:
             query["returnTo"] = safe
         if allowed:
@@ -232,6 +242,8 @@ class SignIn:
             query["login_hint"] = hint
         if languages:
             query["ui_locales"] = languages
+        if named:
+            query["organization"] = named
         if not reauthenticate:
             query["reauthenticate"] = "false"
         login = f"{self.config.base_path}/login"
@@ -300,6 +312,9 @@ class SignIn:
         languages = ui_locales_from(query.get("ui_locales"))
         if languages:
             parameters["ui_locales"] = languages
+        organization = organization_from(query.get("organization"))
+        if organization:
+            parameters["organization"] = organization
         authorize = discovery.authorization_endpoint
         setting = self.config.pushed_authorization
         push = discovery.pushed_authorization_request_endpoint if setting is not False else None
