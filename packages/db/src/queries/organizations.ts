@@ -4,12 +4,22 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
   isNull,
+  ne,
   notInArray,
   TransactionRollbackError,
 } from "drizzle-orm";
 import type { Executor } from "../executor";
-import { organizationDomains, organizations, ssoProviders } from "../schema";
+import {
+  type OrganizationActionKind,
+  organizationActions,
+  organizationDomains,
+  organizationSettings,
+  organizations,
+  ssoProviders,
+  users,
+} from "../schema";
 
 // Organizations: a customer company's identity side (its name, the email domains it proved it
 // owns, its SSO providers). Members and roles are the platform's, never here. A provider's own
@@ -329,4 +339,202 @@ export async function deleteOrphanOrganization(db: Executor, id: string): Promis
     .where(and(eq(organizations.id, id), isNull(organizations.createdByClient)))
     .returning({ id: organizations.id });
   return deleted.length > 0;
+}
+
+/** The domains it has proven, sorted: what makes an account one it manages. */
+export async function verifiedDomainsOf(db: Executor, organizationId: string): Promise<string[]> {
+  const rows = await db
+    .select({ domain: organizationDomains.domain })
+    .from(organizationDomains)
+    .where(
+      and(
+        eq(organizationDomains.organizationId, organizationId),
+        isNotNull(organizationDomains.verifiedAt),
+      ),
+    )
+    .orderBy(organizationDomains.domain);
+  return rows.map((row) => row.domain);
+}
+
+export async function renameOrganization(db: Executor, id: string, name: string): Promise<boolean> {
+  const updated = await db
+    .update(organizations)
+    .set({ name })
+    .where(eq(organizations.id, id))
+    .returning({ id: organizations.id });
+  return updated.length > 0;
+}
+
+/**
+ * Deletes the organization and its domains. Refused while a provider still signs in for it:
+ * deleting a provider also deletes its accounts and ends its sessions, which the caller does
+ * first (features/sso-admin's deleteSsoProvider), so nothing goes without that.
+ */
+export async function deleteOrganization(
+  db: Executor,
+  id: string,
+): Promise<"deleted" | "not-found" | "has-providers"> {
+  const [provider] = await db
+    .select({ id: ssoProviders.id })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.organizationId, id))
+    .limit(1);
+  if (provider) return "has-providers";
+  const deleted = await db
+    .delete(organizations)
+    .where(eq(organizations.id, id))
+    .returning({ id: organizations.id });
+  return deleted.length > 0 ? "deleted" : "not-found";
+}
+
+/** Takes one domain off the organization, verified or not, and off its providers' copy. */
+export async function removeOrganizationDomain(
+  db: Executor,
+  organizationId: string,
+  domain: string,
+): Promise<boolean> {
+  const removed = await db
+    .delete(organizationDomains)
+    .where(
+      and(
+        eq(organizationDomains.organizationId, organizationId),
+        eq(organizationDomains.domain, domain),
+      ),
+    )
+    .returning({ id: organizationDomains.id });
+  if (removed.length === 0) return false;
+  const [left] = await db
+    .select({ total: count() })
+    .from(organizationDomains)
+    .where(eq(organizationDomains.organizationId, organizationId));
+  if ((left?.total ?? 0) > 0) {
+    await syncProviders(db, organizationId);
+  } else {
+    // No domain left: its providers sign nobody in until it has one again.
+    await db
+      .update(ssoProviders)
+      .set({ domainVerified: false })
+      .where(eq(ssoProviders.organizationId, organizationId));
+  }
+  return true;
+}
+
+export type NewOrganizationAction = {
+  organizationId: string;
+  action: OrganizationActionKind;
+  actor: { userId: string; clientId?: undefined } | { clientId: string; userId?: undefined };
+  actingUser?: string | undefined;
+  /** Fixed words, domain names and client ids only. */
+  detail?: string | undefined;
+};
+
+export async function recordOrganizationAction(
+  db: Executor,
+  { organizationId, action, actor, actingUser, detail }: NewOrganizationAction,
+): Promise<void> {
+  await db.insert(organizationActions).values({
+    organizationId,
+    action,
+    actorUserId: actor.userId ?? null,
+    actorClientId: actor.clientId ?? null,
+    actingUser: actingUser ?? null,
+    detail: detail ?? null,
+  });
+}
+
+export type OrganizationActionEntry = {
+  id: string;
+  action: OrganizationActionKind;
+  detail: string | null;
+  actorName: string | null;
+  actorClientId: string | null;
+  actingUser: string | null;
+  createdAt: Date;
+};
+
+/** What was done to the organization, newest first (at most 100). */
+export async function listOrganizationActions(
+  db: Executor,
+  organizationId: string,
+  limit = 20,
+): Promise<OrganizationActionEntry[]> {
+  return db
+    .select({
+      id: organizationActions.id,
+      action: organizationActions.action,
+      detail: organizationActions.detail,
+      actorName: users.name,
+      actorClientId: organizationActions.actorClientId,
+      actingUser: organizationActions.actingUser,
+      createdAt: organizationActions.createdAt,
+    })
+    .from(organizationActions)
+    .leftJoin(users, eq(users.id, organizationActions.actorUserId))
+    .where(eq(organizationActions.organizationId, organizationId))
+    .orderBy(desc(organizationActions.createdAt), desc(organizationActions.id))
+    .limit(Math.min(limit, 100));
+}
+
+/** The platform's client id, as an admin chose it; null while none is. */
+export async function getPlatformClientId(db: Executor): Promise<string | null> {
+  const [row] = await db
+    .select({ platformClientId: organizationSettings.platformClientId })
+    .from(organizationSettings)
+    .limit(1);
+  return row?.platformClientId ?? null;
+}
+
+/** How many organizations the platform made, whichever client it used. */
+export async function countPlatformOrganizations(db: Executor): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(organizations)
+    .where(isNotNull(organizations.createdByClient));
+  return row?.total ?? 0;
+}
+
+/**
+ * Makes `clientId` the platform, or none. The platform's organizations go with it: each one a
+ * client made moves to the new client, and the move is in its history (the old client as the
+ * detail), so the platform keeps its organizations when it changes its credentials.
+ */
+export async function setPlatformClient(
+  db: Executor,
+  { clientId, updatedBy }: { clientId: string | null; updatedBy: string },
+): Promise<{ moved: number }> {
+  return db.transaction(async (tx) => {
+    await tx
+      .insert(organizationSettings)
+      .values({ id: 1, platformClientId: clientId, updatedBy })
+      .onConflictDoUpdate({
+        target: organizationSettings.id,
+        set: { platformClientId: clientId, updatedBy, updatedAt: new Date() },
+      });
+    if (clientId === null) return { moved: 0 };
+    const moving = await tx
+      .select({ id: organizations.id, from: organizations.createdByClient })
+      .from(organizations)
+      .where(
+        and(isNotNull(organizations.createdByClient), ne(organizations.createdByClient, clientId)),
+      );
+    if (moving.length === 0) return { moved: 0 };
+    await tx
+      .update(organizations)
+      .set({ createdByClient: clientId, updatedAt: new Date() })
+      .where(
+        inArray(
+          organizations.id,
+          moving.map(({ id }) => id),
+        ),
+      );
+    await tx.insert(organizationActions).values(
+      moving.map(({ id, from }) => ({
+        organizationId: id,
+        action: "organization.platform_change" as const,
+        actorUserId: updatedBy,
+        detail: from,
+      })),
+    );
+    return { moved: moving.length };
+  });
 }

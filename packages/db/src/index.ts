@@ -63,6 +63,7 @@ export {
   findOAuthClientsByName,
   getOAuthClient,
   getOAuthClientPublicInfo,
+  listAdminServiceClients,
   listOAuthClients,
   type OAuthClientPublicInfo,
   type OAuthClientRegistration,
@@ -77,16 +78,27 @@ export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
 export {
   claimedDomains,
   countOrganizations,
+  countPlatformOrganizations,
   createOrganization,
+  deleteOrganization,
   deleteOrphanOrganization,
   getOrganization,
+  getPlatformClientId,
   linkSsoProvider,
+  listOrganizationActions,
   listOrganizations,
   markOrganizationDomainsVerified,
+  type NewOrganizationAction,
+  type OrganizationActionEntry,
   type OrganizationDomainState,
   type OrganizationSummary,
   organizationOfProvider,
+  recordOrganizationAction,
+  removeOrganizationDomain,
+  renameOrganization,
   setOrganizationDomains,
+  setPlatformClient,
+  verifiedDomainsOf,
 } from "./queries/organizations";
 export {
   type ClientOrigin,
@@ -146,7 +158,11 @@ export type {
   ManagementRequestStatus,
 } from "./schema/management-requests";
 export type { OAuthClient } from "./schema/oauth-clients";
-export type { Organization, OrganizationDomain } from "./schema/organizations";
+export type {
+  Organization,
+  OrganizationActionKind,
+  OrganizationDomain,
+} from "./schema/organizations";
 export type { Session } from "./schema/sessions";
 export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";

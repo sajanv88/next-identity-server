@@ -1,6 +1,14 @@
 import { BriefcaseIcon } from "@nuvui/icons";
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   Empty,
   EmptyDescription,
   EmptyMedia,
@@ -18,10 +26,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Fragment } from "react";
 import * as v from "valibot";
+import { env } from "@/shared/config/env";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageNumberSchema } from "@/shared/validation/paging";
-import { listOrganizationsForAdmin, ORGANIZATIONS_PATH } from "../server/organizations";
+import {
+  listOrganizationsForAdmin,
+  ORGANIZATIONS_PATH,
+  type PlatformView,
+  platformView,
+} from "../server/organizations";
+import { PlatformForm } from "./platform-form/platform-form";
+import { RemoveDomainButton } from "./remove-domain-button";
+import "./organizations-screen.scss";
 
 /** The address of a page of the list; page 1 is the list's own. */
 function organizationsPageHref(page: number) {
@@ -30,11 +47,28 @@ function organizationsPageHref(page: number) {
     : (ORGANIZATIONS_PATH as typeof ORGANIZATIONS_PATH);
 }
 
-function domainsText(domains: OrganizationSummary["domains"]): string {
-  if (domains.length === 0) return "No domains";
-  return domains
-    .map(({ domain, verified }) => `${domain} (${verified ? "verified" : "not verified"})`)
-    .join(", ");
+/** Its domains, each with its status and a deployment admin's way to take it away. */
+function Domains({ organization }: { organization: OrganizationSummary }) {
+  if (organization.domains.length === 0) return <ItemDescription>No domains</ItemDescription>;
+  return (
+    <ul className="organizations-screen__domains" aria-label={`${organization.name}'s domains`}>
+      {organization.domains.map(({ domain, verified }) => (
+        <li key={domain} className="organizations-screen__domain">
+          <span className="organizations-screen__domain-name">{domain}</span>
+          {verified ? (
+            <Badge intent="success">Verified</Badge>
+          ) : (
+            <Badge intent="warning">Not verified</Badge>
+          )}
+          <RemoveDomainButton
+            organizationId={organization.id}
+            organizationName={organization.name}
+            domain={domain}
+          />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Its SSO providers, each a link to its page: a plain row may hold links, a link row may not. */
@@ -54,6 +88,72 @@ function Providers({ providers }: { providers: OrganizationSummary["providers"] 
   );
 }
 
+const CLIENTS_PAGE = "/admin/clients" as Route;
+
+/** Why the chosen client can't use the organization API yet, if it can't. */
+function platformProblems({ current, candidates }: PlatformView): string[] {
+  if (current === null) return [];
+  const chosen = candidates.find((client) => client.clientId === current);
+  if (!chosen) return ["It isn't a service the admins made any more."];
+  return [
+    ...(chosen.disabled ? ["It's disabled."] : []),
+    ...(chosen.linked ? [] : ["It can't ask for tokens for the management API."]),
+    ...(chosen.missingScopes.length > 0
+      ? [`It isn't given ${chosen.missingScopes.join(" and ")}.`]
+      : []),
+  ];
+}
+
+/** Which service is the platform, when the deployment serves the organization API. */
+async function PlatformSection() {
+  const { oauth } = env();
+  if (!oauth.organizationApi || !oauth.managementResource) {
+    return (
+      <Alert intent="info" role="note">
+        <AlertTitle>The organization API is off</AlertTitle>
+        <AlertDescription>
+          The deployment turns it on with ORGANIZATION_API=true and MANAGEMENT_API=true. Then you
+          choose here which service is your platform.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  const view = await platformView(oauth.managementResource);
+  const problems = platformProblems(view);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle asChild>
+          <h2>The platform</h2>
+        </CardTitle>
+        <CardDescription>
+          The one service that may use the organization API: it creates organizations, sets their
+          domains and manages the accounts at them.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="organizations-screen__platform">
+        {problems.length > 0 ? (
+          <Alert intent="warning">
+            <AlertTitle>The platform can't use the organization API yet</AlertTitle>
+            <AlertDescription>
+              {problems.join(" ")} Change that on <Link href={CLIENTS_PAGE}>OIDC clients</Link>.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+        {view.candidates.length > 0 ? (
+          <PlatformForm {...view} />
+        ) : (
+          <p className="organizations-screen__note">
+            There's no service yet. Add one on <Link href={CLIENTS_PAGE}>OIDC clients</Link>, with
+            the management API and the organizations:manage and organizations:accounts scopes, then
+            choose it here.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
  * /admin/organizations: the companies this server knows, read only. Their members and roles
  * are the platform's; here are their domains and their company sign-in. Checks the admin itself.
@@ -69,6 +169,7 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
         title="Organizations"
         description="Customer companies: the email domains each has proven it owns, and its company sign-in. Their members and roles are kept in the platform."
       />
+      <PlatformSection />
       {organizations.length > 0 ? (
         <>
           <ItemGroup variant="outline" aria-label="Organizations">
@@ -76,10 +177,10 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
               <Item key={organization.id}>
                 <ItemContent>
                   <ItemTitle>{organization.name}</ItemTitle>
-                  <ItemDescription>{domainsText(organization.domains)}</ItemDescription>
                   <ItemDescription>
                     <Providers providers={organization.providers} />
                   </ItemDescription>
+                  <Domains organization={organization} />
                 </ItemContent>
                 <ItemActions>
                   {organization.createdByClient ? (

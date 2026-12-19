@@ -105,6 +105,7 @@ describe("the example MCP server's client", () => {
         apiScopes: ["orders:read"],
         mcpClientHosts: { allowed: "none" },
         clientRegistration: "open",
+        organizationApi: false,
       },
     });
     await seed(h.auth, h.database, input);

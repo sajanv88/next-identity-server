@@ -1,5 +1,18 @@
-import { index, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  foreignKey,
+  index,
+  pgEnum,
+  smallint,
+  snakeCase,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createdAt, timestamptz, updatedAt } from "./_columns";
+import { oauthClients } from "./oauth-clients";
+import { users } from "./users";
 
 // A customer company, as far as identity goes: its name, the email domains it has proven it
 // owns, and (through sso_providers.organization_id) its company sign-in. Who belongs to it, and
@@ -46,5 +59,60 @@ export const organizationDomains = snakeCase.table(
   ],
 );
 
+// What was done to an organization itself, and by whom. A closed set, like admin_actions'.
+export const organizationActionKind = pgEnum("organization_action_kind", [
+  "organization.create",
+  "organization.rename",
+  "organization.domains",
+  "organization.domains_verified",
+  "organization.domain_remove",
+  "organization.delete",
+  "organization.platform_change",
+]);
+
+// The audit log of changes to organizations: the platform's, through the organization API, and
+// a deployment admin's. Rows are only ever added, and outlive the organization (no foreign key).
+export const organizationActions = snakeCase.table(
+  "organization_actions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: uuid().notNull(),
+    action: organizationActionKind().notNull(),
+    actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    actorClientId: text(),
+    // The platform's own user who asked, as the platform said.
+    actingUser: text(),
+    // Fixed words, domain names and client ids only, never text someone typed.
+    detail: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("organization_actions_organization_id_created_at_idx").on(t.organizationId, t.createdAt),
+  ],
+);
+
+// Which service client is the platform, as an admin chose it on /admin/organizations: one row
+// (id is always 1). With no row, or no client, the organization API answers nobody.
+export const organizationSettings = snakeCase.table(
+  "organization_settings",
+  {
+    id: smallint().primaryKey().default(1),
+    platformClientId: text(),
+    updatedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check("organization_settings_single_row", sql`${t.id} = 1`),
+    // A deleted client is no platform any more.
+    foreignKey({
+      name: "organization_settings_platform_client_id_fkey",
+      columns: [t.platformClientId],
+      foreignColumns: [oauthClients.clientId],
+    }).onDelete("set null"),
+  ],
+);
+
 export type Organization = typeof organizations.$inferSelect;
 export type OrganizationDomain = typeof organizationDomains.$inferSelect;
+export type OrganizationAction = typeof organizationActions.$inferSelect;
+export type OrganizationActionKind = (typeof organizationActionKind.enumValues)[number];

@@ -1,15 +1,15 @@
 import { OIDC_SCOPES } from "@/shared/auth/auth-config";
 import type { OAuthApiConfig } from "@/shared/config/env-schema";
-import { MANAGEMENT_SCOPE_PREFIX } from "@/shared/config/management";
+import { isServiceOnlyScope } from "@/shared/config/management";
 import type { FieldErrors } from "@/shared/validation/field-errors";
 import type { ApiChoices, ClientKind } from "../types";
 
 // Which APIs (OAUTH_RESOURCES) and API scopes (OAUTH_API_SCOPES) a client made on the admin
 // screen may have. The same rules as the provisioning file's (scripts/provision-core.ts): only
 // what the server offers now, and the management API only for a service, as no person may hold
-// a token for it.
+// a token for it. The same goes for the organization API's scopes.
 
-const isManagementScope = (scope: string) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX);
+const isManagementScope = isServiceOnlyScope;
 
 /** What the form offers, in the order the settings list them. */
 export function apiChoices(oauth: OAuthApiConfig): ApiChoices {

@@ -1,3 +1,4 @@
+import { inArray } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { oauthClientResources } from "../schema/oauth-client-resources";
 import { oauthClients } from "../schema/oauth-clients";
@@ -8,6 +9,7 @@ import {
   findOAuthClientsByName,
   getOAuthClient,
   getOAuthClientPublicInfo,
+  listAdminServiceClients,
   listOAuthClients,
 } from "./oauth-clients";
 
@@ -140,6 +142,32 @@ describe("oauth client queries", () => {
       "https://admin.example.com",
       "https://api.example.com",
     ]);
+  });
+
+  it("listAdminServiceClients lists only the admins' services, by name", async () => {
+    await db.insert(oauthClients).values([
+      {
+        clientId: "svc-b",
+        name: "Billing",
+        redirectUris: [],
+        grantTypes: ["client_credentials"],
+        referenceId: "admins",
+      },
+      {
+        clientId: "svc-a",
+        name: "Accounts",
+        redirectUris: [],
+        grantTypes: ["client_credentials"],
+        referenceId: "admins",
+      },
+      // Registered itself: no owner, so not one an admin can make the platform.
+      { clientId: "svc-self", name: "Self", redirectUris: [], grantTypes: ["client_credentials"] },
+    ]);
+    const services = await listAdminServiceClients(db);
+    expect(services.map((client) => client.clientId)).toEqual(["svc-a", "svc-b"]);
+    await db
+      .delete(oauthClients)
+      .where(inArray(oauthClients.clientId, ["svc-a", "svc-b", "svc-self"]));
   });
 
   it("works inside a transaction (the executor can be tx)", async () => {

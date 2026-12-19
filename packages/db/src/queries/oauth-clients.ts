@@ -1,4 +1,4 @@
-import { asc, count, desc, eq, inArray } from "drizzle-orm";
+import { arrayContains, asc, count, desc, eq, inArray } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { oauthClientResources } from "../schema/oauth-client-resources";
 import { type OAuthClient, oauthClients } from "../schema/oauth-clients";
@@ -97,6 +97,15 @@ export async function getOAuthClient(
 ): Promise<OAuthClientSummary | undefined> {
   const rows = await selectSummaries(db).where(eq(oauthClients.clientId, clientId)).limit(1);
   return (await summaries(db, rows))[0];
+}
+
+/** The services the admins made (client credentials), by name: the clients that may be the platform. */
+export async function listAdminServiceClients(db: Executor): Promise<OAuthClientSummary[]> {
+  const rows = await selectSummaries(db)
+    .where(arrayContains(oauthClients.grantTypes, ["client_credentials"]))
+    .orderBy(asc(oauthClients.name), asc(oauthClients.clientId))
+    .limit(100);
+  return (await summaries(db, rows)).filter((client) => client.origin === "admin");
 }
 
 /** How many clients there are, for paging through listOAuthClients. */

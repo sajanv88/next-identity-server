@@ -1,0 +1,387 @@
+// The organization API through the real createAuth() configuration and the provisioning script:
+// the platform's own client manages its organizations and their domains, and acts at once on
+// the accounts they manage, and on nothing else. DNS is played by a stub.
+import { randomUUID } from "node:crypto";
+import { setPlatformClient } from "@repo/db";
+import { beforeAll, describe, expect, it } from "vitest";
+import { parseProvisionFile, provision } from "../../../scripts/provision-core";
+import { MANAGEMENT_SCOPES, managementResource, ORGANIZATION_SCOPES } from "../config/management";
+import { organizationDomainRecord } from "./organization-domains";
+import { BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
+
+type Harness = Awaited<ReturnType<typeof createHarness>>;
+type Credentials = { clientId: string; secret: string };
+
+const management = managementResource(BASE_URL);
+const scopes = [
+  MANAGEMENT_SCOPES.read,
+  MANAGEMENT_SCOPES.manage,
+  ORGANIZATION_SCOPES.manage,
+  ORGANIZATION_SCOPES.accounts,
+];
+const oauth = testOAuth({
+  resources: [management],
+  apiScopes: scopes,
+  managementResource: management,
+  organizationApi: true,
+});
+const adminEmail = "ops@localtest.me";
+const password = "correct horse battery staple";
+const all = `${ORGANIZATION_SCOPES.manage} ${ORGANIZATION_SCOPES.accounts}`;
+
+const clients = [
+  { type: "machine", name: "Platform", scopes, resources: [management] },
+  // Same scopes, another client: refused, whatever it holds.
+  { type: "machine", name: "Impostor", scopes, resources: [management] },
+];
+
+/** What the API answers, loosely: each test reads the part it asked for. */
+type Body = {
+  error: string;
+  organization: {
+    id: string;
+    name: string;
+    domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
+  };
+  missing: string[];
+  accounts: { email: string }[];
+  account: Record<string, unknown>;
+  total: number;
+  deleted: boolean;
+};
+
+function basic({ clientId, secret }: Credentials) {
+  return `Basic ${Buffer.from(`${clientId}:${secret}`).toString("base64")}`;
+}
+
+describe("organization API", () => {
+  let h: Harness;
+  const credentials = new Map<string, Credentials>();
+  const txt = new Map<string, string[][]>();
+  const people = new Map<string, string>();
+  let nextIp = 1;
+  let platform: string;
+  let impostor: string;
+
+  const acme = randomUUID();
+  const globex = randomUUID();
+
+  async function request(
+    method: "GET" | "POST",
+    path: string,
+    options: { json?: unknown; form?: Record<string, string>; headers?: Record<string, string> },
+  ) {
+    const headers = new Headers({
+      origin: BASE_URL,
+      "x-forwarded-for": `192.0.2.${nextIp++}, 10.0.0.2`,
+      ...options.headers,
+    });
+    let body: string | undefined;
+    if (options.json !== undefined) {
+      headers.set("content-type", "application/json");
+      body = JSON.stringify(options.json);
+    } else if (options.form) {
+      headers.set("content-type", "application/x-www-form-urlencoded");
+      body = new URLSearchParams(options.form).toString();
+    }
+    const response = await h.auth.handler(
+      new Request(`${BASE_URL}${path}`, { method, headers, ...(body ? { body } : {}) }),
+    );
+    await h.settled();
+    return response;
+  }
+
+  async function token(name: string, scope: string) {
+    const credential = credentials.get(name);
+    if (!credential) throw new Error(`no client ${name}`);
+    const response = await request("POST", "/api/auth/oauth2/token", {
+      form: { grant_type: "client_credentials", resource: management, scope },
+      headers: { authorization: basic(credential) },
+    });
+    const body = (await response.json()) as { access_token?: string };
+    if (!body.access_token) throw new Error(`no token for ${name}`);
+    return body.access_token;
+  }
+
+  async function call(
+    method: "GET" | "POST",
+    path: string,
+    bearer: string,
+    json?: Record<string, unknown>,
+    actingUser?: string,
+  ) {
+    const response = await request(method, `/api/auth/management/organizations${path}`, {
+      ...(json ? { json } : {}),
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        ...(actingUser ? { "x-acting-user": actingUser } : {}),
+      },
+    });
+    const text = await response.text();
+    return {
+      status: response.status,
+      body: (text ? JSON.parse(text) : {}) as Body,
+    };
+  }
+
+  async function signUp(email: string) {
+    const browser = h.browser(`203.0.113.${nextIp++}`);
+    await browser.request("POST", "/api/auth/sign-up/email", {
+      json: { email, password, name: email.split("@")[0] },
+    });
+    await browser.request("GET", linkIn(h.emails.at(-1)));
+    const { rows } = await h.sql("select id from users where email = $1", [email]);
+    people.set(email, (rows[0] as { id: string }).id);
+    return browser;
+  }
+
+  const id = (email: string) => people.get(email) ?? "";
+
+  beforeAll(async () => {
+    h = await createHarness({ oauth }, { resolveTxt: async (name) => txt.get(name) ?? [] });
+    await h.auth.api.signUpEmail({ body: { email: adminEmail, password, name: "Ops" } });
+    await h.sql("update users set role = 'admin', email_verified = true where email = $1", [
+      adminEmail,
+    ]);
+    for (const result of await provision(h.auth, h.database, {
+      adminEmail,
+      file: parseProvisionFile({ clients }),
+      oauth,
+    })) {
+      credentials.set(result.name, {
+        clientId: result.clientId,
+        secret: result.clientSecret ?? "",
+      });
+    }
+    platform = await token("Platform", all);
+    impostor = await token("Impostor", all);
+
+    await signUp("ada@acme.example");
+    await signUp("eu@eu.acme.example");
+    await signUp("bo@elsewhere.example");
+    await h.sql("update users set role = 'admin' where email = 'eu@eu.acme.example'");
+  });
+
+  it("answers nobody until an admin chooses the platform's client", async () => {
+    const before = await call("POST", "", platform, { id: acme, name: "Acme" });
+    expect(before).toMatchObject({ status: 403, body: { error: "not_the_platform" } });
+    const { rows } = await h.sql("select id from users where email = $1", [adminEmail]);
+    await setPlatformClient(h.database, {
+      clientId: credentials.get("Platform")?.clientId ?? "",
+      updatedBy: (rows[0] as { id: string }).id,
+    });
+    // As the Organizations screen does after a change; other replicas within 30 seconds.
+    h.platformClient.clear();
+  });
+
+  it("is for the platform's client only, whatever scopes another holds", async () => {
+    const refused = await call("POST", "", impostor, { id: acme, name: "Acme" });
+    expect(refused).toMatchObject({ status: 403, body: { error: "not_the_platform" } });
+    const partial = await token("Platform", ORGANIZATION_SCOPES.manage);
+    expect((await call("GET", `/${acme}/accounts`, partial)).status).toBe(403);
+  });
+
+  it("creates the platform's organizations under its ids, with their domains", async () => {
+    const made = await call(
+      "POST",
+      "",
+      platform,
+      { id: acme, name: "Acme", domains: ["Acme.example"] },
+      "platform-user-7",
+    );
+    expect(made.status).toBe(201);
+    expect(made.body.organization).toMatchObject({
+      id: acme,
+      name: "Acme",
+      domains: [
+        {
+          domain: "acme.example",
+          verified: false,
+          record: organizationDomainRecord(h.env.betterAuthSecret, acme, "acme.example"),
+        },
+      ],
+    });
+    expect(await call("POST", "", platform, { id: acme, name: "Again" })).toMatchObject({
+      status: 409,
+      body: { error: "exists" },
+    });
+    expect(
+      await call("POST", "", platform, { id: globex, name: "Globex", domains: ["acme.example"] }),
+    ).toMatchObject({ status: 409, body: { error: "domain_taken" } });
+    expect(
+      await call("POST", "", platform, { id: globex, name: "Globex", domains: ["gmail.com"] }),
+    ).toMatchObject({ status: 400, body: { error: "invalid_request" } });
+    expect(
+      (
+        await call("POST", "", platform, {
+          id: globex,
+          name: "Globex",
+          domains: ["globex.example"],
+        })
+      ).status,
+    ).toBe(201);
+    const { rows } = await h.sql(
+      "select action, actor_client_id, acting_user, detail from organization_actions where organization_id = $1",
+      [acme],
+    );
+    expect(rows).toEqual([
+      {
+        action: "organization.create",
+        actor_client_id: credentials.get("Platform")?.clientId,
+        acting_user: "platform-user-7",
+        detail: "acme.example",
+      },
+    ]);
+  });
+
+  it("checks its domains' records and renames it", async () => {
+    const record = organizationDomainRecord(h.env.betterAuthSecret, acme, "acme.example");
+    expect(await call("POST", `/${acme}/verify-domains`, platform)).toMatchObject({
+      status: 200,
+      body: { missing: ["acme.example"] },
+    });
+    txt.set(record.name, [[record.value]]);
+    const verified = await call("POST", `/${acme}/verify-domains`, platform);
+    expect(verified.body).toMatchObject({
+      missing: [],
+      organization: { domains: [{ domain: "acme.example", verified: true }] },
+    });
+    expect(
+      (await call("POST", `/${acme}/rename`, platform, { name: "Acme Inc." })).body.organization
+        .name,
+    ).toBe("Acme Inc.");
+  });
+
+  it("sees only its own organizations", async () => {
+    await h.sql("insert into organizations (id, name) values ($1, 'Made here')", [
+      "00000000-0000-4000-8000-000000000001",
+    ]);
+    expect((await call("GET", "/00000000-0000-4000-8000-000000000001", platform)).status).toBe(404);
+    expect((await call("GET", `/${randomUUID()}`, platform)).status).toBe(404);
+  });
+
+  it("lists and finds the accounts it manages, and no one else", async () => {
+    const list = await call("GET", `/${acme}/accounts`, platform);
+    expect(list.body.accounts.map((a: { email: string }) => a.email).sort()).toEqual([
+      "ada@acme.example",
+      "eu@eu.acme.example",
+    ]);
+    expect(list.body).toMatchObject({ page: 1, pageCount: 1, total: 2 });
+    expect(
+      (await call("GET", `/${acme}/accounts/lookup?email=ADA%40acme.example`, platform)).body
+        .account,
+    ).toMatchObject({ id: id("ada@acme.example"), status: "active" });
+    // A guest, or someone of another organization, is as good as nobody.
+    expect(
+      (await call("GET", `/${acme}/accounts/lookup?id=${id("bo@elsewhere.example")}`, platform))
+        .status,
+    ).toBe(404);
+    expect((await call("GET", `/${globex}/accounts`, platform)).body.total).toBe(0);
+  });
+
+  it("signs a managed account out, disables and enables it at once, and records who asked", async () => {
+    const ada = id("ada@acme.example");
+    const signedOut = await call(
+      "POST",
+      `/${acme}/accounts/sign-out`,
+      platform,
+      { userId: ada },
+      "platform-user-7",
+    );
+    expect(signedOut.status).toBe(200);
+    expect(
+      (await h.sql("select count(*)::int as n from sessions where user_id = $1", [ada])).rows,
+    ).toEqual([{ n: 0 }]);
+
+    const disabled = await call("POST", `/${acme}/accounts/disable`, platform, {
+      userId: ada,
+      reason: "Left the company",
+    });
+    expect(disabled.body.account).toMatchObject({ status: "disabled", disabledUntil: null });
+    expect(h.emails.at(-1)?.to).toBe("ada@acme.example");
+    expect(
+      await call("POST", `/${acme}/accounts/disable`, platform, {
+        userId: ada,
+        until: new Date(Date.now() - 1000).toISOString(),
+      }),
+    ).toMatchObject({ status: 400 });
+
+    expect(
+      (await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).body.account,
+    ).toMatchObject({ status: "active" });
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "not_disabled" } },
+    );
+
+    const { rows } = await h.sql(
+      "select action, organization_id, acting_user from admin_actions where target_user_id = $1 order by created_at",
+      [ada],
+    );
+    expect(rows).toEqual([
+      { action: "user.sign_out", organization_id: acme, acting_user: "platform-user-7" },
+      { action: "user.disable", organization_id: acme, acting_user: null },
+      { action: "user.enable", organization_id: acme, acting_user: null },
+    ]);
+  });
+
+  it("can't lift a disable it didn't make, touch an admin, or a guest", async () => {
+    const ada = id("ada@acme.example");
+    await h.sql("update users set banned = true where id = $1", [ada]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, actor_user_id) select 'user.disable', $1, id from users where email = $2",
+      [ada, adminEmail],
+    );
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    await h.sql("update users set banned = false where id = $1", [ada]);
+
+    expect(
+      await call("POST", `/${acme}/accounts/disable`, platform, {
+        userId: id("eu@eu.acme.example"),
+      }),
+    ).toMatchObject({ status: 403, body: { error: "admin_account" } });
+    expect(
+      (
+        await call("POST", `/${acme}/accounts/disable`, platform, {
+          userId: id("bo@elsewhere.example"),
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it("stops managing an account when the domain goes, and deletes the organization", async () => {
+    expect(
+      (await call("POST", `/${acme}/domains`, platform, { domains: ["acme.dev"] })).body
+        .organization.domains,
+    ).toMatchObject([{ domain: "acme.dev", verified: false }]);
+    expect((await call("GET", `/${acme}/accounts`, platform)).body.total).toBe(0);
+    expect((await call("POST", `/${acme}/delete`, platform)).body).toEqual({ deleted: true });
+    expect((await call("GET", `/${acme}`, platform)).status).toBe(404);
+    const { rows } = await h.sql(
+      "select action from organization_actions where organization_id = $1 order by created_at",
+      [acme],
+    );
+    expect((rows as { action: string }[]).map((row) => row.action)).toEqual([
+      "organization.create",
+      "organization.domains_verified",
+      "organization.rename",
+      "organization.domains",
+      "organization.delete",
+    ]);
+  });
+
+  it("can't be asked for by a person's sign-in", async () => {
+    const response = await request(
+      "GET",
+      `/api/auth/oauth2/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: credentials.get("Platform")?.clientId ?? "",
+        scope: `openid ${ORGANIZATION_SCOPES.accounts}`,
+      })}`,
+      {},
+    );
+    const location = response.headers.get("location") ?? "";
+    expect(response.status === 400 || location.includes("error=")).toBe(true);
+  });
+});

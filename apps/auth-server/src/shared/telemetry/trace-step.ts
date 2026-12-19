@@ -49,6 +49,8 @@ export type AuthFlow =
   | "admin.sso_provider.replace_metadata"
   | "admin.sso_provider.delete"
   | "admin.locales.update"
+  | "admin.organization.domain_remove"
+  | "admin.organization.platform_set"
   | "admin.trusted_origin.add"
   | "admin.trusted_origin.remove"
   | "admin.user.disable"
