@@ -41,13 +41,13 @@ const INITIAL: SetupFormState = { attempt: 0 };
 type Action = (previous: SetupFormState, form: FormData) => Promise<SetupFormState>;
 
 /** What came back: a problem above the form, a notice, or a toast once it's done. */
-function useSetupAction(action: Action, done: string) {
+function useSetupAction(action: Action, done?: string) {
   const [state, run, pending] = useActionState(action, INITIAL);
   const announced = useRef(0);
   useEffect(() => {
     if (state.attempt === announced.current) return;
     announced.current = state.attempt;
-    if (state.done) toast(done, { intent: "success" });
+    if (state.done && done) toast(done, { intent: "success" });
   }, [state, done]);
   return { state, run, pending };
 }
@@ -98,7 +98,7 @@ function Submit({
 }
 
 export function CheckRecordsForm() {
-  const { state, run, pending } = useSetupAction(checkRecordsAction, "Every domain is proven.");
+  const { state, run, pending } = useSetupAction(checkRecordsAction);
   return (
     <Form action={run} className="setup-forms__form">
       <Problems state={state} />
@@ -123,7 +123,7 @@ export function AddProviderForm({
   next: Next;
   organizationName: string;
 }) {
-  const { state, run, pending } = useSetupAction(addProviderAction, "Identity provider added.");
+  const { state, run, pending } = useSetupAction(addProviderAction);
   const [protocol, setProtocol] = useState("oidc");
   const errors = state.errors ?? {};
   const formRef = useRef<HTMLFormElement>(null);
@@ -273,7 +273,7 @@ export function TestSignInForm({ providerId, ready }: { providerId: string; read
 }
 
 export function TurnOnForm({ providerId, ready }: { providerId: string; ready: boolean }) {
-  const { state, run, pending } = useSetupAction(turnOnAction, "Your identity provider is on.");
+  const { state, run, pending } = useSetupAction(turnOnAction);
   return (
     <Form action={run} className="setup-forms__form">
       <input type="hidden" name="providerId" value={providerId} />
