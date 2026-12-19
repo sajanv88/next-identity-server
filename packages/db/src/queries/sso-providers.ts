@@ -139,21 +139,6 @@ export async function findSsoProviderForEmail(
   return found && { providerId: found.providerId, name: found.name, enforced: found.enforced };
 }
 
-/** The providers, other than `except`, that already have one of these domains. */
-export async function ssoProvidersWithDomains(
-  db: Executor,
-  domains: readonly string[],
-  except?: string,
-): Promise<string[]> {
-  const rows = await db
-    .select({ providerId: ssoProviders.providerId, domain: ssoProviders.domain })
-    .from(ssoProviders);
-  return rows
-    .filter((row) => row.providerId !== except)
-    .filter((row) => ssoDomains(row.domain).some((domain) => domains.includes(domain)))
-    .map((row) => row.providerId);
-}
-
 export async function ssoProviderIdTaken(db: Executor, providerId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: ssoProviders.id })
@@ -171,34 +156,6 @@ export async function updateSsoProvider(
     .update(ssoProviders)
     .set(changes)
     .where(eq(ssoProviders.providerId, providerId))
-    .returning({ id: ssoProviders.id });
-  return updated.length > 0;
-}
-
-/** New domains are unverified until their DNS records are checked again. */
-export async function setSsoProviderDomains(
-  db: Executor,
-  providerId: string,
-  domains: readonly string[],
-): Promise<boolean> {
-  const updated = await db
-    .update(ssoProviders)
-    .set({ domain: domains.join(","), domainVerified: false })
-    .where(eq(ssoProviders.providerId, providerId))
-    .returning({ id: ssoProviders.id });
-  return updated.length > 0;
-}
-
-/** Marks the domains verified, unless they changed since they were checked. */
-export async function markSsoProviderDomainsVerified(
-  db: Executor,
-  providerId: string,
-  domains: readonly string[],
-): Promise<boolean> {
-  const updated = await db
-    .update(ssoProviders)
-    .set({ domainVerified: true })
-    .where(and(eq(ssoProviders.providerId, providerId), eq(ssoProviders.domain, domains.join(","))))
     .returning({ id: ssoProviders.id });
   return updated.length > 0;
 }
