@@ -170,6 +170,17 @@ export function SettingsForm({ provider }: { provider: SsoProviderView }) {
         disabled={provider.organization?.fromPlatform === true}
       />
       <Option
+        name="requireTwoFactor"
+        label="Require two-factor"
+        hint={
+          provider.organization?.fromPlatform
+            ? `The platform sets this for ${provider.organization.name}.`
+            : `For ${provider.organization?.name ?? "this organization"}: people at its verified domains must set up two-factor, unless they sign in through its single sign-on.`
+        }
+        defaultChecked={provider.requireTwoFactor}
+        disabled={provider.organization?.fromPlatform === true}
+      />
+      <Option
         name="allowSignUp"
         label="Create accounts on first sign-in"
         hint="Off: only people who already have an account here can sign in through it."

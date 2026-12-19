@@ -20,6 +20,8 @@ import {
   revokeUserOAuthTokens,
   setOrganizationDomains,
   setOrganizationRequireSso,
+  setOrganizationRequireTwoFactor,
+  twoFactorRequiredDomains,
   type UserDetail,
   userStatus,
   verifiedDomainsOf,
@@ -54,6 +56,7 @@ import { organizationDomainRecord, verifyOrganizationDomains } from "./organizat
 import type { PlatformClient } from "./platform-client";
 import { type EndpointContext, parse, refuse, serviceCaller } from "./service-api";
 import { hashSetupSecret, newSetupSecret, SETUP_LINK_HOURS, setupLinkUrl } from "./setup-links";
+import type { TwoFactorDomains } from "./two-factor-domains";
 import { twoFactorRequired } from "./two-factor-policy";
 
 // The organization API (plan_multi_tenant.md): the platform's side of its customers'
@@ -96,7 +99,10 @@ const CreateSchema = v.object({
 });
 
 /** What the organization decides for itself; a setting left out stays as it is. */
-const SettingsSchema = v.object({ requireSso: v.optional(v.boolean()) });
+const SettingsSchema = v.object({
+  requireSso: v.optional(v.boolean()),
+  requireTwoFactor: v.optional(v.boolean()),
+});
 
 const AccountLookupSchema = v.union([
   v.object({ id: IdSchema }),
@@ -125,6 +131,8 @@ export type OrganizationView = {
   name: string;
   /** Its managed accounts must sign in through its SSO, while it has an enabled provider. */
   requireSso: boolean;
+  /** Its managed accounts must have two-factor on, unless they sign in through its SSO. */
+  requireTwoFactor: boolean;
   domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   createdAt: string;
 };
@@ -154,6 +162,8 @@ export type OrganizationApiDeps = {
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
   /** Which client is the platform, as an admin chose it; none answers nobody. */
   platformClient: PlatformClient;
+  /** Cleared after any change, so the two-factor policy sees it at once in this process. */
+  twoFactorDomains: TwoFactorDomains;
   localeSettings: LocaleSettingsCache;
   /** DNS, for checking domains; tests pass a stub. */
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
@@ -161,7 +171,7 @@ export type OrganizationApiDeps = {
 
 /** The organization API's endpoints. Only with ORGANIZATION_API=true; after oauthProvider. */
 export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
-  const { env, database, sendEmail, platformClient, localeSettings } = deps;
+  const { env, database, sendEmail, platformClient, twoFactorDomains, localeSettings } = deps;
   const caller = serviceCaller(managementResource(env.betterAuthUrl));
 
   /** The platform's client, with the scope, and who it says asked. */
@@ -193,6 +203,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
       id: organization.id,
       name: organization.name,
       requireSso: organization.requireSso,
+      requireTwoFactor: organization.requireTwoFactor,
       domains: organization.domains.map(({ domain, verified }) => ({
         domain,
         verified,
@@ -214,6 +225,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
     who: { clientId: string; actingUser: string | undefined },
     detail?: string,
   ) {
+    twoFactorDomains.clear();
     return recordOrganizationAction(database, {
       organizationId,
       action,
@@ -313,10 +325,19 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
       organizationSettings: createAuthEndpoint(`${base}/:id/settings`, json, async (ctx) => {
         const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
         const organization = await own(who.clientId, ctx.params.id);
-        const { requireSso } = parse(SettingsSchema, ctx.body);
+        const { requireSso, requireTwoFactor } = parse(SettingsSchema, ctx.body);
         if (requireSso !== undefined && requireSso !== organization.requireSso) {
           await setOrganizationRequireSso(database, organization.id, requireSso);
           await audit(organization.id, "organization.require_sso", who, requireSso ? "on" : "off");
+        }
+        if (requireTwoFactor !== undefined && requireTwoFactor !== organization.requireTwoFactor) {
+          await setOrganizationRequireTwoFactor(database, organization.id, requireTwoFactor);
+          await audit(
+            organization.id,
+            "organization.require_two_factor",
+            who,
+            requireTwoFactor ? "on" : "off",
+          );
         }
         return ctx.json({ organization: await fresh(organization.id) });
       }),
@@ -563,6 +584,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             });
             const required = twoFactorRequired(user, {
               requiredForAdmins: env.twoFactorRequiredForAdmins,
+              requiredDomains: await twoFactorRequiredDomains(database),
             });
             sendEmail(
               user.email,

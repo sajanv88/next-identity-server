@@ -4,6 +4,7 @@ import {
   getPlatformClientId,
   syncSelfRegisteredClientResources,
   trustedOriginValues,
+  twoFactorRequiredDomains,
 } from "@repo/db";
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
@@ -12,6 +13,12 @@ import { type Auth, createAuth } from "./auth-config";
 import { scheduleUnusedRegistrationCleanup } from "./client-registration";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
+import {
+  createTwoFactorDomains,
+  type TwoFactorDomains,
+  twoFactorPolicyOf,
+} from "./two-factor-domains";
+import type { TwoFactorPolicy } from "./two-factor-policy";
 
 export type { Auth } from "./auth-config";
 
@@ -22,9 +29,11 @@ let instance: Auth | undefined;
 // the API's stale. One per process, on globalThis, under a key nothing else uses.
 const ADDED_ORIGINS_KEY = Symbol.for("auth-server.added-origins");
 const PLATFORM_CLIENT_KEY = Symbol.for("auth-server.platform-client");
+const TWO_FACTOR_DOMAINS_KEY = Symbol.for("auth-server.two-factor-domains");
 const processWide = globalThis as typeof globalThis & {
   [ADDED_ORIGINS_KEY]?: AddedOrigins;
   [PLATFORM_CLIENT_KEY]?: PlatformClient;
+  [TWO_FACTOR_DOMAINS_KEY]?: TwoFactorDomains;
 };
 
 /**
@@ -43,6 +52,19 @@ export function getPlatformClient(): PlatformClient {
   return processWide[PLATFORM_CLIENT_KEY];
 }
 
+/** The domains whose managed accounts must have two-factor; changing the setting clears it. */
+export function getTwoFactorDomains(): TwoFactorDomains {
+  processWide[TWO_FACTOR_DOMAINS_KEY] ??= createTwoFactorDomains(() =>
+    twoFactorRequiredDomains(db),
+  );
+  return processWide[TWO_FACTOR_DOMAINS_KEY];
+}
+
+/** The two-factor policy now, for this server's pages and actions. */
+export function getTwoFactorPolicy(): Promise<TwoFactorPolicy> {
+  return twoFactorPolicyOf(env().twoFactorRequiredForAdmins, getTwoFactorDomains());
+}
+
 /**
  * The app's Better Auth instance, created on first use. Not at import: `next build` loads route
  * modules, and must never need runtime secrets or a database.
@@ -57,6 +79,7 @@ export function getAuth(): Auth {
       addedOrigins: getAddedOrigins(),
       localeSettings: getLocaleSettingsCache(),
       platformClient: getPlatformClient(),
+      twoFactorDomains: getTwoFactorDomains(),
     });
     // The MCP servers are settings: on start, the APIs of every client that registered itself
     // (a metadata document, a registration) are made those. Not awaited; a failure is logged

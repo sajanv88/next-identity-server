@@ -127,6 +127,7 @@ export const ProviderSettingsSchema = v.object({
   name: NameSchema,
   enabled: Checked,
   enforced: Checked,
+  requireTwoFactor: Checked,
   allowSignUp: Checked,
 });
 

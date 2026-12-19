@@ -191,6 +191,14 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
                       Requires single sign-on
                     </Badge>
                   ) : null}
+                  {organization.requireTwoFactor ? (
+                    <Badge
+                      intent="primary"
+                      title="Its people at its domains must have two-factor, unless they use its SSO"
+                    >
+                      Requires two-factor
+                    </Badge>
+                  ) : null}
                   {organization.createdByClient ? (
                     <Badge variant="outline">From the platform</Badge>
                   ) : (

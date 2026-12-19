@@ -45,6 +45,8 @@ export type SsoProviderView = {
   disabled: boolean;
   /** Its organization's "require single sign-on", for every provider the organization has. */
   enforced: boolean;
+  /** Its organization's "require two-factor", for its managed accounts outside single sign-on. */
+  requireTwoFactor: boolean;
   /** Who it signs in for; the platform's organizations set "require single sign-on" themselves. */
   organization: { name: string; fromPlatform: boolean } | undefined;
   allowSignUp: boolean;

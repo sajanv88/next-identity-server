@@ -7,6 +7,7 @@ import {
   getPlatformClientId,
   getUserSecurityByEmail,
   trustedOriginValues,
+  twoFactorRequiredDomains,
 } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
@@ -44,6 +45,11 @@ import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
 import { tokenExchange } from "./token-exchange";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
+import {
+  createTwoFactorDomains,
+  type TwoFactorDomains,
+  twoFactorPolicyOf,
+} from "./two-factor-domains";
 import { mustSetUpTwoFactor } from "./two-factor-policy";
 
 // Lifetimes, in seconds. Short for anything that's a bearer credential in a URL or a header.
@@ -161,6 +167,7 @@ export type AuthDeps = {
   localeSettings?: LocaleSettingsCache;
   /** The app passes the cache the Organizations screen clears. */
   platformClient?: PlatformClient;
+  twoFactorDomains?: TwoFactorDomains;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -196,13 +203,14 @@ export function createAuth({
   addedOrigins = createAddedOrigins(() => trustedOriginValues(database)),
   localeSettings = createLocaleSettings(() => getLocaleSettings(database), env.locales),
   platformClient = createPlatformClient(() => getPlatformClientId(database)),
+  twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database)),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
   const ssoProviders = ssoProviderConfig(env.social);
   // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
   const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
-  const twoFactorPolicy = { requiredForAdmins: env.twoFactorRequiredForAdmins };
+  const twoFactorPolicy = () => twoFactorPolicyOf(env.twoFactorRequiredForAdmins, twoFactorDomains);
   // Called inside the email's own promise: a settings read must never delay the response.
   const languageFor = async (account: string | null | undefined, request?: Request) =>
     emailLocale(account, request, await localeSettings.get());
@@ -421,7 +429,8 @@ export function createAuth({
         // continues the flow (/oauth2/continue), which asks again.
         postLogin: {
           page: SECURITY_PAGES.twoFactor,
-          shouldRedirect: ({ user, session }) => mustSetUpTwoFactor(user, twoFactorPolicy, session),
+          shouldRedirect: async ({ user, session }) =>
+            mustSetUpTwoFactor(user, await twoFactorPolicy(), session),
           consentReferenceId: () => undefined,
         },
         scopes: offeredScopes(env.oauth),
@@ -482,6 +491,7 @@ export function createAuth({
               database,
               sendEmail,
               platformClient,
+              twoFactorDomains,
               localeSettings,
               resolveTxt,
             }),

@@ -2,6 +2,7 @@
 
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
+import { getTwoFactorDomains } from "@/shared/auth/auth";
 import { CAPTCHA_MESSAGE } from "@/shared/auth/auth-errors";
 import { callAuth } from "@/shared/auth/server-endpoint";
 import { requireAdmin } from "@/shared/auth/session";
@@ -110,6 +111,7 @@ export async function verifyDomainsAction(
     verifyProviderDomains({ db, env: env() }, parsed.value.providerId),
   );
   if (!result.ok) return { attempt, formError: SSO_PROBLEMS[result.problem] };
+  getTwoFactorDomains().clear();
   // Each domain is verified on its own, so the page shows the ones found even while others wait.
   refresh();
   if (result.missing.length > 0) {
@@ -135,6 +137,7 @@ export async function saveSettingsAction(
     updateProviderSettings({ db, actorUserId: session.user.id }, parsed.value),
   );
   if (!result.ok) return { attempt, formError: SSO_PROBLEMS[result.problem] };
+  getTwoFactorDomains().clear();
   refresh();
   return { attempt, done: true };
 }
@@ -157,6 +160,7 @@ export async function saveDomainsAction(
       ? { attempt, errors: { domains: SSO_PROBLEMS["domain-taken"] } }
       : { attempt, formError: SSO_PROBLEMS[result.problem] };
   }
+  getTwoFactorDomains().clear();
   refresh();
   return { attempt, done: true };
 }
@@ -217,5 +221,6 @@ export async function deleteProviderAction(
       ? { attempt, errors: { confirmation: SSO_PROBLEMS.confirmation } }
       : { attempt, formError: SSO_PROBLEMS[result.problem] };
   }
+  getTwoFactorDomains().clear();
   return { attempt, done: true };
 }

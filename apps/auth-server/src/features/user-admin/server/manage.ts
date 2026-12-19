@@ -6,6 +6,7 @@ import {
   recordAdminAction,
   resetTwoFactor,
   setTwoFactorRequired,
+  twoFactorRequiredDomains,
   type UserDetail,
   userStatus,
 } from "@repo/db";
@@ -221,6 +222,7 @@ export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promi
   await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
   const required = twoFactorRequired(found.user, {
     requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
+    requiredDomains: await twoFactorRequiredDomains(deps.db),
   });
   deps.sendEmail(
     found.user.email,

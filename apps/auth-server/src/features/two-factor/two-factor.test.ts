@@ -348,3 +348,37 @@ describe("required two-factor inside an app's sign-in", () => {
     });
   });
 });
+
+describe("two-factor an organization requires", () => {
+  it("holds back its managed people's sessions until it's on, but not a guest's", async () => {
+    const h = await createHarness();
+    const { rows } = await h.sql(
+      "insert into organizations (name, require_two_factor) values ('Acme', true) returning id",
+    );
+    await h.sql(
+      "insert into organization_domains (organization_id, domain, verified_at) values ($1, 'acme.example', now())",
+      [(rows[0] as { id: string }).id],
+    );
+    h.twoFactorDomains.clear();
+
+    async function signedUp(email: string, ip: string) {
+      const browser = h.browser(ip);
+      await browser.request("POST", "/api/auth/sign-up/email", {
+        json: { email, password, name: "Someone" },
+      });
+      await browser.request("GET", linkIn(h.emails.at(-1)));
+      return browser;
+    }
+    const ada = await signedUp("ada@acme.example", "203.0.113.160");
+    const guest = await signedUp("pat@example.com", "203.0.113.161");
+
+    const sessionOf = async (browser: Browser) =>
+      (await browser.request("GET", "/api/auth/get-session")).json();
+    expect(await sessionOf(ada)).toBeNull();
+    expect(await sessionOf(guest)).toMatchObject({ user: { email: "pat@example.com" } });
+
+    await h.sql("update organizations set require_two_factor = false");
+    h.twoFactorDomains.clear();
+    expect(await sessionOf(ada)).toMatchObject({ user: { email: "ada@acme.example" } });
+  });
+});

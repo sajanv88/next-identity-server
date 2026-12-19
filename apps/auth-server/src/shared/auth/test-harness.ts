@@ -1,6 +1,6 @@
 // Test-only helpers: a real createAuth() over a migrated PGlite database, driven through
 // Better Auth's HTTP handler the way browsers and OIDC clients drive it.
-import { getPlatformClientId, trustedOriginValues } from "@repo/db";
+import { getPlatformClientId, trustedOriginValues, twoFactorRequiredDomains } from "@repo/db";
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
@@ -8,6 +8,7 @@ import { type AuthDeps, createAuth } from "./auth-config";
 import { type AuthCaller, callEndpoint } from "./endpoint";
 import { createPlatformClient } from "./platform-client";
 import { createAddedOrigins } from "./trusted-origins";
+import { createTwoFactorDomains } from "./two-factor-domains";
 
 export const BASE_URL = "http://auth.localtest.me:3000";
 export const APP_ORIGIN = "http://app.localtest.me:3001";
@@ -71,7 +72,16 @@ export async function createHarness(
   const addedOrigins = createAddedOrigins(() => trustedOriginValues(database));
   // The platform's client: tests clear it after choosing one, as the Organizations screen does.
   const platformClient = createPlatformClient(() => getPlatformClientId(database));
-  const auth = createAuth({ env, database, sendEmail, addedOrigins, platformClient, ...options });
+  const twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database));
+  const auth = createAuth({
+    env,
+    database,
+    sendEmail,
+    addedOrigins,
+    platformClient,
+    twoFactorDomains,
+    ...options,
+  });
   /** Waits for the emails sent so far, outside a request (which waits by itself). */
   const settled = () => outbox;
 
@@ -171,6 +181,7 @@ export async function createHarness(
     sql,
     addedOrigins,
     platformClient,
+    twoFactorDomains,
   };
 }
 

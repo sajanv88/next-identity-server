@@ -17,9 +17,10 @@ import {
   userStatus,
 } from "@repo/db";
 import { notFound } from "next/navigation";
+import { getTwoFactorPolicy } from "@/shared/auth/auth";
 import { toSessionRow } from "@/shared/auth/devices";
 import { requireAdmin } from "@/shared/auth/session";
-import { twoFactorRequired } from "@/shared/auth/two-factor-policy";
+import { type TwoFactorPolicy, twoFactorRequired } from "@/shared/auth/two-factor-policy";
 import { env } from "@/shared/config/env";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
 import { REQUESTS_PATH, USERS_PATH, userPath } from "../paths";
@@ -38,16 +39,16 @@ import type {
   UsersPage,
 } from "../types";
 
-function policy() {
-  return { requiredForAdmins: env().twoFactorRequiredForAdmins };
-}
-
-function twoFactorState(user: UserSummary): TwoFactorState {
+function twoFactorState(user: UserSummary, policy: TwoFactorPolicy): TwoFactorState {
   if (user.twoFactorEnabled) return "on";
-  return twoFactorRequired(user, policy()) ? "pending" : "off";
+  return twoFactorRequired(user, policy) ? "pending" : "off";
 }
 
-export function toUserRow(user: UserSummary, now: Date = new Date()): UserRow {
+export function toUserRow(
+  user: UserSummary,
+  policy: TwoFactorPolicy,
+  now: Date = new Date(),
+): UserRow {
   return {
     id: user.id,
     name: user.name,
@@ -55,7 +56,7 @@ export function toUserRow(user: UserSummary, now: Date = new Date()): UserRow {
     image: user.image,
     role: user.role,
     status: userStatus(user, now),
-    twoFactor: twoFactorState(user),
+    twoFactor: twoFactorState(user, policy),
     lastActiveAt: user.lastActiveAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
   };
@@ -95,7 +96,8 @@ export async function listUsersForAdmin(query: {
     limit: USERS_PER_PAGE,
     offset: pageOffset(window),
   });
-  return { ...window, users: rows.map((row) => toUserRow(row)), ...filter };
+  const policy = await getTwoFactorPolicy();
+  return { ...window, users: rows.map((row) => toUserRow(row, policy)), ...filter };
 }
 
 /** A user's admin page, or the not-found page. Checks the admin session itself. */
@@ -106,12 +108,13 @@ export async function userProfileForAdmin(id: string): Promise<UserProfile> {
   const now = new Date();
   const activeSessions = await countActiveSessions(db, id, now);
   const disabled = userStatus(user, now) === "disabled";
+  const policy = await getTwoFactorPolicy();
   return {
-    ...toUserRow(user, now),
+    ...toUserRow(user, policy, now),
     disabledUntil: disabled ? (user.banExpires?.toISOString() ?? null) : null,
     disabledReason: disabled ? user.banReason : null,
     twoFactorRequired: user.twoFactorRequired,
-    twoFactorRequiredAsAdmin: user.role === "admin" && policy().requiredForAdmins,
+    twoFactorRequiredAsAdmin: user.role === "admin" && policy.requiredForAdmins,
     activeSessions,
     isSelf: session.user.id === id,
   };
