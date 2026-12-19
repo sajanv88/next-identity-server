@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1702ab05-52a0-4fb0-a5ea-bde2253c300f",
+  "prevIds": [
+    "277ed68d-216d-46ec-a1b5-16a9e964974f"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sso_providers",
+        "added_from_setup"
+      ],
+      "writes": [
+        "s|col|public.sso_providers.added_from_setup",
+        "n|col|public.sso_providers.added_from_setup",
+        "e|col|public.sso_providers.added_from_setup"
+      ],
+      "reads": [
+        "n|tbl|public.sso_providers",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sso_providers",
+        "name": "added_from_setup",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

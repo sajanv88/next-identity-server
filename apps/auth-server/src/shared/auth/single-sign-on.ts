@@ -15,6 +15,7 @@ export const SSO_PROVIDER_FIELDS = {
   allowSignUp: { type: "boolean", required: false, defaultValue: true },
   testUntil: { type: "date", required: false },
   enabledAt: { type: "date", required: false },
+  addedFromSetup: { type: "boolean", required: false, defaultValue: false },
 } as const;
 
 /** Why a sign-in through a provider was refused: it comes back to the login page as ?error=. */

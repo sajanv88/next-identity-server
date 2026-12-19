@@ -30,8 +30,10 @@ export const ssoProviders = snakeCase.table(
     // testing it from a setup link. Ours (additionalFields), read at sign-in like `disabled`.
     testUntil: timestamptz(),
     // When it was first turned on, by an admin or from a setup link; null while it never was.
-    // A setup link may only test and turn on a provider that never was.
     enabledAt: timestamptz(),
+    // Added from its organization's setup link. Only such a provider, while it never was on,
+    // may be tested and turned on from there.
+    addedFromSetup: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

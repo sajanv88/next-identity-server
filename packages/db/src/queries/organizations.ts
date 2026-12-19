@@ -196,6 +196,7 @@ export async function addOrganizationSsoProvider(
       domainVerified: false,
       organizationId,
       disabled: true,
+      addedFromSetup: true,
     });
     await syncProviders(tx, organizationId);
     return "added";
@@ -623,23 +624,18 @@ export async function setPlatformClient(
 }
 
 /**
- * Whether a provider still waits for its setup: added from a setup link (no admin added it),
- * still off, and never turned on. Only then may the setup page test it or turn it on; one that
+ * Whether a provider still waits for its setup: added from a setup link (marked so when it was
+ * added), still off, and never turned on. Only then may the setup page test it or turn it on; one that
  * was on and is off now was turned off by this server's admins, and stays theirs.
  */
 export async function ssoProviderAwaitsSetup(db: Executor, providerId: string): Promise<boolean> {
   const [provider] = await db
     .select({
-      userId: ssoProviders.userId,
+      addedFromSetup: ssoProviders.addedFromSetup,
       disabled: ssoProviders.disabled,
       enabledAt: ssoProviders.enabledAt,
     })
     .from(ssoProviders)
     .where(eq(ssoProviders.providerId, providerId));
-  return (
-    provider !== undefined &&
-    provider.userId === null &&
-    provider.disabled &&
-    provider.enabledAt === null
-  );
+  return provider?.addedFromSetup === true && provider.disabled && provider.enabledAt === null;
 }

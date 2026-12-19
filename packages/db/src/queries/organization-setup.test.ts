@@ -182,6 +182,17 @@ describe("a provider added from a setup link", () => {
     await updateSsoProvider(db, "acme-2", { disabled: false });
     await updateSsoProvider(db, "acme-2", { disabled: true });
     expect(await ssoProviderAwaitsSetup(db, "acme-2")).toBe(false);
+
+    // Off, never on and no admin left on it, but not added from a link: not the link's.
+    await db.insert(ssoProviders).values({
+      providerId: "orphan",
+      issuer: "https://orphan.example",
+      domain: "acme.example",
+      name: "Orphan",
+      organizationId,
+      disabled: true,
+    });
+    expect(await ssoProviderAwaitsSetup(db, "orphan")).toBe(false);
     expect(await getSsoProvider(db, "acme")).toMatchObject({ disabled: false });
     // Once it's on there's nothing to test.
     expect(await startSsoProviderTest(db, "acme", until)).toBe(false);
