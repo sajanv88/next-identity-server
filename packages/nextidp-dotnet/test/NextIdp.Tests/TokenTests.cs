@@ -248,7 +248,8 @@ public sealed class TokenHandlerTests : IDisposable
         var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient("orders");
         _api.Refuse = 1;
 
-        using var response = await client.PostAsync(new Uri($"{FakeIssuer.ApiUrl}/orders"), new StringContent("{}"), Cancel);
+        using var body = new StringContent("{}");
+        using var response = await client.PostAsync(new Uri($"{FakeIssuer.ApiUrl}/orders"), body, Cancel);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(2, _api.Seen.Count);
@@ -266,7 +267,8 @@ public sealed class TokenHandlerTests : IDisposable
 
         _api.Refuse = 1;
         using var stream = new MemoryStream([1, 2, 3]);
-        using var streamed = await client.PostAsync(new Uri($"{FakeIssuer.ApiUrl}/orders"), new StreamContent(stream), Cancel);
+        using var body = new StreamContent(stream);
+        using var streamed = await client.PostAsync(new Uri($"{FakeIssuer.ApiUrl}/orders"), body, Cancel);
         Assert.Equal(HttpStatusCode.Unauthorized, streamed.StatusCode);
         Assert.Single(_api.Seen);
 

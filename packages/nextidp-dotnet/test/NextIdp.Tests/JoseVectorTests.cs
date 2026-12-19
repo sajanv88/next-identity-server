@@ -7,7 +7,7 @@ namespace NextIdp.Tests;
 public sealed class JoseVectorTests : IDisposable
 {
     private static readonly JsonObject Vectors =
-        JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Vectors", "jose-ed25519.json")))!.AsObject();
+        JsonNode.Parse(File.ReadAllText(Path.Join(AppContext.BaseDirectory, "Vectors", "jose-ed25519.json")))!.AsObject();
 
     private readonly FakeIssuer _issuer = new();
     private readonly ServiceProvider _provider;
