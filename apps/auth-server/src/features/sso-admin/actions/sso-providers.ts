@@ -139,13 +139,14 @@ export async function verifyDomainsAction(
     verifyProviderDomains({ db, env: env() }, parsed.value.providerId),
   );
   if (!result.ok) return { attempt, formError: PROBLEMS[result.problem] };
+  // Each domain is verified on its own, so the page shows the ones found even while others wait.
+  refresh();
   if (result.missing.length > 0) {
     return {
       attempt,
       notice: `No matching record yet for ${result.missing.join(", ")}. DNS changes can take a while to show; check again later.`,
     };
   }
-  refresh();
   return { attempt, done: true };
 }
 

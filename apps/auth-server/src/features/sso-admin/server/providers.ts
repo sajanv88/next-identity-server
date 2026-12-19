@@ -1,26 +1,32 @@
 import "server-only";
-import { createHmac } from "node:crypto";
-import { Resolver } from "node:dns/promises";
 import {
+  createOrganization,
   db,
+  deleteOrphanOrganization,
   deleteSsoProvider,
   type Executor,
   endSsoProviderSessions,
+  getOrganization,
   getSsoProvider,
+  linkSsoProvider,
   listSsoProviders,
-  markSsoProviderDomainsVerified,
+  type OrganizationSummary,
+  organizationOfProvider,
   revokeUserOAuthTokens,
   type SsoProviderSummary,
-  setSsoProviderDomains,
+  setOrganizationDomains,
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoProviderIdTaken,
-  ssoProvidersWithDomains,
   updateSsoProvider,
 } from "@repo/db";
 import * as samlify from "samlify";
 import type { AuthCaller } from "@/shared/auth/endpoint";
 import { discoverOidcIdp, fetchSamlMetadata, type IdpFetch } from "@/shared/auth/idp-documents";
+import {
+  organizationDomainRecord,
+  verifyOrganizationDomains,
+} from "@/shared/auth/organization-domains";
 import { selfSignedSigningKey } from "@/shared/auth/saml-signing";
 import { env, type ServerEnv } from "@/shared/config/env";
 import type {
@@ -37,9 +43,6 @@ export const SSO_PATH = "/admin/sso";
 export function ssoProviderPath(providerId: string) {
   return `${SSO_PATH}/${providerId}` as const;
 }
-
-/** Where a domain's owner proves it's theirs: a TXT record under the domain. */
-export const DOMAIN_RECORD_NAME = "_next-identity-sso";
 
 export type SsoAdminDeps = {
   call: AuthCaller;
@@ -69,22 +72,6 @@ async function newProviderId(database: Executor, name: string): Promise<string> 
     const id = n === 1 ? base : `${base}-${n}`;
     if (!(await ssoProviderIdTaken(database, id))) return id;
   }
-}
-
-export function domainRecord(
-  secret: string,
-  providerId: string,
-  domain: string,
-): { name: string; value: string } {
-  const token = createHmac("sha256", secret)
-    .update(`sso-domain:${providerId}:${domain}`)
-    .digest("base64url")
-    .slice(0, 32);
-  return { name: `${DOMAIN_RECORD_NAME}.${domain}`, value: `next-identity-sso=${token}` };
-}
-
-function resolveTxt(name: string): Promise<string[][]> {
-  return new Resolver({ timeout: 3_000, tries: 2 }).resolveTxt(name);
 }
 
 /** The NameID asked of a SAML provider: the email address, which every IdP can send. */
@@ -167,38 +154,60 @@ export async function addOidcProvider(
     ...(deps.fetchIdp ? { fetchIdp: deps.fetchIdp } : {}),
   });
   if (!discovered.ok) return { ok: false, problem: `issuer-${discovered.problem}` };
-  if ((await ssoProvidersWithDomains(deps.db, input.domains)).length > 0) {
-    return { ok: false, problem: "domain-taken" };
-  }
 
   const config = discovered.value;
   const providerId = await newProviderId(deps.db, input.name);
-  const registered = await deps.call({
-    path: "/sso/register",
-    body: {
-      providerId,
-      issuer: config.issuer,
-      domain: input.domains.join(","),
-      name: input.name,
-      oidcConfig: {
-        clientId: input.clientId,
-        clientSecret: input.clientSecret,
-        skipDiscovery: true,
-        discoveryEndpoint: config.discoveryEndpoint,
-        authorizationEndpoint: config.authorizationEndpoint,
-        tokenEndpoint: config.tokenEndpoint,
-        jwksEndpoint: config.jwksEndpoint,
-        ...(config.userInfoEndpoint ? { userInfoEndpoint: config.userInfoEndpoint } : {}),
-        tokenEndpointAuthentication:
-          config.tokenEndpointAuthentication === "client_secret_post"
-            ? "client_secret_post"
-            : "client_secret_basic",
-        pkce: true,
-        scopes: ["openid", "email", "profile"],
+  return withOrganization(deps, input, providerId, () =>
+    deps.call({
+      path: "/sso/register",
+      body: {
+        providerId,
+        issuer: config.issuer,
+        domain: input.domains.join(","),
+        name: input.name,
+        oidcConfig: {
+          clientId: input.clientId,
+          clientSecret: input.clientSecret,
+          skipDiscovery: true,
+          discoveryEndpoint: config.discoveryEndpoint,
+          authorizationEndpoint: config.authorizationEndpoint,
+          tokenEndpoint: config.tokenEndpoint,
+          jwksEndpoint: config.jwksEndpoint,
+          ...(config.userInfoEndpoint ? { userInfoEndpoint: config.userInfoEndpoint } : {}),
+          tokenEndpointAuthentication:
+            config.tokenEndpointAuthentication === "client_secret_post"
+              ? "client_secret_post"
+              : "client_secret_basic",
+          pkce: true,
+          scopes: ["openid", "email", "profile"],
+        },
       },
-    },
+    }),
+  );
+}
+
+/**
+ * A provider added here signs in for an organization of its own, named after it, which claims
+ * its domains first (so two providers can't both have one), then the plugin registers the
+ * provider, and it's linked. A refused registration leaves no organization behind.
+ */
+async function withOrganization(
+  deps: Pick<SsoAdminDeps, "db">,
+  input: { name: string; domains: string[] },
+  providerId: string,
+  register: () => Promise<{ ok: boolean }>,
+): Promise<SsoResult<{ providerId: string }>> {
+  const organization = await createOrganization(deps.db, {
+    name: input.name,
+    domains: input.domains,
   });
-  return registered.ok ? { ok: true, providerId } : { ok: false, problem: "failed" };
+  if (organization.status !== "created") return { ok: false, problem: "domain-taken" };
+  const registered = await register().catch(() => ({ ok: false }));
+  if (!registered.ok || !(await linkSsoProvider(deps.db, providerId, organization.id))) {
+    await deleteOrphanOrganization(deps.db, organization.id);
+    return { ok: false, problem: "failed" };
+  }
+  return { ok: true, providerId };
 }
 
 /** The IdP's metadata, from the XML pasted, else from its address. */
@@ -226,30 +235,29 @@ export async function addSamlProvider(
 ): Promise<SsoResult<{ providerId: string }>> {
   const metadata = await samlMetadata(deps, input);
   if (!metadata.ok) return metadata;
-  if ((await ssoProvidersWithDomains(deps.db, input.domains)).length > 0) {
-    return { ok: false, problem: "domain-taken" };
-  }
 
   const providerId = await newProviderId(deps.db, input.name);
-  const registered = await deps.call({
-    path: "/sso/register",
-    body: {
-      providerId,
-      issuer: samlEntityId(deps.env.betterAuthUrl, providerId),
-      domain: input.domains.join(","),
-      name: input.name,
-      samlConfig: {
-        entryPoint: metadata.idp.ssoUrl,
-        idpMetadata: { metadata: metadata.xml },
-        wantAssertionsSigned: true,
-        identifierFormat: EMAIL_NAME_ID,
-        ...(metadata.idp.wantsSignedRequests
-          ? await requestSigning(deps.env.betterAuthUrl, providerId, input.name)
-          : {}),
+  const signing = metadata.idp.wantsSignedRequests
+    ? await requestSigning(deps.env.betterAuthUrl, providerId, input.name)
+    : {};
+  return withOrganization(deps, input, providerId, () =>
+    deps.call({
+      path: "/sso/register",
+      body: {
+        providerId,
+        issuer: samlEntityId(deps.env.betterAuthUrl, providerId),
+        domain: input.domains.join(","),
+        name: input.name,
+        samlConfig: {
+          entryPoint: metadata.idp.ssoUrl,
+          idpMetadata: { metadata: metadata.xml },
+          wantAssertionsSigned: true,
+          identifierFormat: EMAIL_NAME_ID,
+          ...signing,
+        },
       },
-    },
-  });
-  return registered.ok ? { ok: true, providerId } : { ok: false, problem: "failed" };
+    }),
+  );
 }
 
 /**
@@ -294,26 +302,23 @@ function storedIdp(config: Record<string, unknown>): SamlIdp | undefined {
   return read.ok ? read.value : undefined;
 }
 
+/** Checks the records of the provider's organization's unverified domains, and marks those found. */
 export async function verifyProviderDomains(
   deps: Pick<SsoAdminDeps, "db" | "env" | "resolveTxt">,
   providerId: string,
 ): Promise<SsoResult<{ missing: string[] }>> {
-  const provider = await getSsoProvider(deps.db, providerId);
-  if (!provider) return { ok: false, problem: "not-found" };
-  const lookup = deps.resolveTxt ?? resolveTxt;
-  const missing: string[] = [];
-  for (const domain of provider.domains) {
-    const record = domainRecord(deps.env.betterAuthSecret, providerId, domain);
-    const found = await lookup(record.name).catch(() => []);
-    if (!found.some((chunks) => chunks.join("") === record.value)) missing.push(domain);
-  }
-  if (
-    missing.length === 0 &&
-    !(await markSsoProviderDomainsVerified(deps.db, providerId, provider.domains))
-  ) {
-    return { ok: false, problem: "changed" };
-  }
-  return { ok: true, missing };
+  const organizationId = await organizationOfProvider(deps.db, providerId);
+  const checked =
+    organizationId &&
+    (await verifyOrganizationDomains(
+      {
+        db: deps.db,
+        secret: deps.env.betterAuthSecret,
+        ...(deps.resolveTxt ? { resolveTxt: deps.resolveTxt } : {}),
+      },
+      organizationId,
+    ));
+  return checked ? { ok: true, missing: checked.missing } : { ok: false, problem: "not-found" };
 }
 
 export async function updateProviderSettings(
@@ -331,17 +336,17 @@ export async function updateProviderSettings(
   return { ok: true };
 }
 
+/** The provider's organization's domains: kept ones stay verified, new ones need their record. */
 export async function updateProviderDomains(
   deps: Pick<SsoAdminDeps, "db">,
   providerId: string,
   domains: string[],
 ): Promise<SsoResult> {
-  if ((await ssoProvidersWithDomains(deps.db, domains, providerId)).length > 0) {
-    return { ok: false, problem: "domain-taken" };
-  }
-  return (await setSsoProviderDomains(deps.db, providerId, domains))
-    ? { ok: true }
-    : { ok: false, problem: "not-found" };
+  const organizationId = await organizationOfProvider(deps.db, providerId);
+  const updated = organizationId
+    ? await setOrganizationDomains(deps.db, organizationId, domains)
+    : "not-found";
+  return updated === "updated" ? { ok: true } : { ok: false, problem: updated };
 }
 
 export async function rotateProviderSecret(
@@ -370,15 +375,19 @@ export async function deleteProvider(
   if (confirmation.trim().toLowerCase() !== provider.name.trim().toLowerCase()) {
     return { ok: false, problem: "confirmation" };
   }
+  const organizationId = await organizationOfProvider(deps.db, providerId);
   const userIds = await deleteSsoProvider(deps.db, providerId);
   if (!userIds) return { ok: false, problem: "not-found" };
   for (const userId of userIds) await revokeUserOAuthTokens(deps.db, userId);
+  // An organization made for this provider goes with it, so its domains are free again.
+  if (organizationId) await deleteOrphanOrganization(deps.db, organizationId);
   return { ok: true };
 }
 
 export function providerView(
   deps: Pick<SsoAdminDeps, "env">,
   provider: NonNullable<Awaited<ReturnType<typeof getSsoProvider>>>,
+  organization: OrganizationSummary | undefined,
 ): SsoProviderView {
   const base = deps.env.betterAuthUrl;
   const oidc = parsedConfig(provider.oidcConfig);
@@ -406,9 +415,12 @@ export function providerView(
           certificateWarning: idp ? certificateWarning(idp.certificatesExpire) : undefined,
         }
       : undefined,
-    domains: provider.domains.map((domain) => ({
+    domains: (organization?.domains ?? []).map(({ domain, verified }) => ({
       domain,
-      record: domainRecord(deps.env.betterAuthSecret, provider.providerId, domain),
+      verified,
+      record: organization
+        ? organizationDomainRecord(deps.env.betterAuthSecret, organization.id, domain)
+        : { name: "", value: "" },
     })),
     domainVerified: provider.domainVerified,
     disabled: provider.disabled,
@@ -424,5 +436,8 @@ export function listProvidersForAdmin(): Promise<SsoProviderSummary[]> {
 
 export async function providerForAdmin(providerId: string): Promise<SsoProviderView | undefined> {
   const provider = await getSsoProvider(db, providerId);
-  return provider ? providerView({ env: env() }, provider) : undefined;
+  if (!provider) return undefined;
+  const organizationId = await organizationOfProvider(db, providerId);
+  const organization = organizationId ? await getOrganization(db, organizationId) : undefined;
+  return providerView({ env: env() }, provider, organization);
 }

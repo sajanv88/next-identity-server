@@ -75,6 +75,20 @@ export {
 } from "./queries/oauth-pushed-requests";
 export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
 export {
+  claimedDomains,
+  countOrganizations,
+  createOrganization,
+  deleteOrphanOrganization,
+  getOrganization,
+  linkSsoProvider,
+  listOrganizations,
+  markOrganizationDomainsVerified,
+  type OrganizationDomainState,
+  type OrganizationSummary,
+  organizationOfProvider,
+  setOrganizationDomains,
+} from "./queries/organizations";
+export {
   type ClientOrigin,
   clientOrigin,
   deleteUnusedRegisteredClients,
@@ -97,17 +111,14 @@ export {
   findSsoProviderForEmail,
   getSsoProvider,
   listSsoProviders,
-  markSsoProviderDomainsVerified,
   type SsoProtocol,
   type SsoProviderDetail,
   type SsoProviderSummary,
-  setSsoProviderDomains,
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoDomains,
   ssoProviderIdTaken,
   ssoProvidersReady,
-  ssoProvidersWithDomains,
   updateSsoProvider,
 } from "./queries/sso-providers";
 export {
@@ -135,6 +146,7 @@ export type {
   ManagementRequestStatus,
 } from "./schema/management-requests";
 export type { OAuthClient } from "./schema/oauth-clients";
+export type { Organization, OrganizationDomain } from "./schema/organizations";
 export type { Session } from "./schema/sessions";
 export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";

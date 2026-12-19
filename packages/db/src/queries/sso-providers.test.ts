@@ -10,10 +10,7 @@ import {
   findSsoProviderForEmail,
   getSsoProvider,
   listSsoProviders,
-  markSsoProviderDomainsVerified,
-  setSsoProviderDomains,
   ssoProvidersReady,
-  ssoProvidersWithDomains,
   updateSsoProvider,
 } from "./sso-providers";
 
@@ -92,10 +89,11 @@ describe("sso provider queries", () => {
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
     expect(await ssoProvidersReady(db)).toBe(false);
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
-    expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example"])).toBe(false);
-    expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example", "acme.test"])).toBe(
-      true,
-    );
+    // Verification is the organization's (organizations.ts); sign-in reads this copy of it.
+    await db
+      .update(ssoProviders)
+      .set({ domainVerified: true })
+      .where(eq(ssoProviders.providerId, "acme"));
     expect(await ssoProvidersReady(db)).toBe(true);
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 1 });
     expect(await findSsoProviderForEmail(db, "grace@eu.acme.example")).toEqual({
@@ -109,18 +107,6 @@ describe("sso provider queries", () => {
     await updateSsoProvider(db, "acme", { disabled: false, enforced: true });
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toMatchObject({
       enforced: true,
-    });
-  });
-
-  it("unverifies changed domains, and knows which domains are taken", async () => {
-    expect(await ssoProvidersWithDomains(db, ["globex.example", "new.example"])).toEqual([
-      "globex",
-    ]);
-    expect(await ssoProvidersWithDomains(db, ["globex.example"], "globex")).toEqual([]);
-    await setSsoProviderDomains(db, "globex", ["globex.example", "globex.test"]);
-    expect(await getSsoProvider(db, "globex")).toMatchObject({
-      domains: ["globex.example", "globex.test"],
-      domainVerified: false,
     });
   });
 

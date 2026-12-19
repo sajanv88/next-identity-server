@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BriefcaseIcon,
   BuildingIcon,
   GlobeIcon,
   GridIcon,
@@ -37,6 +38,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     label: "People",
     items: [
       { page: "users", label: "Users", Icon: UsersIcon },
+      { page: "organizations", label: "Organizations", Icon: BriefcaseIcon },
       { page: "requests", label: "Requests", Icon: InboxIcon },
     ],
   },

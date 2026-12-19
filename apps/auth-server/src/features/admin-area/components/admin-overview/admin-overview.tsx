@@ -1,5 +1,6 @@
 import {
   ArrowRightIcon,
+  BriefcaseIcon,
   BuildingIcon,
   GlobeIcon,
   GridIcon,
@@ -65,6 +66,18 @@ const TILES: Tile[] = [
           : "None disabled",
     }),
     open: "Manage users",
+  },
+  {
+    page: "organizations",
+    title: "Organizations",
+    about: "Customer companies: the email domains each proved it owns, and its company sign-in.",
+    Icon: BriefcaseIcon,
+    stat: ({ organizations }) => ({
+      label: "Organizations",
+      value: organizations,
+      note: organizations > 0 ? "Known to this server" : "None yet",
+    }),
+    open: "See organizations",
   },
   {
     page: "requests",

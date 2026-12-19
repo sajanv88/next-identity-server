@@ -1,6 +1,7 @@
 import "server-only";
 import {
   countOAuthClients,
+  countOrganizations,
   countPendingManagementRequests,
   countSsoProviders,
   countTrustedOrigins,
@@ -12,6 +13,7 @@ import { LOCALE_INFO, type LocaleSettings } from "@/shared/i18n/locales";
 /** What the overview's cards count. `requests` is undefined while the management API is off. */
 export type AdminOverviewCounts = {
   users: { total: number; disabled: number };
+  organizations: number;
   requests: number | undefined;
   clients: number;
   origins: { deployment: number; added: number };
@@ -25,16 +27,18 @@ export async function adminOverviewCounts(
   settings: { managementApi: boolean; deploymentOrigins: number; locales: LocaleSettings },
   now: Date = new Date(),
 ): Promise<AdminOverviewCounts> {
-  const [users, disabled, requests, clients, added, sso] = await Promise.all([
+  const [users, disabled, requests, clients, added, sso, organizations] = await Promise.all([
     countUsers(database, { now }),
     countUsers(database, { status: "disabled", now }),
     settings.managementApi ? countPendingManagementRequests(database) : undefined,
     countOAuthClients(database),
     countTrustedOrigins(database),
     countSsoProviders(database),
+    countOrganizations(database),
   ]);
   return {
     users: { total: users, disabled },
+    organizations,
     requests,
     clients,
     origins: { deployment: settings.deploymentOrigins, added },
