@@ -13,8 +13,8 @@ describe("createTwoFactorDomains", () => {
       return ["acme.example"];
     }, quiet);
 
-    await expect(domains.get()).rejects.toThrow("couldn't be read");
-    await expect(domains.get()).rejects.toThrow("couldn't be read");
+    await expect(domains.get()).rejects.toThrow("database down");
+    await expect(domains.get()).rejects.toThrow("database down");
     expect(reads).toBe(2);
 
     down = false;
@@ -22,5 +22,25 @@ describe("createTwoFactorDomains", () => {
     down = true;
     domains.clear();
     expect(await domains.get()).toEqual(["acme.example"]);
+  });
+
+  it("stays closed when a change clears it while its first read is on the way", async () => {
+    let answer: (domains: string[]) => void = () => undefined;
+    let fail = false;
+    const domains = createTwoFactorDomains(
+      () =>
+        fail
+          ? Promise.reject(new Error("database down"))
+          : new Promise<string[]>((resolve) => {
+              answer = resolve;
+            }),
+      quiet,
+    );
+    const first = domains.get();
+    domains.clear();
+    answer(["acme.example"]);
+    expect(await first).toEqual(["acme.example"]);
+    fail = true;
+    await expect(domains.get()).rejects.toThrow("database down");
   });
 });
