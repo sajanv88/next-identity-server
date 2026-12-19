@@ -621,3 +621,27 @@ export async function setPlatformClient(
     return { moved: moving.length };
   });
 }
+
+/**
+ * Whether a provider still waits for its setup: added from a setup link (no admin added it),
+ * still off, and never turned on. Only then may the setup page test it or turn it on; one that
+ * was on and is off now was turned off by this server's admins, and stays theirs.
+ */
+export async function ssoProviderAwaitsSetup(db: Executor, providerId: string): Promise<boolean> {
+  const [provider] = await db
+    .select({ userId: ssoProviders.userId, disabled: ssoProviders.disabled })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.providerId, providerId));
+  if (!provider || provider.userId !== null || !provider.disabled) return false;
+  const [turnedOn] = await db
+    .select({ id: organizationActions.id })
+    .from(organizationActions)
+    .where(
+      and(
+        eq(organizationActions.action, "organization.provider_on"),
+        eq(organizationActions.detail, providerId),
+      ),
+    )
+    .limit(1);
+  return turnedOn === undefined;
+}

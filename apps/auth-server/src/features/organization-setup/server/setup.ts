@@ -8,6 +8,7 @@ import {
   type SetupTarget,
   setOrganizationRequireSso,
   setupSession,
+  ssoProviderAwaitsSetup,
   ssoProviderHasSignedIn,
   startSsoProviderTest,
   turnOnSsoProvider,
@@ -72,6 +73,8 @@ export type SetupProvider = {
   protocol: "oidc" | "saml";
   /** Signs people in. */
   on: boolean;
+  /** Added here and never on yet: this page may test it and turn it on. */
+  awaitsSetup: boolean;
   /** Someone has signed in through it: it may be turned on. */
   signedIn: boolean;
   /** What the IdP's app is given. */
@@ -105,6 +108,7 @@ export async function setupView(deps: SetupDeps, target: SetupTarget): Promise<S
         name: view.name,
         protocol: view.protocol,
         on: !view.disabled,
+        awaitsSetup: await ssoProviderAwaitsSetup(deps.db, providerId),
         signedIn: await ssoProviderHasSignedIn(deps.db, providerId),
         redirectUri: view.oidc?.redirectUri,
         acsUrl: view.saml?.acsUrl,
@@ -176,6 +180,7 @@ export type SetupResult = { ok: true } | { ok: false; problem: SsoProblem | Setu
 export type SetupProblem =
   | "one-provider"
   | "not-yours"
+  | "admins-own"
   | "not-verified"
   | "not-tested"
   | "none-on"
@@ -201,10 +206,20 @@ export async function addProvider(
   return { ok: true };
 }
 
-/** One of this organization's providers, or nothing: no other is ever touched. */
-async function ownProvider(deps: SetupDeps, target: SetupTarget, providerId: string) {
+/**
+ * One of this organization's providers that still waits for its setup: no other organization's,
+ * and none an admin added, or turned off after it was on.
+ */
+async function pendingProvider(
+  deps: SetupDeps,
+  target: SetupTarget,
+  providerId: string,
+): Promise<SetupProblem | undefined> {
   const organization = await getOrganization(deps.db, target.organizationId);
-  return organization?.providers.find((provider) => provider.providerId === providerId);
+  if (!organization?.providers.some((provider) => provider.providerId === providerId)) {
+    return "not-yours";
+  }
+  return (await ssoProviderAwaitsSetup(deps.db, providerId)) ? undefined : "admins-own";
 }
 
 /**
@@ -217,7 +232,8 @@ export async function startTest(
   call: AuthCaller,
   providerId: string,
 ): Promise<{ ok: true; url: string } | { ok: false; problem: SsoProblem | SetupProblem }> {
-  if (!(await ownProvider(deps, target, providerId))) return { ok: false, problem: "not-yours" };
+  const refused = await pendingProvider(deps, target, providerId);
+  if (refused) return { ok: false, problem: refused };
   const organization = await getOrganization(deps.db, target.organizationId);
   if (!organization?.domains.some((domain) => domain.verified)) {
     return { ok: false, problem: "not-verified" };
@@ -244,7 +260,8 @@ export async function turnOn(
   target: SetupTarget,
   providerId: string,
 ): Promise<SetupResult> {
-  if (!(await ownProvider(deps, target, providerId))) return { ok: false, problem: "not-yours" };
+  const refused = await pendingProvider(deps, target, providerId);
+  if (refused) return { ok: false, problem: refused };
   if (!(await ssoProviderHasSignedIn(deps.db, providerId))) {
     return { ok: false, problem: "not-tested" };
   }

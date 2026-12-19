@@ -145,7 +145,12 @@ function ProviderDetails({ provider, proven }: { provider: SetupProvider; proven
           />
         </>
       ) : null}
-      {provider.on ? null : (
+      {provider.on ? null : !provider.awaitsSetup ? (
+        <p className="setup-page__text">
+          This server's admins turned it off. Ask them, or whoever gave you this link, to turn it on
+          again.
+        </p>
+      ) : (
         <>
           <p className="setup-page__text">
             {proven

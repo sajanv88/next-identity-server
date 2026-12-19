@@ -237,6 +237,21 @@ describe("an organization's setup link", () => {
     await h.sql("update sso_providers set disabled = false, test_until = null");
   });
 
+  it("leaves a provider the admins turned off, or added, to them", async () => {
+    // On once, then turned off by an admin: the link can't turn it back on.
+    await h.sql("update sso_providers set disabled = true where provider_id = 'acme'");
+    const browser = h.browser("198.51.100.44");
+    expect(await turnOn(deps, target, "acme")).toEqual({ ok: false, problem: "admins-own" });
+    expect(await startTest(deps, target, browser.caller(), "acme")).toEqual({
+      ok: false,
+      problem: "admins-own",
+    });
+    expect((await setupView(deps, target)).providers).toMatchObject([
+      { providerId: "acme", on: false, awaitsSetup: false },
+    ]);
+    await h.sql("update sso_providers set disabled = false where provider_id = 'acme'");
+  });
+
   it("never touches another organization's provider", async () => {
     await h.sql(
       "insert into sso_providers (provider_id, issuer, domain, name, organization_id) values ('globex', 'https://globex.example', 'globex.example', 'Globex', $1)",

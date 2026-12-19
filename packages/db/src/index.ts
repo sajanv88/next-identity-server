@@ -110,6 +110,7 @@ export {
   setOrganizationDomains,
   setOrganizationRequireSso,
   setPlatformClient,
+  ssoProviderAwaitsSetup,
   verifiedDomainsOf,
 } from "./queries/organizations";
 export {

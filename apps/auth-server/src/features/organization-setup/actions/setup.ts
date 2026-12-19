@@ -39,6 +39,8 @@ import type { SetupFormState } from "../types";
 const PROBLEMS: Record<SetupProblem, string> = {
   "one-provider": "This organization has its identity provider already.",
   "not-yours": "That provider isn't this organization's. Reload the page.",
+  "admins-own":
+    "This server's admins turned that provider off. Ask them, or whoever gave you this link, to turn it on.",
   "not-verified": "Prove a domain first: the test signs someone in at one of them.",
   "not-tested": "Sign in through it once first, with Test sign-in.",
   "none-on": "Turn your identity provider on first.",

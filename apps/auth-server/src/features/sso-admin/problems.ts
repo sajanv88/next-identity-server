@@ -8,6 +8,8 @@ export const SSO_PROBLEMS: Record<SsoProblem, string> = {
   "issuer-too-large": "The issuer's discovery document is too large.",
   "issuer-unreadable": "The issuer answered with something that isn't a discovery document.",
   "issuer-incomplete": "The issuer's discovery document is missing endpoints we need.",
+  "issuer-private-address":
+    "The issuer's endpoints are on an internal address. Use your identity provider's public address.",
   "issuer-issuer-mismatch":
     "The discovery document names another issuer. Use the exact issuer it names.",
   "metadata-invalid-url": "Use the metadata's https:// address.",
@@ -17,6 +19,7 @@ export const SSO_PROBLEMS: Record<SsoProblem, string> = {
   "metadata-unreadable": "That isn't SAML metadata we can read. Paste the IdP's metadata XML.",
   "metadata-incomplete": "That metadata is missing what we need.",
   "metadata-issuer-mismatch": "That metadata is for another identity provider.",
+  "metadata-private-address": "That address is internal. Use a public one, or paste the XML.",
   "metadata-no-redirect":
     "The metadata has no HTTP-Redirect sign-in address, which is how we send people there.",
   "metadata-no-certificate":

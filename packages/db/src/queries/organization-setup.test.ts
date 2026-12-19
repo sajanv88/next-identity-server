@@ -15,7 +15,9 @@ import {
   addOrganizationSsoProvider,
   createOrganization,
   markOrganizationDomainsVerified,
+  recordOrganizationAction,
   setOrganizationRequireSso,
+  ssoProviderAwaitsSetup,
 } from "./organizations";
 import {
   getSsoProvider,
@@ -160,7 +162,25 @@ describe("a provider added from a setup link", () => {
       .values({ userId: person?.id ?? "", providerId: "acme", accountId: "ada" });
     expect(await ssoProviderHasSignedIn(db, "acme")).toBe(true);
 
+    expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(true);
     expect(await turnOnSsoProvider(db, "acme")).toBe(true);
+    await recordOrganizationAction(db, {
+      organizationId,
+      action: "organization.provider_on",
+      actor: { clientId: "platform" },
+      detail: "acme",
+    });
+    // On, or off again after it was on: no longer waiting for its setup.
+    expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(false);
+    await db
+      .update(ssoProviders)
+      .set({ disabled: true })
+      .where(eq(ssoProviders.providerId, "acme"));
+    expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(false);
+    await db
+      .update(ssoProviders)
+      .set({ disabled: false })
+      .where(eq(ssoProviders.providerId, "acme"));
     expect(await getSsoProvider(db, "acme")).toMatchObject({ disabled: false });
     // Once it's on there's nothing to test.
     expect(await startSsoProviderTest(db, "acme", until)).toBe(false);
