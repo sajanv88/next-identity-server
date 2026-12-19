@@ -40,6 +40,15 @@ describe("authorizeUrlFrom", () => {
     });
   });
 
+  it("keeps the app's hints: who signs in, in which language, to which organization", () => {
+    const id = "0b0f6a3e-5d43-4c1e-9a41-1d2c3b4a5f60";
+    const query = `response_type=code&client_id=a&login_hint=a%40acme.example&ui_locales=nl&organization=${id}`;
+    const url = new URL(authorizeUrlFrom(query) ?? "", "https://x.example");
+    expect(url.searchParams.get("login_hint")).toBe("a@acme.example");
+    expect(url.searchParams.get("ui_locales")).toBe("nl");
+    expect(url.searchParams.get("organization")).toBe(id);
+  });
+
   it("drops anything that isn't an authorization parameter", () => {
     const url = authorizeUrlFrom("response_type=code&client_id=a&returnTo=//evil&error=x") ?? "";
     expect(url).not.toContain("returnTo");

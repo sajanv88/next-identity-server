@@ -1,5 +1,5 @@
 import "server-only";
-import { db, findSsoProviderForEmail } from "@repo/db";
+import { db, findSsoProviderForEmail, organizationForSignIn } from "@repo/db";
 import * as v from "valibot";
 import { AUTH_PAGES, authPageHref } from "@/shared/auth/auth-pages";
 import {
@@ -11,7 +11,7 @@ import { safeReturnPath } from "@/shared/auth/return-path";
 import { getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { EmailSchema } from "@/shared/validation/fields";
-import type { SsoSignInContext } from "../types";
+import type { OrganizationSignInContext, SsoSignInContext } from "../types";
 import { ssoProblem } from "./problems";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -36,15 +36,50 @@ export function loginHintOf(oidcQuery: string): string | undefined {
   return parsed.success ? parsed.output : undefined;
 }
 
+/** The app's `organization` hint: the platform's id of an organization. */
+export function organizationHintOf(oidcQuery: string): string | undefined {
+  const parsed = v.safeParse(
+    v.pipe(v.string(), v.uuid()),
+    new URLSearchParams(oidcQuery).get("organization") ?? "",
+  );
+  return parsed.success ? parsed.output.toLowerCase() : undefined;
+}
+
+export async function organizationSignInContext(
+  oidcQuery: string,
+): Promise<OrganizationSignInContext | undefined> {
+  const id = organizationHintOf(oidcQuery);
+  const organization = id ? await organizationForSignIn(db, id) : undefined;
+  if (!organization) return undefined;
+  return { name: organization.name, oidcQuery, signIn: organization.provider !== undefined };
+}
+
 /**
  * An app's sign-in that names someone at a company with a provider goes to the company's
  * sign-in at once (/login/sso/start), or, with Turnstile on (which a redirect can't pass), to
- * /login/sso with their email filled in.
+ * /login/sso with their email filled in. Choosing a password is honoured only where the
+ * company doesn't require its sign-in.
  */
-export async function companySignInRedirect(oidcQuery: string): Promise<void> {
+export function companySignInPath(
+  oidcQuery: string,
+  provider: { enforced: boolean } | undefined,
+  { passwordChosen, turnstile }: { passwordChosen: boolean; turnstile: boolean },
+): string | undefined {
+  if (!provider || (passwordChosen && !provider.enforced)) return undefined;
+  return `${AUTH_PAGES.sso}${turnstile ? "" : "/start"}?${oidcQuery}`;
+}
+
+export async function companySignInRedirect(
+  oidcQuery: string,
+  { passwordChosen }: { passwordChosen: boolean },
+): Promise<void> {
   const hint = loginHintOf(oidcQuery);
-  if (!hint || !(await findSsoProviderForEmail(db, hint))) return;
-  redirectToSafePath(`${AUTH_PAGES.sso}${env().turnstile ? "" : "/start"}?${oidcQuery}`);
+  const provider = hint ? await findSsoProviderForEmail(db, hint) : undefined;
+  const path = companySignInPath(oidcQuery, provider, {
+    passwordChosen,
+    turnstile: env().turnstile !== undefined,
+  });
+  if (path) redirectToSafePath(path);
 }
 
 /**
@@ -70,10 +105,13 @@ export async function ssoSignInPageContext(searchParams: SearchParams): Promise<
 
   const carry = oidcQuery || (returnTo === "/" ? "" : new URLSearchParams({ returnTo }).toString());
   const hint = loginHintOf(oidcQuery);
+  const enforced = hint ? (await findSsoProviderForEmail(db, hint))?.enforced === true : false;
   return {
     oidcQuery,
     returnTo,
-    loginHref: authPageHref("login", hint ? `${carry}&${PASSWORD_CHOSEN.join("=")}` : carry),
+    loginHref: enforced
+      ? undefined
+      : authPageHref("login", hint ? `${carry}&${PASSWORD_CHOSEN.join("=")}` : carry),
     email: hint ?? "",
     problem: typeof error === "string" ? ssoProblem(error) : undefined,
   };

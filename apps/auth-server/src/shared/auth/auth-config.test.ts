@@ -1104,8 +1104,11 @@ describe("pushed authorization requests (RFC 9126)", () => {
     expect(location.searchParams.has("request_uri")).toBe(false);
   });
 
-  it("carries login_hint to /login, signed, whether it was pushed or not", async () => {
-    const hint = { login_hint: "ada@acme.example" };
+  it("carries login_hint and organization to /login, signed, whether pushed or not", async () => {
+    const hint = {
+      login_hint: "ada@acme.example",
+      organization: "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01",
+    };
     const { requestUri } = await push(app, hint);
     const queries = [
       new URLSearchParams({ client_id: app.client_id, request_uri: requestUri }),
@@ -1118,6 +1121,7 @@ describe("pushed authorization requests (RFC 9126)", () => {
       const location = new URL(response.headers.get("location") ?? "", BASE_URL);
       expect(location.pathname).toBe("/login");
       expect(location.searchParams.get("login_hint")).toBe(hint.login_hint);
+      expect(location.searchParams.get("organization")).toBe(hint.organization);
       expect(location.searchParams.get("sig")).toBeTruthy();
     }
   });
