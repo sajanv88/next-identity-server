@@ -730,6 +730,52 @@ export class AccountsService {
 }
 ```
 
+### Organizations
+
+For a platform whose customers are companies, `organizations` on the same client is
+Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client
+only, the one an admin chooses as the platform on the server's Organizations screen; any other,
+or any before one is chosen, is refused with `not_the_platform`. The platform creates
+organizations under its own ids, proves their email domains with DNS records, and acts on the
+accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and
+admins', are out of its reach: they read as none.
+
+```ts
+const { organizations } = management();
+const acting = { actingUser: session.user.id }; // recorded beside each change as X-Acting-User
+
+const acme = await organizations.create(
+  { id: org.id, name: "Acme", domains: ["acme.com"] },
+  acting,
+);
+// acme.domains[0].record: { name: "_next-identity.acme.com", value: "next-identity-domain=…" }
+// The customer publishes that TXT record; then:
+const { missing } = await organizations.verifyDomains(acme.id, acting); // [] once it's there
+
+const ada = await organizations.findAccount(acme.id, { email: "ada@acme.com" });
+if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the company", ...acting });
+```
+
+| Call | Scope | Answers |
+|---|---|---|
+| `create({ id, name, domains? })` | `organizations:manage` | The organization, with each domain's record |
+| `get(id)` | `organizations:manage` | The organization, or undefined |
+| `rename(id, name)`, `setDomains(id, domains)` | `organizations:manage` | The organization; verified domains it keeps stay verified |
+| `verifyDomains(id)` | `organizations:manage` | `{ organization, missing }` |
+| `delete(id)` | `organizations:manage` | True, or false when there was none; its company sign-in goes with it |
+| `accounts(id, { page? })` | `organizations:accounts` | `{ accounts, page, pageCount, total }`, 50 a page |
+| `findAccount(id, { email })`, `findAccount(id, { id })` | `organizations:accounts` | The account, or undefined |
+| `signOut(id, userId)` | `organizations:accounts` | The account, signed out everywhere |
+| `disable(id, userId, { until?, reason? })` | `organizations:accounts` | The account, disabled until a date within a year or until enabled |
+| `enable(id, userId)` | `organizations:accounts` | The account; only a disable this organization made |
+| `resetTwoFactor(id, userId)` | `organizations:accounts` | The account, two-factor off |
+
+Every change takes `{ actingUser }`, the platform's user who asked, at most 200 characters; the
+server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with
+`not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the
+domain), `disabled_elsewhere` (an enable for a disable this organization didn't make),
+`not_disabled`, `admin_account` and `invalid_request` among their codes.
+
 ## Sessions in a store, and back-channel logout
 
 By default a session lives in its encrypted cookie, which only the browser holds: the auth
