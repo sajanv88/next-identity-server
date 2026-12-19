@@ -29,4 +29,6 @@ export type SignUpContext = {
   oidcQuery: string;
   /** Where to go once the email is confirmed: the resumed authorization, or the account. */
   next: string;
+  /** The app's `login_hint`, to start the email field with. */
+  email: string;
 };
