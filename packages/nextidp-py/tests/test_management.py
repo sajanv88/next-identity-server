@@ -66,6 +66,7 @@ def acme() -> dict[str, object]:
             }
         ],
         "requireSso": False,
+        "requireTwoFactor": False,
         "createdAt": "2026-12-19T12:00:00.000Z",
     }
 
@@ -133,7 +134,10 @@ class FakeManagement:
         by_ending: dict[str, tuple[int, object]] = {
             "/verify-domains": (200, {"organization": acme(), "missing": ["acme.test"]}),
             "/delete": (200, {"deleted": True}),
-            "/settings": (200, {"organization": {**acme(), "requireSso": True}}),
+            "/settings": (
+                200,
+                {"organization": {**acme(), "requireSso": True, "requireTwoFactor": True}},
+            ),
             "/setup-link": (201, link),
             "/accounts": (200, {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}),
         }
@@ -315,8 +319,11 @@ class TestOrganizations:
             assert check.missing == ("acme.test",)
             assert await organizations.get(ORG_ID) == made
             assert not made.require_sso
-            changed = await organizations.settings(ORG_ID, require_sso=True)
+            changed = await organizations.settings(
+                ORG_ID, require_sso=True, require_two_factor=True
+            )
             assert changed.require_sso
+            assert changed.require_two_factor
             link = await organizations.setup_link(ORG_ID, acting_user="platform-user-7")
             assert link == SetupLink(
                 url="https://auth.example.test/setup?token=nsl_x",
@@ -335,7 +342,7 @@ class TestOrganizations:
             ("POST", f"{base}/domains", {"domains": ["acme.example", "acme.test"]}, None),
             ("POST", f"{base}/verify-domains", {}, None),
             ("GET", base, None, None),
-            ("POST", f"{base}/settings", {"requireSso": True}, None),
+            ("POST", f"{base}/settings", {"requireSso": True, "requireTwoFactor": True}, None),
             ("POST", f"{base}/setup-link", {}, "platform-user-7"),
             ("POST", f"{base}/delete", {}, None),
         ]

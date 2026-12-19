@@ -321,11 +321,16 @@ class Organizations:
         organization_id: str,
         *,
         require_sso: bool | None = None,
+        require_two_factor: bool | None = None,
         acting_user: str | None = None,
     ) -> Organization:
         """Change its settings; anything left as None stays."""
         path = _quoted(organization_id, "/settings")
-        body = {} if require_sso is None else {"requireSso": require_sso}
+        body: dict[str, object] = {}
+        if require_sso is not None:
+            body["requireSso"] = require_sso
+        if require_two_factor is not None:
+            body["requireTwoFactor"] = require_two_factor
         data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, body, acting_user)
         return organization_of(data)
 

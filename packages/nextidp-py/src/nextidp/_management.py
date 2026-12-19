@@ -132,6 +132,9 @@ class Organization:
     domains: tuple[OrganizationDomain, ...]
     require_sso: bool
     """Its managed accounts must sign in through its company sign-in, once that's on."""
+    require_two_factor: bool
+    """Its managed accounts must have two-factor, unless they sign in through its company
+    sign-in."""
     created_at: datetime
 
 
@@ -265,6 +268,7 @@ def _organization(record: dict[str, object]) -> Organization:
         name=str(record.get("name")),
         domains=tuple(domains),
         require_sso=record.get("requireSso") is True,
+        require_two_factor=record.get("requireTwoFactor") is True,
         created_at=_required_moment(record.get("createdAt")),
     )
 
