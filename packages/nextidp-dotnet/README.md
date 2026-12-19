@@ -50,12 +50,12 @@ app.Run();
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false`, `login_hint` and `ui_locales` too. |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false`, `login_hint`, `ui_locales` and `organization` too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. The OpenID Connect handler answers it. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. Forms from this app's own pages only: it checks `Origin`. |
 | `POST /auth/backchannel-logout` | With a [session store](#sessions-in-a-store-and-back-channel-logout) only: the auth server ends a session. |
 
-The query passes on `prompt` only when every value is `login`, `consent` or `select_account`, `login_hint` trimmed and no longer than an email address, and `ui_locales` as up to 10 tags like `nl` or `nl-BE`. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
+The query passes on `prompt` only when every value is `login`, `consent` or `select_account`, `login_hint` trimmed and no longer than an email address, `ui_locales` as up to 10 tags like `nl` or `nl-BE`, and `organization` (your platform's id of the organization someone is signing in to, whose name and company sign-in the sign-in page then shows first) as a UUID, lowercased. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
 
 ```html
 <a href="/auth/login?returnTo=/orders">Sign in</a>
@@ -355,6 +355,8 @@ public sealed class Customers(INextIdpOrganizations organizations)
 | `GetAsync(id)` | `organizations:manage` | The organization; null when there's none. |
 | `RenameAsync(id, name)`, `SetDomainsAsync(id, domains)` | `organizations:manage` | Changes it; verified domains it keeps stay verified. |
 | `VerifyDomainsAsync(id)` | `organizations:manage` | Looks for each record now: the organization, and the domains still `Missing`. |
+| `UpdateSettingsAsync(id, new OrganizationSettings { RequireSso = true })` | `organizations:manage` | The organization; with `RequireSso`, its managed accounts must use its company sign-in once that's on. |
+| `CreateSetupLinkAsync(id)` | `organizations:manage` | A `SetupLink` (`Url`, `ExpiresAt`): single use, valid 24 hours, for the organization's admin to set up its company sign-in. |
 | `DeleteAsync(id)` | `organizations:manage` | Deletes it, with its company sign-in; false when there was none. |
 | `ListAccountsAsync(id, page)` | `organizations:accounts` | The accounts it manages, 50 a page. |
 | `FindAccountByEmailAsync`, `FindAccountByIdAsync` | `organizations:accounts` | An account it manages; null when there's none such. |

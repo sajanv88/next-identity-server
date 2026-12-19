@@ -77,6 +77,12 @@ public interface INextIdpOrganizations
     /// <summary>Looks for each domain's DNS record now.</summary>
     Task<DomainCheck> VerifyDomainsAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Changes its settings.</summary>
+    Task<Organization> UpdateSettingsAsync(string id, OrganizationSettings settings, string? actingUser = null, CancellationToken cancellationToken = default);
+
+    /// <summary>A new setup link, valid for 24 hours.</summary>
+    Task<SetupLink> CreateSetupLinkAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes it, with its company sign-in. False when there was none.</summary>
     Task<bool> DeleteAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
@@ -322,6 +328,34 @@ internal sealed class NextIdpManagement(
         return new DomainCheck { Organization = OrganizationOf(Field(answer, "organization")), Missing = missing };
     }
 
+    async Task<Organization> INextIdpOrganizations.UpdateSettingsAsync(
+        string id,
+        OrganizationSettings settings,
+        string? actingUser,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var body = new JsonObject();
+        if (settings.RequireSso is { } requireSso)
+        {
+            body["requireSso"] = requireSso;
+        }
+
+        var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/settings"), body, actingUser, cancellationToken).ConfigureAwait(false);
+        return OrganizationOf(Field(answer, "organization"));
+    }
+
+    async Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    {
+        var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/setup-link"), [], actingUser, cancellationToken).ConfigureAwait(false);
+        var data = Record(answer.Data);
+        return new SetupLink
+        {
+            Url = Uri.TryCreate(Text(data, "url"), UriKind.Absolute, out var url) ? url : throw Unread(answer.Status),
+            ExpiresAt = Moment(data, "expiresAt") ?? throw Unread(answer.Status),
+        };
+    }
+
     async Task<bool> INextIdpOrganizations.DeleteAsync(string id, string? actingUser, CancellationToken cancellationToken)
     {
         try
@@ -544,6 +578,7 @@ internal sealed class NextIdpManagement(
             Id = Text(organization, "id"),
             Name = Text(organization, "name"),
             Domains = [.. list.EnumerateArray().Select(DomainOf)],
+            RequireSso = organization.TryGetProperty("requireSso", out var requireSso) && requireSso.ValueKind == JsonValueKind.True,
             CreatedAt = Moment(organization, "createdAt") ?? throw Unread(200),
         };
     }

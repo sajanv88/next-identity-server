@@ -706,8 +706,11 @@ public sealed class FakeIssuer : IDisposable
                 ["verified"] = true,
                 ["record"] = new JsonObject { ["name"] = "_next-identity.acme.test", ["value"] = "next-identity-domain=abc" },
             }),
+            ["requireSso"] = false,
             ["createdAt"] = "2026-12-19T12:00:00.000Z",
         };
+        var required = acme.DeepClone().AsObject();
+        required["requireSso"] = true;
         var account = new JsonObject
         {
             ["id"] = Subject,
@@ -736,6 +739,8 @@ public sealed class FakeIssuer : IDisposable
             "" or "/rename" or "/domains" => Json(new JsonObject { ["organization"] = acme }),
             "/verify-domains" => Json(new JsonObject { ["organization"] = acme, ["missing"] = new JsonArray("acme.example") }),
             "/delete" => Json(new JsonObject { ["deleted"] = true }),
+            "/settings" => Json(new JsonObject { ["organization"] = required }),
+            "/setup-link" => Json(new JsonObject { ["url"] = "https://auth.example.test/setup?token=nsl_x", ["expiresAt"] = "2026-12-21T10:00:00.000Z" }, 201),
             "/accounts" => Json(new JsonObject { ["accounts"] = new JsonArray(account), ["page"] = 2, ["pageCount"] = 2, ["total"] = 51 }),
             "/accounts/enable" => refusal("disabled_elsewhere", 409),
             "/accounts/lookup" when query.Contains("elsewhere", StringComparison.Ordinal) => refusal("not_found", 404),
