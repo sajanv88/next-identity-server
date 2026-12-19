@@ -32,5 +32,7 @@ export const SSO_PROBLEMS: Record<SsoProblem, string> = {
   "not-found": "This provider is gone. Reload the page.",
   changed: "The domains changed while they were checked. Check them again.",
   confirmation: "Type the provider's name exactly.",
+  "sessions-not-ended":
+    "It's off, but the sessions that came through it couldn't be ended. Save again to end them.",
   failed: "The server couldn't save the provider. The reason is in its log.",
 };
