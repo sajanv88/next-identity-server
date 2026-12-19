@@ -236,6 +236,9 @@ public sealed record Organization
     /// <summary>Its managed accounts must sign in through its company sign-in, once that's on.</summary>
     public bool RequireSso { get; init; }
 
+    /// <summary>Its managed accounts must have two-factor, unless they sign in through its company sign-in.</summary>
+    public bool RequireTwoFactor { get; init; }
+
     /// <summary>When it was created.</summary>
     public required DateTimeOffset CreatedAt { get; init; }
 }
@@ -245,6 +248,9 @@ public sealed record OrganizationSettings
 {
     /// <summary>Whether its managed accounts must sign in through its company sign-in.</summary>
     public bool? RequireSso { get; init; }
+
+    /// <summary>Whether its managed accounts must have two-factor, unless they sign in through its company sign-in.</summary>
+    public bool? RequireTwoFactor { get; init; }
 }
 
 /// <summary>A single-use link for the organization's own admin to set up its company sign-in.</summary>

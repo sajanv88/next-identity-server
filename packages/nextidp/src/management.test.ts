@@ -70,6 +70,7 @@ const acme = (overrides: Partial<Organization> = {}): Organization => ({
     },
   ],
   requireSso: false,
+  requireTwoFactor: false,
   createdAt: "2026-12-19T12:00:00.000Z",
   ...overrides,
 });
@@ -110,7 +111,9 @@ async function fakeManagement(request: Request): Promise<Response> {
         201,
       );
     }
-    if (path.endsWith("/settings")) return json({ organization: { ...acme(), requireSso: true } });
+    if (path.endsWith("/settings")) {
+      return json({ organization: { ...acme(), requireSso: true, requireTwoFactor: true } });
+    }
     if (path.endsWith("/accounts")) {
       return json({ accounts: [account], page: 1, pageCount: 1, total: 1 });
     }
@@ -342,9 +345,9 @@ describe("management's organizations", () => {
     await organizations.setDomains(ORG_ID, ["acme.example", "acme.test"]);
     expect(await organizations.verifyDomains(ORG_ID)).toMatchObject({ missing: [] });
     expect(await organizations.get(ORG_ID)).toMatchObject({ id: ORG_ID });
-    expect(await organizations.settings(ORG_ID, { requireSso: true })).toMatchObject({
-      requireSso: true,
-    });
+    expect(
+      await organizations.settings(ORG_ID, { requireSso: true, requireTwoFactor: true }),
+    ).toMatchObject({ requireSso: true, requireTwoFactor: true });
     expect(await organizations.setupLink(ORG_ID, { actingUser: "platform-user-7" })).toEqual({
       url: `${ISSUER}/setup?token=nsl_x`,
       expiresAt: "2026-12-21T10:00:00.000Z",
@@ -355,7 +358,7 @@ describe("management's organizations", () => {
       ["POST", `/organizations/${ORG_ID}/domains`, { domains: ["acme.example", "acme.test"] }],
       ["POST", `/organizations/${ORG_ID}/verify-domains`, {}],
       ["GET", `/organizations/${ORG_ID}`, undefined],
-      ["POST", `/organizations/${ORG_ID}/settings`, { requireSso: true }],
+      ["POST", `/organizations/${ORG_ID}/settings`, { requireSso: true, requireTwoFactor: true }],
       ["POST", `/organizations/${ORG_ID}/setup-link`, {}],
       ["POST", `/organizations/${ORG_ID}/delete`, {}],
     ]);

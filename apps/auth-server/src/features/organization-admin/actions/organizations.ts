@@ -3,7 +3,7 @@
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
 import * as v from "valibot";
-import { getPlatformClient } from "@/shared/auth/auth";
+import { getPlatformClient, getTwoFactorDomains } from "@/shared/auth/auth";
 import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
@@ -24,6 +24,7 @@ export async function removeDomainClaimAction(input: unknown): Promise<{ ok: boo
   const result = await traceFlow("admin.organization.domain_remove", () =>
     removeDomainClaim({ db, actorUserId: session.user.id }, parsed.output),
   );
+  getTwoFactorDomains().clear();
   refresh();
   return { ok: result.kind === "removed" };
 }

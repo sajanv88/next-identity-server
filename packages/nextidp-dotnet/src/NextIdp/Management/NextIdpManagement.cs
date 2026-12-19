@@ -341,6 +341,11 @@ internal sealed class NextIdpManagement(
             body["requireSso"] = requireSso;
         }
 
+        if (settings.RequireTwoFactor is { } requireTwoFactor)
+        {
+            body["requireTwoFactor"] = requireTwoFactor;
+        }
+
         var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/settings"), body, actingUser, cancellationToken).ConfigureAwait(false);
         return OrganizationOf(Field(answer, "organization"));
     }
@@ -579,6 +584,7 @@ internal sealed class NextIdpManagement(
             Name = Text(organization, "name"),
             Domains = [.. list.EnumerateArray().Select(DomainOf)],
             RequireSso = organization.TryGetProperty("requireSso", out var requireSso) && requireSso.ValueKind == JsonValueKind.True,
+            RequireTwoFactor = organization.TryGetProperty("requireTwoFactor", out var requireTwoFactor) && requireTwoFactor.ValueKind == JsonValueKind.True,
             CreatedAt = Moment(organization, "createdAt") ?? throw Unread(200),
         };
     }

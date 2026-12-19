@@ -14,10 +14,13 @@ import {
 import {
   addOrganizationSsoProvider,
   createOrganization,
+  getOrganization,
   markOrganizationDomainsVerified,
   organizationForSignIn,
   setOrganizationRequireSso,
+  setOrganizationRequireTwoFactor,
   ssoProviderAwaitsSetup,
+  twoFactorRequiredDomains,
 } from "./organizations";
 import {
   getSsoProvider,
@@ -227,5 +230,27 @@ describe("an organization named by an app's sign-in", () => {
       name: "Acme login",
     });
     expect(await organizationForSignIn(db, crypto.randomUUID())).toBeUndefined();
+  });
+});
+
+describe("an organization that requires two-factor", () => {
+  it("names only its verified domains, and only while it requires it", async () => {
+    const db = await createTestDb();
+    const made = await createOrganization(db, {
+      name: "Acme",
+      domains: ["acme.example", "acme.test"],
+    });
+    const other = await createOrganization(db, { name: "Globex", domains: ["globex.example"] });
+    if (made.status !== "created" || other.status !== "created") throw new Error("not created");
+    await markOrganizationDomainsVerified(db, made.id, ["acme.example"]);
+    await markOrganizationDomainsVerified(db, other.id, ["globex.example"]);
+
+    expect(await twoFactorRequiredDomains(db)).toEqual([]);
+    expect(await setOrganizationRequireTwoFactor(db, made.id, true)).toBe(true);
+    expect(await twoFactorRequiredDomains(db)).toEqual(["acme.example"]);
+    expect((await getOrganization(db, made.id))?.requireTwoFactor).toBe(true);
+    await setOrganizationRequireTwoFactor(db, made.id, false);
+    expect(await twoFactorRequiredDomains(db)).toEqual([]);
+    expect(await setOrganizationRequireTwoFactor(db, crypto.randomUUID(), true)).toBe(false);
   });
 });

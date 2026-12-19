@@ -707,10 +707,12 @@ public sealed class FakeIssuer : IDisposable
                 ["record"] = new JsonObject { ["name"] = "_next-identity.acme.test", ["value"] = "next-identity-domain=abc" },
             }),
             ["requireSso"] = false,
+            ["requireTwoFactor"] = false,
             ["createdAt"] = "2026-12-19T12:00:00.000Z",
         };
         var required = acme.DeepClone().AsObject();
         required["requireSso"] = true;
+        required["requireTwoFactor"] = true;
         var account = new JsonObject
         {
             ["id"] = Subject,

@@ -41,6 +41,8 @@ export type OrganizationSummary = {
   createdByClient: string | null;
   /** Its managed accounts must sign in through its SSO (while it has an enabled provider). */
   requireSso: boolean;
+  /** Its managed accounts must have two-factor on, unless they sign in through its SSO. */
+  requireTwoFactor: boolean;
   domains: OrganizationDomainState[];
   providers: { providerId: string; name: string; disabled: boolean }[];
   createdAt: Date;
@@ -111,6 +113,32 @@ export async function setOrganizationRequireSso(
     await syncProviders(tx, organizationId);
     return true;
   });
+}
+
+/** False when there's no such organization. */
+export async function setOrganizationRequireTwoFactor(
+  db: Executor,
+  organizationId: string,
+  requireTwoFactor: boolean,
+): Promise<boolean> {
+  const updated = await db
+    .update(organizations)
+    .set({ requireTwoFactor, updatedAt: new Date() })
+    .where(eq(organizations.id, organizationId))
+    .returning({ id: organizations.id });
+  return updated.length > 0;
+}
+
+/** The verified domains of the organizations that require two-factor of their managed accounts. */
+export async function twoFactorRequiredDomains(db: Executor): Promise<string[]> {
+  const rows = await db
+    .select({ domain: organizationDomains.domain })
+    .from(organizationDomains)
+    .innerJoin(organizations, eq(organizations.id, organizationDomains.organizationId))
+    .where(
+      and(eq(organizations.requireTwoFactor, true), isNotNull(organizationDomains.verifiedAt)),
+    );
+  return rows.map((row) => row.domain);
 }
 
 /**
@@ -285,6 +313,7 @@ async function summaries(
     name: string;
     createdByClient: string | null;
     requireSso: boolean;
+    requireTwoFactor: boolean;
     createdAt: Date;
   }[],
 ): Promise<OrganizationSummary[]> {
@@ -302,6 +331,7 @@ const summaryColumns = {
   name: organizations.name,
   createdByClient: organizations.createdByClient,
   requireSso: organizations.requireSso,
+  requireTwoFactor: organizations.requireTwoFactor,
   createdAt: organizations.createdAt,
 };
 

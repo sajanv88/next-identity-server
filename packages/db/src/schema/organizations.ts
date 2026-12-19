@@ -33,6 +33,8 @@ export const organizations = snakeCase.table(
     // Its managed accounts (at its verified domains) must sign in through its SSO, while it has
     // an enabled provider. Copied to its providers' `enforced`, which the session policy reads.
     requireSso: boolean().notNull().default(false),
+    // Its managed accounts must have two-factor on, unless they sign in through its SSO.
+    requireTwoFactor: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -73,6 +75,7 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.delete",
   "organization.platform_change",
   "organization.require_sso",
+  "organization.require_two_factor",
   "organization.setup_link",
   "organization.provider_add",
   "organization.provider_on",

@@ -77,6 +77,7 @@ describe("the provider forms' rules", () => {
         name: "Acme",
         enabled: false,
         enforced: true,
+        requireTwoFactor: false,
         allowSignUp: false,
       },
     });
@@ -240,6 +241,7 @@ describe("managing providers", () => {
           name: "Acme Corp",
           enabled: false,
           enforced: true,
+          requireTwoFactor: true,
           allowSignUp: false,
         },
       ),
@@ -252,15 +254,21 @@ describe("managing providers", () => {
     expect(provider).toEqual([
       { name: "Acme Corp", disabled: true, enforced: true, allow_sign_up: false },
     ]);
-    // "Require single sign-on" is the organization's, recorded in its history.
+    // Both requirements are the organization's, recorded in its history.
     const organizationId = (await organizationOfProvider(h.database, "acme")) ?? "";
-    expect((await getOrganization(h.database, organizationId))?.requireSso).toBe(true);
-    expect(await listOrganizationActions(h.database, organizationId)).toMatchObject([
-      { action: "organization.require_sso", detail: "on" },
-    ]);
+    expect(await getOrganization(h.database, organizationId)).toMatchObject({
+      requireSso: true,
+      requireTwoFactor: true,
+    });
+    expect(await listOrganizationActions(h.database, organizationId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: "organization.require_sso", detail: "on" }),
+        expect.objectContaining({ action: "organization.require_two_factor", detail: "on" }),
+      ]),
+    );
   });
 
-  it("leaves a platform organization's require single sign-on to the platform", async () => {
+  it("leaves a platform organization's requirements to the platform", async () => {
     const { rows: admins } = await h.sql("select id from users where role = 'admin' limit 1");
     const actorUserId = (admins[0] as { id: string }).id;
     const organizationId = (await organizationOfProvider(h.database, "acme-2")) ?? "";
@@ -269,9 +277,15 @@ describe("managing providers", () => {
     ]);
     const settings = { providerId: "acme-2", name: "Acme 2", enabled: true, allowSignUp: true };
     expect(
-      await updateProviderSettings({ ...deps, actorUserId }, { ...settings, enforced: true }),
+      await updateProviderSettings(
+        { ...deps, actorUserId },
+        { ...settings, enforced: true, requireTwoFactor: true },
+      ),
     ).toEqual({ ok: true });
-    expect((await getOrganization(h.database, organizationId))?.requireSso).toBe(false);
+    expect(await getOrganization(h.database, organizationId)).toMatchObject({
+      requireSso: false,
+      requireTwoFactor: false,
+    });
     const provider = await getSsoProvider(h.database, "acme-2");
     if (!provider) throw new Error("no provider");
     const view = providerView(deps, provider, await getOrganization(h.database, organizationId));

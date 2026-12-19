@@ -18,6 +18,7 @@ import {
   type SsoProviderSummary,
   setOrganizationDomains,
   setOrganizationRequireSso,
+  setOrganizationRequireTwoFactor,
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoProviderIdTaken,
@@ -464,8 +465,9 @@ export async function verifyProviderDomains(
 }
 
 /**
- * Its name and switches. "Require single sign-on" is its organization's, for every provider it
- * has; for an organization the platform made, the platform sets it, so it's left as it is.
+ * Its name and switches. "Require single sign-on" and "Require two-factor" are its
+ * organization's, for every provider it has; for an organization the platform made, the
+ * platform sets them, so they're left as they are.
  */
 export async function updateProviderSettings(
   deps: Pick<SsoAdminDeps, "db"> & { actorUserId: string },
@@ -486,6 +488,19 @@ export async function updateProviderSettings(
       action: "organization.require_sso",
       actor: { userId: deps.actorUserId },
       detail: input.enforced ? "on" : "off",
+    });
+  }
+  if (
+    organization &&
+    !organization.createdByClient &&
+    organization.requireTwoFactor !== input.requireTwoFactor
+  ) {
+    await setOrganizationRequireTwoFactor(deps.db, organization.id, input.requireTwoFactor);
+    await recordOrganizationAction(deps.db, {
+      organizationId: organization.id,
+      action: "organization.require_two_factor",
+      actor: { userId: deps.actorUserId },
+      detail: input.requireTwoFactor ? "on" : "off",
     });
   }
   if (!input.enabled) await endProviderSessions(deps.db, input.providerId);
@@ -581,6 +596,7 @@ export function providerView(
     domainVerified: provider.domainVerified,
     disabled: provider.disabled,
     enforced: organization?.requireSso ?? provider.enforced,
+    requireTwoFactor: organization?.requireTwoFactor ?? false,
     organization: organization && {
       name: organization.name,
       fromPlatform: organization.createdByClient !== null,

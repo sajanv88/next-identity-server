@@ -112,11 +112,16 @@ export type Organization = {
   domains: OrganizationDomain[];
   /** Its managed accounts must sign in through its company sign-in, once that's on. */
   requireSso: boolean;
+  /** Its managed accounts must have two-factor, unless they sign in through its company sign-in. */
+  requireTwoFactor: boolean;
   createdAt: string;
 };
 
 /** What `settings` changes; anything left out stays. */
-export type OrganizationSettings = { requireSso?: boolean | undefined };
+export type OrganizationSettings = {
+  requireSso?: boolean | undefined;
+  requireTwoFactor?: boolean | undefined;
+};
 
 /** A single-use link for the organization's own admin to set up its company sign-in. */
 export type SetupLink = { url: string; expiresAt: string };
@@ -449,7 +454,12 @@ export function management(
       const data = await change<{ organization: Organization }>(
         ORGANIZATION_SCOPES.manage,
         at(id, "/settings"),
-        settings.requireSso === undefined ? {} : { requireSso: settings.requireSso },
+        {
+          ...(settings.requireSso === undefined ? {} : { requireSso: settings.requireSso }),
+          ...(settings.requireTwoFactor === undefined
+            ? {}
+            : { requireTwoFactor: settings.requireTwoFactor }),
+        },
         options,
       );
       return data.organization;

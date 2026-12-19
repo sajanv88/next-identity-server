@@ -42,6 +42,7 @@ type Body = {
     id: string;
     name: string;
     requireSso: boolean;
+    requireTwoFactor: boolean;
     domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   };
   missing: string[];
@@ -274,6 +275,26 @@ describe("organization API", () => {
     await call("POST", `/${acme}/settings`, platform, { requireSso: false });
   });
 
+  it("decides whether its managed accounts must have two-factor", async () => {
+    expect((await call("GET", `/${acme}`, platform)).body.organization.requireTwoFactor).toBe(
+      false,
+    );
+    const on = await call(
+      "POST",
+      `/${acme}/settings`,
+      platform,
+      { requireTwoFactor: true },
+      "ops-4",
+    );
+    expect(on.body.organization).toMatchObject({ requireTwoFactor: true, requireSso: false });
+    const { rows } = await h.sql(
+      "select detail, acting_user from organization_actions where organization_id = $1 and action = 'organization.require_two_factor'",
+      [acme],
+    );
+    expect(rows).toEqual([{ detail: "on", acting_user: "ops-4" }]);
+    await call("POST", `/${acme}/settings`, platform, { requireTwoFactor: false });
+  });
+
   it("gives a single-use setup link for its organization's admin", async () => {
     const made = await call("POST", `/${acme}/setup-link`, platform, undefined, "ops-3");
     expect(made.status).toBe(201);
@@ -411,6 +432,8 @@ describe("organization API", () => {
       "organization.rename",
       "organization.require_sso",
       "organization.require_sso",
+      "organization.require_two_factor",
+      "organization.require_two_factor",
       "organization.setup_link",
       "organization.domains",
       "organization.delete",
