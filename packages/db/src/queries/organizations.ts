@@ -639,3 +639,34 @@ export async function ssoProviderAwaitsSetup(db: Executor, providerId: string): 
     .where(eq(ssoProviders.providerId, providerId));
   return provider?.addedFromSetup === true && provider.disabled && provider.enabledAt === null;
 }
+
+export type OrganizationSignIn = {
+  id: string;
+  name: string;
+  /** Enabled, with a verified domain. */
+  provider?: { providerId: string; name: string } | undefined;
+};
+
+export async function organizationForSignIn(
+  db: Executor,
+  id: string,
+): Promise<OrganizationSignIn | undefined> {
+  const [organization] = await db
+    .select({ id: organizations.id, name: organizations.name })
+    .from(organizations)
+    .where(eq(organizations.id, id));
+  if (!organization) return undefined;
+  const [provider] = await db
+    .select({ providerId: ssoProviders.providerId, name: ssoProviders.name })
+    .from(ssoProviders)
+    .where(
+      and(
+        eq(ssoProviders.organizationId, id),
+        eq(ssoProviders.disabled, false),
+        eq(ssoProviders.domainVerified, true),
+      ),
+    )
+    .orderBy(ssoProviders.createdAt)
+    .limit(1);
+  return { ...organization, provider };
+}
