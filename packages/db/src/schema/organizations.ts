@@ -73,6 +73,9 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.delete",
   "organization.platform_change",
   "organization.require_sso",
+  "organization.setup_link",
+  "organization.provider_add",
+  "organization.provider_on",
 ]);
 
 // The audit log of changes to organizations: the platform's, through the organization API, and
@@ -93,6 +96,34 @@ export const organizationActions = snakeCase.table(
   },
   (t) => [
     index("organization_actions_organization_id_created_at_idx").on(t.organizationId, t.createdAt),
+  ],
+);
+
+// Links the platform gives an organization's admin to set up its company sign-in: single use,
+// for a day. Opening one turns it into a setup session in that browser, for the rest of the day.
+// Only hashes are kept. Not one of Better Auth's tables.
+export const organizationSetupLinks = snakeCase.table(
+  "organization_setup_links",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    // SHA-256 of the link's token.
+    tokenHash: text().notNull(),
+    // SHA-256 of the setup session's cookie, once the link is used.
+    sessionHash: text(),
+    createdByClient: text(),
+    // The platform's user who asked for it, as the platform said.
+    actingUser: text(),
+    expiresAt: timestamptz().notNull(),
+    usedAt: timestamptz(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("organization_setup_links_token_hash_key").on(t.tokenHash),
+    uniqueIndex("organization_setup_links_session_hash_key").on(t.sessionHash),
+    index("organization_setup_links_organization_id_idx").on(t.organizationId),
   ],
 );
 

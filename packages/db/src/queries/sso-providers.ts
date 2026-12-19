@@ -219,3 +219,40 @@ export async function deleteSsoProvider(
     return [...new Set([...linked.map((row) => row.userId), ...ended])];
   });
 }
+
+/**
+ * Lets a provider that isn't on yet sign someone in until `until`: its organization's admin
+ * testing it. False when there's no such provider, or it's on already.
+ */
+export async function startSsoProviderTest(
+  db: Executor,
+  providerId: string,
+  until: Date,
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ testUntil: until })
+    .where(and(eq(ssoProviders.providerId, providerId), eq(ssoProviders.disabled, true)))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Turns a provider on, ending any test. */
+export async function turnOnSsoProvider(db: Executor, providerId: string): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ disabled: false, testUntil: null })
+    .where(eq(ssoProviders.providerId, providerId))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Whether anyone has signed in through the provider: it has an account linked to it. */
+export async function ssoProviderHasSignedIn(db: Executor, providerId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.providerId, providerId))
+    .limit(1);
+  return row !== undefined;
+}

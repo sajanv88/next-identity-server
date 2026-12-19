@@ -1,0 +1,168 @@
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { accounts } from "../schema/accounts";
+import { ssoProviders } from "../schema/sso-providers";
+import { users } from "../schema/users";
+import { createTestDb } from "../testing/pglite";
+import {
+  createSetupLink,
+  endSetupSession,
+  redeemSetupLink,
+  setupSession,
+  usableSetupLink,
+} from "./organization-setup";
+import {
+  addOrganizationSsoProvider,
+  createOrganization,
+  markOrganizationDomainsVerified,
+  setOrganizationRequireSso,
+} from "./organizations";
+import {
+  getSsoProvider,
+  ssoProviderHasSignedIn,
+  startSsoProviderTest,
+  turnOnSsoProvider,
+} from "./sso-providers";
+
+type TestDb = Awaited<ReturnType<typeof createTestDb>>;
+
+const later = () => new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+describe("setup links", () => {
+  let db: TestDb;
+  let organizationId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const made = await createOrganization(db, {
+      name: "Acme",
+      createdByClient: "platform",
+      domains: ["acme.example"],
+    });
+    if (made.status !== "created") throw new Error(made.status);
+    organizationId = made.id;
+  });
+
+  it("is used once, and becomes a setup session until it would have expired", async () => {
+    await createSetupLink(db, {
+      organizationId,
+      tokenHash: "token-1",
+      expiresAt: later(),
+      createdByClient: "platform",
+      actingUser: "ops-3",
+    });
+    // Looking at it doesn't use it: a chat app's preview of the link leaves it working.
+    expect(await usableSetupLink(db, "token-1")).toMatchObject({
+      organizationId,
+      organizationName: "Acme",
+    });
+    expect(await usableSetupLink(db, "token-1")).toBeDefined();
+
+    expect(await redeemSetupLink(db, "token-1", "session-1")).toMatchObject({ organizationId });
+    expect(await redeemSetupLink(db, "token-1", "session-2")).toBeUndefined();
+    expect(await usableSetupLink(db, "token-1")).toBeUndefined();
+    expect(await setupSession(db, "session-1")).toMatchObject({ organizationId });
+    expect(await setupSession(db, "session-2")).toBeUndefined();
+
+    await endSetupSession(db, "session-1");
+    expect(await setupSession(db, "session-1")).toBeUndefined();
+  });
+
+  it("is no use once expired, or once its organization is gone", async () => {
+    await createSetupLink(db, {
+      organizationId,
+      tokenHash: "old",
+      expiresAt: new Date(Date.now() - 1000),
+      createdByClient: "platform",
+    });
+    expect(await usableSetupLink(db, "old")).toBeUndefined();
+    expect(await redeemSetupLink(db, "old", "s")).toBeUndefined();
+
+    await createSetupLink(db, {
+      organizationId,
+      tokenHash: "fresh",
+      expiresAt: later(),
+      createdByClient: "platform",
+    });
+    await redeemSetupLink(db, "fresh", "fresh-session");
+    await db.execute(sql`delete from organizations`);
+    expect(await setupSession(db, "fresh-session")).toBeUndefined();
+  });
+});
+
+describe("a provider added from a setup link", () => {
+  let db: TestDb;
+  let organizationId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    const made = await createOrganization(db, { name: "Acme", domains: ["acme.example"] });
+    if (made.status !== "created") throw new Error(made.status);
+    organizationId = made.id;
+    await markOrganizationDomainsVerified(db, organizationId, ["acme.example"]);
+    await setOrganizationRequireSso(db, organizationId, true);
+  });
+
+  it("starts off, with its organization's domains and setting, until it's tested and turned on", async () => {
+    const provider = {
+      providerId: "acme",
+      issuer: "https://login.acme.example",
+      name: "Acme",
+      oidcConfig: '{"clientId":"acme"}',
+      samlConfig: null,
+    };
+    expect(await addOrganizationSsoProvider(db, organizationId, provider)).toBe("added");
+    expect(await addOrganizationSsoProvider(db, organizationId, provider)).toBe("taken");
+    // An id that accounts are still under (another sign-in's) would claim them: refused.
+    const [owner] = await db
+      .insert(users)
+      .values({ name: "Bo", email: "bo@elsewhere.example" })
+      .returning({ id: users.id });
+    await db
+      .insert(accounts)
+      .values({ userId: owner?.id ?? "", providerId: "leftover", accountId: "bo" });
+    expect(
+      await addOrganizationSsoProvider(db, organizationId, { ...provider, providerId: "leftover" }),
+    ).toBe("taken");
+    const [added] = await db
+      .select({
+        domain: ssoProviders.domain,
+        domainVerified: ssoProviders.domainVerified,
+        disabled: ssoProviders.disabled,
+        enforced: ssoProviders.enforced,
+        organizationId: ssoProviders.organizationId,
+      })
+      .from(ssoProviders)
+      .where(eq(ssoProviders.providerId, "acme"));
+    expect(added).toEqual({
+      domain: "acme.example",
+      domainVerified: true,
+      disabled: true,
+      enforced: true,
+      organizationId,
+    });
+
+    const until = new Date(Date.now() + 15 * 60 * 1000);
+    expect(await startSsoProviderTest(db, "acme", until)).toBe(true);
+    const [row] = await db
+      .select({ testUntil: ssoProviders.testUntil, userId: ssoProviders.userId })
+      .from(ssoProviders)
+      .where(eq(ssoProviders.providerId, "acme"));
+    expect(row).toEqual({ testUntil: until, userId: null });
+
+    expect(await ssoProviderHasSignedIn(db, "acme")).toBe(false);
+    const [person] = await db
+      .insert(users)
+      .values({ name: "Ada", email: "ada@acme.example" })
+      .returning({ id: users.id });
+    await db
+      .insert(accounts)
+      .values({ userId: person?.id ?? "", providerId: "acme", accountId: "ada" });
+    expect(await ssoProviderHasSignedIn(db, "acme")).toBe(true);
+
+    expect(await turnOnSsoProvider(db, "acme")).toBe(true);
+    expect(await getSsoProvider(db, "acme")).toMatchObject({ disabled: false });
+    // Once it's on there's nothing to test.
+    expect(await startSsoProviderTest(db, "acme", until)).toBe(false);
+  });
+});

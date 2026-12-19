@@ -1,5 +1,5 @@
 import { boolean, snakeCase, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { createdAt, updatedAt } from "./_columns";
+import { createdAt, timestamptz, updatedAt } from "./_columns";
 import { organizations } from "./organizations";
 import { users } from "./users";
 
@@ -26,6 +26,9 @@ export const ssoProviders = snakeCase.table(
     disabled: boolean().notNull().default(false),
     enforced: boolean().notNull().default(false),
     allowSignUp: boolean().notNull().default(true),
+    // Until then, a provider that isn't on yet may sign someone in: its organization's admin
+    // testing it from a setup link. Ours (additionalFields), read at sign-in like `disabled`.
+    testUntil: timestamptz(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
