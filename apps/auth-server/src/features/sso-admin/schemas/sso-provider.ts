@@ -1,51 +1,15 @@
 import * as v from "valibot";
 
-export const MAX_SSO_DOMAINS = 10;
+import {
+  domainList,
+  isEmailDomain,
+  isPublicMailDomain,
+  MAX_ORGANIZATION_DOMAINS,
+} from "@/shared/validation/email-domains";
 
-/** Free mail: anyone can have an address there, so no company can sign it in. */
-const PUBLIC_MAIL_DOMAINS = new Set([
-  "gmail.com",
-  "googlemail.com",
-  "outlook.com",
-  "hotmail.com",
-  "live.com",
-  "msn.com",
-  "yahoo.com",
-  "ymail.com",
-  "icloud.com",
-  "me.com",
-  "mac.com",
-  "aol.com",
-  "proton.me",
-  "protonmail.com",
-  "pm.me",
-  "gmx.com",
-  "gmx.de",
-  "gmx.net",
-  "web.de",
-  "yandex.com",
-  "yandex.ru",
-  "mail.ru",
-  "zoho.com",
-  "fastmail.com",
-  "hey.com",
-  "qq.com",
-  "163.com",
-]);
+export { domainList };
 
-const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-
-/** The domains typed into the textarea: separated by spaces, commas or lines, lowercased. */
-export function domainList(text: string): string[] {
-  return [
-    ...new Set(
-      text
-        .split(/[\s,]+/)
-        .map((item) => item.trim().toLowerCase().replace(/^@/, ""))
-        .filter((item) => item !== ""),
-    ),
-  ];
-}
+export const MAX_SSO_DOMAINS = MAX_ORGANIZATION_DOMAINS;
 
 export const DomainsSchema = v.pipe(
   v.string("Add the company's email domain."),
@@ -53,11 +17,11 @@ export const DomainsSchema = v.pipe(
   v.minLength(1, "Add the company's email domain."),
   v.maxLength(MAX_SSO_DOMAINS, `Add at most ${MAX_SSO_DOMAINS} domains.`),
   v.check(
-    (domains) => domains.every((domain) => HOSTNAME.test(domain)),
+    (domains) => domains.every(isEmailDomain),
     "Write each domain as it appears after the @, like example.com.",
   ),
   v.check(
-    (domains) => !domains.some((domain) => PUBLIC_MAIL_DOMAINS.has(domain)),
+    (domains) => !domains.some(isPublicMailDomain),
     "Anyone can have an address at a free mail service, so it can't belong to one company.",
   ),
 );
