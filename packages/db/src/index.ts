@@ -97,6 +97,7 @@ export {
   removeOrganizationDomain,
   renameOrganization,
   setOrganizationDomains,
+  setOrganizationRequireSso,
   setPlatformClient,
   verifiedDomainsOf,
 } from "./queries/organizations";

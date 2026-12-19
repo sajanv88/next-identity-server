@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -29,6 +30,9 @@ export const organizations = snakeCase.table(
     // The service client that made it (the platform); null when it was made here, with a
     // provider, and goes when that provider does.
     createdByClient: text(),
+    // Its managed accounts (at its verified domains) must sign in through its SSO, while it has
+    // an enabled provider. Copied to its providers' `enforced`, which the session policy reads.
+    requireSso: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -68,6 +72,7 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.domain_remove",
   "organization.delete",
   "organization.platform_change",
+  "organization.require_sso",
 ]);
 
 // The audit log of changes to organizations: the platform's, through the organization API, and

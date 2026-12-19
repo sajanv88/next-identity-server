@@ -156,12 +156,12 @@ export async function saveSettingsAction(
 ): Promise<ProviderFormState> {
   const attempt = previous.attempt + 1;
   const parsed = parseForm(ProviderSettingsSchema, fieldsOf(form));
-  await requireAdmin(SSO_PATH);
+  const session = await requireAdmin(SSO_PATH);
   if (!parsed.ok) return { attempt, errors: parsed.errors };
   if (!(await formPassesTurnstile(form))) return { attempt, formError: CAPTCHA_MESSAGE };
 
   const result = await traceFlow("admin.sso_provider.update", () =>
-    updateProviderSettings({ db }, parsed.value),
+    updateProviderSettings({ db, actorUserId: session.user.id }, parsed.value),
   );
   if (!result.ok) return { attempt, formError: PROBLEMS[result.problem] };
   refresh();

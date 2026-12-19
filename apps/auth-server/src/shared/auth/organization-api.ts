@@ -18,6 +18,7 @@ import {
   resetTwoFactor,
   revokeUserOAuthTokens,
   setOrganizationDomains,
+  setOrganizationRequireSso,
   type UserDetail,
   userStatus,
   verifiedDomainsOf,
@@ -92,6 +93,9 @@ const CreateSchema = v.object({
   domains: v.optional(DomainsSchema, []),
 });
 
+/** What the organization decides for itself; a setting left out stays as it is. */
+const SettingsSchema = v.object({ requireSso: v.optional(v.boolean()) });
+
 const AccountLookupSchema = v.union([
   v.object({ id: IdSchema }),
   v.object({ email: v.pipe(v.string(), v.trim(), v.email(), v.maxLength(320)) }),
@@ -117,6 +121,8 @@ const PageSchema = v.object({
 export type OrganizationView = {
   id: string;
   name: string;
+  /** Its managed accounts must sign in through its SSO, while it has an enabled provider. */
+  requireSso: boolean;
   domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   createdAt: string;
 };
@@ -184,6 +190,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
     return {
       id: organization.id,
       name: organization.name,
+      requireSso: organization.requireSso,
       domains: organization.domains.map(({ domain, verified }) => ({
         domain,
         verified,
@@ -298,6 +305,17 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           throw refuse("CONFLICT", "domain_taken", "Another organization claims one of them.");
         }
         await audit(organization.id, "organization.domains", who, domains.join(",") || undefined);
+        return ctx.json({ organization: await fresh(organization.id) });
+      }),
+
+      organizationSettings: createAuthEndpoint(`${base}/:id/settings`, json, async (ctx) => {
+        const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
+        const organization = await own(who.clientId, ctx.params.id);
+        const { requireSso } = parse(SettingsSchema, ctx.body);
+        if (requireSso !== undefined && requireSso !== organization.requireSso) {
+          await setOrganizationRequireSso(database, organization.id, requireSso);
+          await audit(organization.id, "organization.require_sso", who, requireSso ? "on" : "off");
+        }
         return ctx.json({ organization: await fresh(organization.id) });
       }),
 

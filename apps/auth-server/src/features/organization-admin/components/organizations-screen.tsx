@@ -183,6 +183,14 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
                   <Domains organization={organization} />
                 </ItemContent>
                 <ItemActions>
+                  {organization.requireSso ? (
+                    <Badge
+                      intent="primary"
+                      title="Its people at its domains sign in through its SSO"
+                    >
+                      Requires single sign-on
+                    </Badge>
+                  ) : null}
                   {organization.createdByClient ? (
                     <Badge variant="outline">From the platform</Badge>
                   ) : (

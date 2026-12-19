@@ -104,7 +104,12 @@ describe("sso provider queries", () => {
     await updateSsoProvider(db, "acme", { disabled: true });
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
-    await updateSsoProvider(db, "acme", { disabled: false, enforced: true });
+    await updateSsoProvider(db, "acme", { disabled: false });
+    // As its organization's require_sso copies it (setOrganizationRequireSso).
+    await db
+      .update(ssoProviders)
+      .set({ enforced: true })
+      .where(eq(ssoProviders.providerId, "acme"));
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toMatchObject({
       enforced: true,
     });

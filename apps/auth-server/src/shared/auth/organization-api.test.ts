@@ -41,6 +41,7 @@ type Body = {
   organization: {
     id: string;
     name: string;
+    requireSso: boolean;
     domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   };
   missing: string[];
@@ -252,6 +253,27 @@ describe("organization API", () => {
     ).toBe("Acme Inc.");
   });
 
+  it("decides whether its managed accounts must use its single sign-on", async () => {
+    expect((await call("GET", `/${acme}`, platform)).body.organization.requireSso).toBe(false);
+    const on = await call("POST", `/${acme}/settings`, platform, { requireSso: true }, "ops-3");
+    expect(on).toMatchObject({ status: 200, body: { organization: { requireSso: true } } });
+    // Asked again, nothing changes and nothing more is recorded; a setting left out stays.
+    await call("POST", `/${acme}/settings`, platform, { requireSso: true });
+    expect(
+      (await call("POST", `/${acme}/settings`, platform, {})).body.organization.requireSso,
+    ).toBe(true);
+    expect(await call("POST", `/${acme}/settings`, platform, { requireSso: "yes" })).toMatchObject({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
+    const { rows } = await h.sql(
+      "select detail, acting_user from organization_actions where organization_id = $1 and action = 'organization.require_sso'",
+      [acme],
+    );
+    expect(rows).toEqual([{ detail: "on", acting_user: "ops-3" }]);
+    await call("POST", `/${acme}/settings`, platform, { requireSso: false });
+  });
+
   it("sees only its own organizations", async () => {
     await h.sql("insert into organizations (id, name) values ($1, 'Made here')", [
       "00000000-0000-4000-8000-000000000001",
@@ -366,6 +388,8 @@ describe("organization API", () => {
       "organization.create",
       "organization.domains_verified",
       "organization.rename",
+      "organization.require_sso",
+      "organization.require_sso",
       "organization.domains",
       "organization.delete",
     ]);
