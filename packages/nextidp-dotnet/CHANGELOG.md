@@ -7,6 +7,7 @@
 - `INextIdpOrganizations.UpdateSettingsAsync` (`OrganizationSettings`, `RequireSso`, `RequireTwoFactor`) and `CreateSetupLinkAsync` (a `SetupLink`: a single-use link for the organization's own admin). `Organization` has `RequireSso` and `RequireTwoFactor`. An implementation of `INextIdpOrganizations` outside nextidp needs the two new members.
 - `INextIdpManagement.Organizations`, also injectable as `INextIdpOrganizations`: Next-Identity Server's organization API (`ORGANIZATION_API=true` there), for the client an admin chose as the platform. `CreateAsync`, `GetAsync`, `RenameAsync`, `SetDomainsAsync`, `VerifyDomainsAsync` and `DeleteAsync` with `organizations:manage`; `ListAccountsAsync`, `FindAccountByEmailAsync`, `FindAccountByIdAsync`, `SignOutAsync`, `DisableAsync`, `EnableAsync` and `ResetTwoFactorAsync` with `organizations:accounts`, which act at once on the accounts the organization manages. Every change takes `actingUser`, sent as `X-Acting-User`. New `OrganizationScopes`, the records `Organization`, `OrganizationDomain`, `NewOrganization`, `DomainCheck` and `OrganizationAccountPage`, and the refusals `NotThePlatform`, `Exists`, `DomainTaken` and `DisabledElsewhere`.
 - `INextIdpManagement` has a new member, `Organizations`: a class of your own that implements the interface (a test double) needs it too.
+- A refresh token that couldn't be revoked at sign-out is logged as a warning; before, the failure was dropped silently.
 
 ## 0.1.0
 

@@ -191,12 +191,14 @@ internal sealed partial class SignInEvents(
             }
         }
 
-        foreach (var name in new[] { "name", "picture" })
+        if (Text(profile, "name") is { } name)
         {
-            if (Text(profile, name) is { } value)
-            {
-                Replace(identity, name, value);
-            }
+            Replace(identity, "name", name);
+        }
+
+        if (Text(profile, "picture") is { } picture)
+        {
+            Replace(identity, "picture", picture);
         }
     }
 
