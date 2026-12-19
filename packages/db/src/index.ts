@@ -111,8 +111,10 @@ export {
   renameOrganization,
   setOrganizationDomains,
   setOrganizationRequireSso,
+  setOrganizationRequireTwoFactor,
   setPlatformClient,
   ssoProviderAwaitsSetup,
+  twoFactorRequiredDomains,
   verifiedDomainsOf,
 } from "./queries/organizations";
 export {
