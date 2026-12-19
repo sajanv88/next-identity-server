@@ -31,6 +31,15 @@
       "lastName": "Hopper",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "e2e-idp-password", "temporary": false }]
+    },
+    {
+      "username": "ian@initech.test",
+      "email": "ian@initech.test",
+      "emailVerified": true,
+      "firstName": "Ian",
+      "lastName": "Initech",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "e2e-idp-password", "temporary": false }]
     }
   ],
   "clients": [
@@ -44,6 +53,18 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "redirectUris": ["http://auth.localtest.me:3000/api/auth/sso/callback/acme"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "next-identity-initech",
+      "name": "Next-Identity Server",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "e2e-oidc-client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://auth.localtest.me:3000/api/auth/sso/callback/initech"],
       "attributes": { "pkce.code.challenge.method": "S256" }
     },
     {

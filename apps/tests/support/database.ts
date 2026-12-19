@@ -1,7 +1,8 @@
 import pg from "pg";
 
 // The one place the suite touches the database itself: what an admin can't do from a browser.
-// A domain's DNS record can't exist for a test domain, so its check is marked passed here.
+// A domain's DNS record can't exist for a test domain, so its check is marked passed here, and
+// what an earlier local run left is removed, so it can be made again.
 
 let pool: pg.Pool | undefined;
 
@@ -15,15 +16,29 @@ function database(): pg.Pool {
  * organization's domains, and the provider's copy of them, which sign-in reads.
  */
 export async function markSsoDomainVerified(providerId: string): Promise<void> {
+  await verifyOrganization(
+    "select organization_id from sso_providers where provider_id = $1",
+    providerId,
+    `No SSO provider ${providerId} to verify.`,
+  );
+}
+
+/** The same, for the organization claiming the domain. */
+export async function markOrganizationDomainVerified(domain: string): Promise<void> {
+  await verifyOrganization(
+    "select organization_id from organization_domains where domain = $1",
+    domain,
+    `No organization claims ${domain}.`,
+  );
+}
+
+async function verifyOrganization(find: string, value: string, missing: string): Promise<void> {
   const client = await database().connect();
   try {
     await client.query("begin");
-    const { rows } = await client.query<{ organization_id: string | null }>(
-      "select organization_id from sso_providers where provider_id = $1",
-      [providerId],
-    );
+    const { rows } = await client.query<{ organization_id: string | null }>(find, [value]);
     const organizationId = rows[0]?.organization_id;
-    if (!organizationId) throw new Error(`No SSO provider ${providerId} to verify.`);
+    if (!organizationId) throw new Error(missing);
     await client.query(
       "update organization_domains set verified_at = now() where organization_id = $1 and verified_at is null",
       [organizationId],
@@ -63,6 +78,37 @@ export async function removeSsoProvider(providerId: string): Promise<void> {
         [organizationId],
       );
     }
+    await client.query("commit");
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/** Removes the organization claiming a domain, its providers, and the accounts at the domain. */
+export async function removeOrganizationAt(domain: string): Promise<void> {
+  const client = await database().connect();
+  try {
+    await client.query("begin");
+    const { rows } = await client.query<{ organization_id: string }>(
+      "select organization_id from organization_domains where domain = $1",
+      [domain],
+    );
+    const organizationId = rows[0]?.organization_id;
+    if (organizationId) {
+      const providers = "select provider_id from sso_providers where organization_id = $1";
+      await client.query(`delete from sessions where sso_provider_id in (${providers})`, [
+        organizationId,
+      ]);
+      await client.query(`delete from accounts where provider_id in (${providers})`, [
+        organizationId,
+      ]);
+      await client.query("delete from sso_providers where organization_id = $1", [organizationId]);
+      await client.query("delete from organizations where id = $1", [organizationId]);
+    }
+    await client.query("delete from users where email like $1", [`%@${domain}`]);
     await client.query("commit");
   } catch (error) {
     await client.query("rollback");
