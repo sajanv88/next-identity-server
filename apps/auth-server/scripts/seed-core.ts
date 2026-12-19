@@ -7,7 +7,7 @@ import {
 } from "@repo/db";
 import type { Auth } from "@/shared/auth/auth-config";
 import { oidcClientDefaults } from "@/shared/auth/oidc-client-defaults";
-import { MANAGEMENT_SCOPES } from "@/shared/config/management";
+import { MANAGEMENT_SCOPES, ORGANIZATION_SCOPES } from "@/shared/config/management";
 
 // The local seed: an admin, and the example client's OIDC registration. Everything goes
 // through Better Auth as the app does it (sign-up, sign-in, the plugin's admin endpoint), except
@@ -135,13 +135,18 @@ export function exampleWebClient(name: string, origin: string) {
 
 /**
  * A service that manages accounts through the management API (MANAGEMENT_API=true), as a
- * product's operator console would: both scopes, the API, nothing else. The E2E suite plays it.
+ * product's operator console would: both scopes, the organization API's too when it's on, the
+ * API, nothing else. The E2E suite plays it, also as the platform.
  */
-export function exampleManagementClient(resource: string) {
+export function exampleManagementClient(resource: string, organizationApi = false) {
   return {
     type: "machine" as const,
     name: "Example operator console",
-    scopes: [MANAGEMENT_SCOPES.read, MANAGEMENT_SCOPES.manage],
+    scopes: [
+      MANAGEMENT_SCOPES.read,
+      MANAGEMENT_SCOPES.manage,
+      ...(organizationApi ? Object.values(ORGANIZATION_SCOPES) : []),
+    ],
     resources: [resource],
   };
 }
