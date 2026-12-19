@@ -2,7 +2,7 @@ import type { TableOfContentsItem } from "@nuvui/react";
 import { repo } from "@/content/site";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable, GuideLink } from "../content/content";
+import { C, DataTable, DocsLink, GuideLink } from "../content/content";
 import { Step, Steps } from "../steps/steps";
 
 const NUGET = "https://www.nuget.org/packages/NextIdp.AspNetCore";
@@ -138,10 +138,15 @@ app.Run();`}
         <p className="article__text">
           The routes, the codes a failed sign-in lands with (on <C>ErrorPath?error=</C>), and what{" "}
           <C>ui_locales</C> and <C>login_hint</C> do are the same in every language:{" "}
-          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>. Sign-ins
-          are pushed first when the server offers it (<C>PushedAuthorization</C> is <C>Auto</C>;{" "}
-          <GuideLink id="par">PAR</GuideLink>), and a push that fails answers 503, never an ordinary
-          sign-in.
+          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>. An
+          organization's sign-in (<C>/auth/login?organization=…</C>) and invitations (
+          <C>prompt=create</C>) are on{" "}
+          <DocsLink page="organizations" id="org-sign-in">
+            Organizations
+          </DocsLink>
+          . Sign-ins are pushed first when the server offers it (<C>PushedAuthorization</C> is{" "}
+          <C>Auto</C>; <GuideLink id="par">PAR</GuideLink>), and a push that fails answers 503,
+          never an ordinary sign-in.
         </p>
 
         <Subheading id="dotnet-replicas">More than one replica</Subheading>
@@ -367,7 +372,12 @@ public sealed class Chargebacks(INextIdpManagement accounts)
           ]}
         />
         <p className="article__text">
-          The <a href={README}>README</a> lists every setting and option.
+          For a platform with company customers, <C>INextIdpOrganizations</C> is the organization
+          API:
+          <DocsLink page="organizations" id="org-nextidp">
+            Organizations
+          </DocsLink>
+          . The <a href={README}>README</a> lists every setting and option.
         </p>
       </Section>
     </>

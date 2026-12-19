@@ -2,7 +2,7 @@ import type { TableOfContentsItem } from "@nuvui/react";
 import { repo } from "@/content/site";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable, GuideLink } from "../content/content";
+import { C, DataTable, DocsLink, GuideLink } from "../content/content";
 import { Step, Steps } from "../steps/steps";
 
 const NPM = "https://www.npmjs.com/package/nextidp";
@@ -123,8 +123,13 @@ export default async function Dashboard() {
         <p className="article__text">
           The routes, the codes a failed sign-in lands with, and what <C>ui_locales</C> and{" "}
           <C>login_hint</C> do are the same in every language:{" "}
-          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>.{" "}
-          <C>pushedAuthorization: "auto"</C> pushes each sign-in first when the server offers it (
+          <GuideLink id="nextidp-routes">Its routes, and when a sign-in fails</GuideLink>. An
+          organization's sign-in (<C>{'signInPath("/", { organization })'}</C>) and invitations (
+          <C>prompt: "create"</C>) are on{" "}
+          <DocsLink page="organizations" id="org-sign-in">
+            Organizations
+          </DocsLink>
+          . <C>pushedAuthorization: "auto"</C> pushes each sign-in first when the server offers it (
           <GuideLink id="par">PAR</GuideLink>).
         </p>
       </Section>
@@ -367,7 +372,12 @@ const later = await accounts.request(request.id);
           ]}
         />
         <p className="article__text">
-          The <a href={README}>README</a> lists every setting and option.
+          For a platform with company customers, <C>management().organizations</C> is the
+          organization API:
+          <DocsLink page="organizations" id="org-nextidp">
+            Organizations
+          </DocsLink>
+          . The <a href={README}>README</a> lists every setting and option.
         </p>
       </Section>
     </>
