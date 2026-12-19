@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NextIdp.Http;
 
@@ -9,7 +10,12 @@ namespace NextIdp.AspNetCore.SignIn;
 /// A confidential client authenticates with HTTP Basic, a public one sends its <c>client_id</c>, as in
 /// the npm and Python packages.
 /// </summary>
-internal sealed class SignInRequests(IOptions<NextIdpOptions> options, NextIdpParts parts, Discovery discovery, IdpHttp http)
+internal sealed partial class SignInRequests(
+    IOptions<NextIdpOptions> options,
+    NextIdpParts parts,
+    Discovery discovery,
+    IdpHttp http,
+    ILogger<SignInRequests> logger)
 {
     private readonly Lazy<NextIdpSettings> _settings = new(() => NextIdpSettings.ResolveOrThrow(options.Value, parts));
 
@@ -60,6 +66,7 @@ internal sealed class SignInRequests(IOptions<NextIdpOptions> options, NextIdpPa
         }
         catch (Exception error) when (error is HttpRequestException or NextIdpException)
         {
+            LogRevocationFailed(logger, error is NextIdpException failure ? failure.Code : "no_answer");
         }
     }
 
@@ -123,6 +130,9 @@ internal sealed class SignInRequests(IOptions<NextIdpOptions> options, NextIdpPa
 
         return http.PostFormAsync(endpoint, fields, cancellationToken);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "nextidp: the refresh token couldn't be revoked at sign-out ({Reason})")]
+    private static partial void LogRevocationFailed(ILogger logger, string reason);
 }
 
 /// <summary>A token endpoint's answer for a session.</summary>

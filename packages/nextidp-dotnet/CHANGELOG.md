@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A refresh token that couldn't be revoked at sign-out is logged as a warning; before, the failure was dropped silently.
+
 ## 0.1.0
 
 - First version: `NextIdp` (settings, checking JWT and opaque access tokens with Ed25519 beside RS256, PS256 and ES256, service tokens, token exchange, and HTTP handlers that send them), `NextIdp.AspNetCore` (the bearer handler, scope policies, RFC 6750 challenges, the fallback policy, RFC 9728 resource metadata) and `NextIdp.Grpc` (call credentials).

@@ -40,14 +40,9 @@ internal sealed class TokenCache(int maxKept, TimeProvider time)
         lock (_gate)
         {
             var now = time.GetUtcNow();
-            if (!fresh && _kept.TryGetValue(key, out var known) && (known.Issued is null || known.Issued.Until > now))
-            {
-                entry = known;
-            }
-            else
-            {
-                entry = Start(key, issue, now);
-            }
+            entry = !fresh && _kept.TryGetValue(key, out var known) && (known.Issued is null || known.Issued.Until > now)
+                ? known
+                : Start(key, issue, now);
         }
 
         return (await entry.Pending.ConfigureAwait(false)).Token;
