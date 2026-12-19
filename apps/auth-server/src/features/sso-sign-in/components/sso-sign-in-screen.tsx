@@ -16,9 +16,11 @@ export async function SsoSignInScreen({ problem, loginHref, ...context }: SsoSig
       title={text.title}
       description={text.description}
       footer={
-        <p>
-          {rich(text.usePassword, { link: <TextLink href={loginHref}>{text.signIn}</TextLink> })}
-        </p>
+        loginHref ? (
+          <p>
+            {rich(text.usePassword, { link: <TextLink href={loginHref}>{text.signIn}</TextLink> })}
+          </p>
+        ) : null
       }
     >
       <div className="sso-sign-in-screen">

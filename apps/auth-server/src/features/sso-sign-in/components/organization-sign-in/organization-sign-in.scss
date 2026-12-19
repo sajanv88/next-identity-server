@@ -1,0 +1,20 @@
+@use "abstracts" as a;
+
+.organization-sign-in {
+  display: grid;
+  gap: a.space(4);
+  margin-block-end: a.space(4);
+
+  &__button {
+    inline-size: 100%;
+  }
+
+  &__or {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: a.space(3);
+    align-items: center;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+}

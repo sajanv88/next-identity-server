@@ -118,6 +118,7 @@
     "pageTitle": "Sign in",
     "title": "Sign in",
     "description": "Use your {appName} account.",
+    "organizationDescription": "Use your {appName} account for {organization}.",
     "magicLink": "Email me a sign-in link instead",
     "singleSignOn": "Sign in with single sign-on",
     "newHere": "New here? {link}",
@@ -286,6 +287,11 @@
         "text": "We couldn't sign you in through your company. Try again, or ask your administrator."
       }
     }
+  },
+  "organizationSignIn": {
+    "signInWith": "Sign in with {organization}",
+    "or": "or",
+    "takingYouTo": "Taking you to {provider}"
   },
   "twoFactor": {
     "pageTitle": "Two-factor authentication",

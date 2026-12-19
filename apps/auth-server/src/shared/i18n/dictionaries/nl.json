@@ -118,6 +118,7 @@
     "pageTitle": "Inloggen",
     "title": "Inloggen",
     "description": "Gebruik je account bij {appName}.",
+    "organizationDescription": "Gebruik je account bij {appName} voor {organization}.",
     "magicLink": "Stuur me liever een inloglink",
     "singleSignOn": "Inloggen met single sign-on",
     "newHere": "Nieuw hier? {link}",
@@ -286,6 +287,11 @@
         "text": "We konden je niet via je bedrijf inloggen. Probeer het opnieuw, of neem contact op met je beheerder."
       }
     }
+  },
+  "organizationSignIn": {
+    "signInWith": "Inloggen met {organization}",
+    "or": "of",
+    "takingYouTo": "We sturen je naar {provider}"
   },
   "twoFactor": {
     "pageTitle": "Tweestapsverificatie",
