@@ -75,13 +75,12 @@ export async function checkRecordsAction(
   const { missing } = await traceFlow("setup.domains_check", () =>
     checkRecords(setupDeps(), target),
   );
+  if (missing.length === 0) redirect(`${SETUP_PAGE}?done=proven` as Route);
   refresh();
-  return missing.length > 0
-    ? {
-        attempt,
-        notice: `No matching record yet for ${missing.join(", ")}. DNS changes can take a while to show; check again later.`,
-      }
-    : { attempt, done: true };
+  return {
+    attempt,
+    notice: `No matching record yet for ${missing.join(", ")}. DNS changes can take a while to show; check again later.`,
+  };
 }
 
 export async function addProviderAction(
@@ -102,8 +101,7 @@ export async function addProviderAction(
     addProvider(setupDeps(), target, parsed.value),
   );
   if (!result.ok) return { attempt, formError: problemText(result.problem) };
-  refresh();
-  return { attempt, done: true };
+  redirect(`${SETUP_PAGE}?done=added` as Route);
 }
 
 /** A test sign-in through a provider that isn't on yet: the browser goes to the IdP. */
@@ -142,8 +140,7 @@ export async function turnOnAction(
     turnOn(setupDeps(), target, parsed.output.providerId),
   );
   if (!result.ok) return { attempt, formError: problemText(result.problem) };
-  refresh();
-  return { attempt, done: true };
+  redirect(`${SETUP_PAGE}?done=on` as Route);
 }
 
 export async function requireSsoAction(

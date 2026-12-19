@@ -194,7 +194,30 @@ function Provider({ view }: { view: SetupView }) {
   );
 }
 
-function Outcome({ tested, error }: { tested: boolean; error: string | undefined }) {
+const DONE = {
+  proven: { title: "Every domain is proven", text: undefined },
+  added: { title: "Identity provider added", text: "Test signing in through it next." },
+  on: { title: "Your identity provider is on", text: "Your people can sign in through it now." },
+} as const;
+
+function Outcome({
+  tested,
+  done,
+  error,
+}: {
+  tested: boolean;
+  done: string | undefined;
+  error: string | undefined;
+}) {
+  if (done && done in DONE) {
+    const { title, text } = DONE[done as keyof typeof DONE];
+    return (
+      <Alert intent="success" role="status">
+        <AlertTitle>{title}</AlertTitle>
+        {text ? <AlertDescription>{text}</AlertDescription> : null}
+      </Alert>
+    );
+  }
   if (error) {
     return (
       <Alert intent="danger">
@@ -266,7 +289,7 @@ export async function SetupPage({
           description={`This page shows ${view.organizationName}'s settings only. It works in this browser until ${until.format(view.expiresAt)} UTC.`}
         />
         <div className="setup-page__steps">
-          <Outcome tested={one("tested") !== undefined} error={one("error")} />
+          <Outcome tested={one("tested") !== undefined} done={one("done")} error={one("error")} />
           <Domains view={view} />
           <Provider view={view} />
           <Card>

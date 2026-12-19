@@ -42,6 +42,10 @@ export const MANAGEMENT_READY = Boolean(
     process.env.EXAMPLE_MANAGEMENT_CLIENT_SECRET?.trim(),
 );
 
+/** Whether that service is also the platform's, on the organization API (ORGANIZATION_API=true). */
+export const ORGANIZATIONS_READY =
+  MANAGEMENT_READY && process.env.ORGANIZATION_API?.trim() === "true";
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on
