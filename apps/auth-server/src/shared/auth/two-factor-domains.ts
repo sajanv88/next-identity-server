@@ -17,7 +17,27 @@ export function createTwoFactorDomains(
       console.error("organizations: reading the two-factor domains failed", error),
   }: { ttlMs?: number; now?: () => number; onError?: (error: unknown) => void } = {},
 ): TwoFactorDomains {
-  return createCachedRead(load, [], { ttlMs, now, onError });
+  let known = false;
+  const cached = createCachedRead(
+    async () => {
+      const domains = await load();
+      known = true;
+      return domains;
+    },
+    [],
+    { ttlMs, now, onError },
+  );
+  return {
+    // Fails closed: until one read has worked, nobody is let through as if no organization
+    // required it, and the next request reads again.
+    async get() {
+      const domains = await cached.get();
+      if (known) return domains;
+      cached.clear();
+      throw new Error("organizations: the two-factor domains couldn't be read");
+    },
+    clear: () => cached.clear(),
+  };
 }
 
 export async function twoFactorPolicyOf(
