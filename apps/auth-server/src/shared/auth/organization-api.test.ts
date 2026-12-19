@@ -274,6 +274,27 @@ describe("organization API", () => {
     await call("POST", `/${acme}/settings`, platform, { requireSso: false });
   });
 
+  it("gives a single-use setup link for its organization's admin", async () => {
+    const made = await call("POST", `/${acme}/setup-link`, platform, undefined, "ops-3");
+    expect(made.status).toBe(201);
+    const { url, expiresAt } = made.body as unknown as { url: string; expiresAt: string };
+    const link = new URL(url);
+    expect(`${link.origin}${link.pathname}`).toBe(`${BASE_URL}/setup`);
+    expect(link.searchParams.get("token")).toMatch(/^nsl_[A-Za-z0-9_-]{43}$/);
+    const hours = (Date.parse(expiresAt) - Date.now()) / 3_600_000;
+    expect(hours).toBeGreaterThan(23.9);
+    expect(hours).toBeLessThanOrEqual(24);
+    // Only its hash is kept.
+    const { rows } = await h.sql(
+      "select token_hash, acting_user from organization_setup_links where organization_id = $1",
+      [acme],
+    );
+    expect(rows).toEqual([
+      { token_hash: expect.stringMatching(/^[0-9a-f]{64}$/), acting_user: "ops-3" },
+    ]);
+    expect((await call("POST", `/${randomUUID()}/setup-link`, platform)).status).toBe(404);
+  });
+
   it("sees only its own organizations", async () => {
     await h.sql("insert into organizations (id, name) values ($1, 'Made here')", [
       "00000000-0000-4000-8000-000000000001",
@@ -390,6 +411,7 @@ describe("organization API", () => {
       "organization.rename",
       "organization.require_sso",
       "organization.require_sso",
+      "organization.setup_link",
       "organization.domains",
       "organization.delete",
     ]);
