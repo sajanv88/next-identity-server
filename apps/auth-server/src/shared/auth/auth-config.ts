@@ -424,6 +424,8 @@ export function createAuth({
       oauthProvider({
         loginPage: LOGIN_PAGE,
         consentPage: CONSENT_PAGE,
+        // prompt=create (an invitation for someone without an account) opens sign-up.
+        signup: { page: AUTH_PAGES.signup },
         // Someone who must have two-factor and hasn't set it up goes to set it up after signing
         // in, before consent or a code: an app never hears of them until it's on. The page
         // continues the flow (/oauth2/continue), which asks again.

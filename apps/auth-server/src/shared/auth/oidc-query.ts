@@ -11,6 +11,9 @@
 //    authorization request with the same parameters. The server checks the client, the
 //    redirect URI, PKCE and scopes again from scratch, so nothing is trusted from the link.
 
+import * as v from "valibot";
+import { EmailSchema } from "@/shared/validation/fields";
+
 export type SearchParamsInput =
   | URLSearchParams
   | string
@@ -65,11 +68,12 @@ export function signedOidcQuery(input: SearchParamsInput): string {
  *
  * `freshSignIn`: the link that leads here also signs the user in (email confirmation, magic
  * link), so the app's demand for a fresh login is met by it. Drop `prompt=login` and `max_age`
- * as Better Auth does after a password sign-in, or the user would be sent to log in again.
+ * as Better Auth does after a password sign-in, or the user would be sent to log in again, and
+ * `create`, which would send them back to sign up. `withoutPrompts` drops others.
  */
 export function authorizeUrlFrom(
   input: SearchParamsInput,
-  options: { freshSignIn?: boolean } = {},
+  options: { freshSignIn?: boolean; withoutPrompts?: readonly string[] } = {},
 ): string | undefined {
   const params = toParams(input);
   if (!params.get("client_id") || !params.get("response_type")) return undefined;
@@ -77,13 +81,29 @@ export function authorizeUrlFrom(
   for (const key of AUTHORIZE_PARAMS) {
     for (const value of params.getAll(key)) fresh.append(key, value);
   }
+  const dropped = new Set(options.withoutPrompts ?? []);
   if (options.freshSignIn) {
     fresh.delete("max_age");
+    dropped.add("login");
+    dropped.add("create");
+  }
+  if (dropped.size > 0 && fresh.has("prompt")) {
     const prompt = (fresh.get("prompt") ?? "")
       .split(" ")
-      .filter((value) => value !== "" && value !== "login");
+      .filter((value) => value !== "" && !dropped.has(value));
     if (prompt.length > 0) fresh.set("prompt", prompt.join(" "));
     else fresh.delete("prompt");
   }
   return `${AUTHORIZE_PATH}?${fresh.toString()}`;
+}
+
+/** The prompt values of a signed authorization query. */
+export function promptsOf(oidcQuery: string): Set<string> {
+  return new Set((new URLSearchParams(oidcQuery).get("prompt") ?? "").split(" ").filter(Boolean));
+}
+
+/** The address an app's sign-in names (`login_hint`, OIDC Core 3.1.2.1), when it's one. */
+export function loginHintOf(oidcQuery: string): string | undefined {
+  const parsed = v.safeParse(EmailSchema, new URLSearchParams(oidcQuery).get("login_hint") ?? "");
+  return parsed.success ? parsed.output : undefined;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authorizeUrlFrom, signedOidcQuery } from "./oidc-query";
+import { authorizeUrlFrom, loginHintOf, promptsOf, signedOidcQuery } from "./oidc-query";
 
 const signed =
   "response_type=code&client_id=abc&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb" +
@@ -72,5 +72,33 @@ describe("authorizeUrlFrom", () => {
     expect(onlyLogin).not.toContain("prompt");
     // Without the option, the app's demand stands (a restart must still ask to log in).
     expect(authorizeUrlFrom(query)).toContain("prompt=login");
+  });
+});
+
+describe("an invitation's prompt=create", () => {
+  const invitation =
+    "response_type=code&client_id=a&prompt=create+consent&login_hint=ada%40acme.example";
+
+  it("is dropped once the person has signed in, or when asked", () => {
+    const fresh = new URL(
+      authorizeUrlFrom(invitation, { freshSignIn: true }) ?? "",
+      "https://x.example",
+    );
+    expect(fresh.searchParams.get("prompt")).toBe("consent");
+    const without = new URL(
+      authorizeUrlFrom(invitation, { withoutPrompts: ["create"] }) ?? "",
+      "https://x.example",
+    );
+    expect(without.searchParams.get("prompt")).toBe("consent");
+    expect(without.searchParams.get("login_hint")).toBe("ada@acme.example");
+    const kept = new URL(authorizeUrlFrom(invitation) ?? "", "https://x.example");
+    expect(kept.searchParams.get("prompt")).toBe("create consent");
+  });
+
+  it("reads the prompts and the hinted email", () => {
+    expect([...promptsOf(invitation)]).toEqual(["create", "consent"]);
+    expect(promptsOf("client_id=a").size).toBe(0);
+    expect(loginHintOf(invitation)).toBe("ada@acme.example");
+    expect(loginHintOf("login_hint=ada")).toBeUndefined();
   });
 });
