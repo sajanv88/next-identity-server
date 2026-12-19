@@ -25,6 +25,7 @@ describe("the admin overview's counts", () => {
     });
     expect(off).toEqual({
       users: { total: 3, disabled: 1 },
+      organizations: 0,
       requests: undefined,
       clients: 0,
       origins: { deployment: 2, added: 1 },

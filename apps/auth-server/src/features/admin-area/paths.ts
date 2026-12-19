@@ -4,6 +4,7 @@ import type { Route } from "next";
 export const ADMIN_PAGES = {
   overview: "/admin",
   users: "/admin/users",
+  organizations: "/admin/organizations",
   requests: "/admin/requests",
   clients: "/admin/clients",
   origins: "/admin/origins",
