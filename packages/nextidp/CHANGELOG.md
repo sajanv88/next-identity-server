@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `management()` has an `organizations` group for Next-Identity Server's organization API
+  (`ORGANIZATION_API=true` there), for the client an admin chose as the platform: `create`,
+  `get`, `rename`, `setDomains`, `verifyDomains` and `delete` with `organizations:manage`;
+  `accounts`, `findAccount`, `signOut`, `disable`, `enable` and `resetTwoFactor` with
+  `organizations:accounts`, which act at once on the accounts the organization manages. Every
+  change takes `{ actingUser }`, sent as `X-Acting-User`. `ORGANIZATION_SCOPES`, and the
+  refusals `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere`.
+
 ## 0.7.1
 
 - An API answers 503 when the auth server's keys can't be fetched, as it already did when

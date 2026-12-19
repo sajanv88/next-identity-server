@@ -1,8 +1,10 @@
 // `nextidp/management`: a service's side of Next-Identity Server's management API (an API of
 // that server only, not of OpenID Connect). It looks accounts up at once, and asks for a
 // sign-out, a disable or an enable, each of which waits for an admin's approval: the answer
-// is a request to check back on, not something done. The service's own token (client
-// credentials) is asked for per scope, kept, and renewed once if the API refuses it.
+// is a request to check back on, not something done. Its `organizations` group is the
+// organization API, for the platform's own client: organizations, their domains, and the
+// accounts they manage, which act at once. The service's own token (client credentials) is
+// asked for per scope, kept, and renewed once if the API refuses it.
 import { type IdpOptions, resolveServiceConfig } from "./config.js";
 import { IdpError, isIdpError } from "./errors.js";
 import { type Answer, createIdpHttp, type Http } from "./http.js";
@@ -13,6 +15,15 @@ import { withoutTrailingSlashes } from "./slashes.js";
 export const MANAGEMENT_SCOPES = {
   read: "management:users.read",
   manage: "management:users.manage",
+} as const;
+
+/**
+ * The organization API's scopes (ORGANIZATION_API=true), for the client an admin chose as the
+ * platform: changing organizations and their domains, and acting on their managed accounts.
+ */
+export const ORGANIZATION_SCOPES = {
+  manage: "organizations:manage",
+  accounts: "organizations:accounts",
 } as const;
 
 /** Where the API is on the auth server, after its issuer. */
@@ -86,6 +97,51 @@ export type DisableOptions = {
   reason?: string | undefined;
 };
 
+/** One of an organization's email domains, and the DNS record that proves it. */
+export type OrganizationDomain = {
+  domain: string;
+  verified: boolean;
+  /** The TXT record to publish: `name` is the host, `value` the text. */
+  record: { name: string; value: string };
+};
+
+/** An organization as the organization API shows it, under the platform's own id. */
+export type Organization = {
+  id: string;
+  name: string;
+  domains: OrganizationDomain[];
+  createdAt: string;
+};
+
+export type NewOrganization = {
+  /** The platform's own id for it, a UUID: the auth server keeps it as the organization's id. */
+  id: string;
+  name: string;
+  /** Email domains it claims, each to be proven with its DNS record. At most ten, no free mail. */
+  domains?: string[] | undefined;
+};
+
+/** What checking an organization's DNS records found. */
+export type DomainCheck = {
+  organization: Organization;
+  /** The domains whose record wasn't there (yet). */
+  missing: string[];
+};
+
+/** One page of the accounts an organization manages, by email, 50 a page. */
+export type OrganizationAccountPage = {
+  accounts: ManagedUser[];
+  page: number;
+  pageCount: number;
+  total: number;
+};
+
+/**
+ * Who in the platform asked, sent as X-Acting-User and recorded beside the change; the auth
+ * server trusts it for nothing else. Up to 200 characters, no line breaks.
+ */
+export type ActingAs = { actingUser?: string | undefined };
+
 /**
  * What the management API refused, by the code it answered with. `request()` and
  * `findUser()` answer undefined for a not_found rather than throwing.
@@ -106,7 +162,15 @@ export type ManagementRefusal =
   /** This service already has 100 requests waiting (429). */
   | "too_many_pending"
   /** Something in the call was wrong (400): `message` says what. */
-  | "invalid_request";
+  | "invalid_request"
+  /** The organization API, from a client that isn't the platform's, or with none chosen (403). */
+  | "not_the_platform"
+  /** An organization with this id exists already (409). */
+  | "exists"
+  /** Another organization claims one of these domains (409). */
+  | "domain_taken"
+  /** An enable for an account this organization didn't disable (409). */
+  | "disabled_elsewhere";
 
 /** A refusal from the management API. Check it with `isManagementError`. */
 export class ManagementError extends IdpError {
@@ -127,6 +191,43 @@ export function isManagementError(error: unknown): error is ManagementError {
   );
 }
 
+/**
+ * The organization API, for the platform's own client (`ORGANIZATION_SCOPES`). Another
+ * client, or any client before an admin chooses the platform on the auth server's
+ * Organizations screen, is refused with `not_the_platform`. An organization the platform
+ * didn't create reads as none. Account calls act at once, and only on accounts the
+ * organization manages: an email at one of its verified domains, or below one, and never an
+ * admin's; any other account reads as none.
+ */
+export type Organizations = {
+  /** Creates one under the platform's id. Needs the manage scope. */
+  create(organization: NewOrganization, options?: ActingAs): Promise<Organization>;
+  /** One of the platform's organizations; undefined when there's none. */
+  get(id: string): Promise<Organization | undefined>;
+  rename(id: string, name: string, options?: ActingAs): Promise<Organization>;
+  /** Replaces its domains; the verified ones it keeps stay verified. */
+  setDomains(id: string, domains: string[], options?: ActingAs): Promise<Organization>;
+  /** Looks for each domain's DNS record now. */
+  verifyDomains(id: string, options?: ActingAs): Promise<DomainCheck>;
+  /**
+   * Deletes it, with its company sign-in (and the accounts that came only through it).
+   * False when there was none.
+   */
+  delete(id: string, options?: ActingAs): Promise<boolean>;
+  /** The accounts it manages, 50 a page. Needs the accounts scope. */
+  accounts(id: string, options?: { page?: number | undefined }): Promise<OrganizationAccountPage>;
+  /** One account it manages, by email or id; undefined when it manages none such. */
+  findAccount(id: string, by: { email: string } | { id: string }): Promise<ManagedUser | undefined>;
+  /** Signs the account out everywhere, at once, and revokes its apps' tokens. */
+  signOut(id: string, userId: string, options?: ActingAs): Promise<ManagedUser>;
+  /** Disables the account at once, until a date (within a year) or until enabled. */
+  disable(id: string, userId: string, options?: DisableOptions & ActingAs): Promise<ManagedUser>;
+  /** Enables an account this organization disabled (`disabled_elsewhere` for any other). */
+  enable(id: string, userId: string, options?: ActingAs): Promise<ManagedUser>;
+  /** Turns the account's two-factor off, so it sets it up again. */
+  resetTwoFactor(id: string, userId: string, options?: ActingAs): Promise<ManagedUser>;
+};
+
 export type Management = {
   /** An account by email or id, at once; undefined when there's none. Needs the read scope. */
   findUser(by: { email: string } | { id: string }): Promise<ManagedUser | undefined>;
@@ -143,6 +244,8 @@ export type Management = {
   request(id: string): Promise<ManagedRequest | undefined>;
   /** This service's requests, newest first, 50 a page. */
   requests(filter?: RequestFilter): Promise<ManagedRequestPage>;
+  /** The organization API, for the platform's own client. */
+  organizations: Organizations;
 };
 
 export type ManagementOptions = IdpOptions & {
@@ -153,7 +256,9 @@ export type ManagementOptions = IdpOptions & {
   url?: string | undefined;
 };
 
-type Scope = keyof typeof MANAGEMENT_SCOPES;
+type Scope =
+  | (typeof MANAGEMENT_SCOPES)[keyof typeof MANAGEMENT_SCOPES]
+  | (typeof ORGANIZATION_SCOPES)[keyof typeof ORGANIZATION_SCOPES];
 
 function iso(value: Date | string | undefined): string | undefined {
   if (value === undefined) return undefined;
@@ -162,6 +267,20 @@ function iso(value: Date | string | undefined): string | undefined {
     throw new IdpError("misconfigured", "nextidp: a management date must be a valid date.");
   }
   return date.toISOString();
+}
+
+/** The X-Acting-User header, when there's someone to name. */
+function actingHeader(options: ActingAs | undefined): Record<string, string> {
+  const actingUser = options?.actingUser?.trim();
+  if (!actingUser) return {};
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: refusing control characters.
+  if (actingUser.length > 200 || /[\u0000-\u001f\u007f]/.test(actingUser)) {
+    throw new IdpError(
+      "misconfigured",
+      "nextidp: actingUser must be at most 200 characters, without line breaks.",
+    );
+  }
+  return { "x-acting-user": actingUser };
 }
 
 function refusalOf(answer: Answer): ManagementError {
@@ -213,7 +332,7 @@ export function management(
   ): Promise<Answer> {
     const { url, idp, http } = ready();
     const tokenFor = (fresh: boolean) =>
-      idp.serviceToken({ scopes: [MANAGEMENT_SCOPES[scope]], resource: url, fresh });
+      idp.serviceToken({ scopes: [scope], resource: url, fresh });
     const sent = async (token: string) => {
       try {
         return await send(http, url, { authorization: `Bearer ${token}` });
@@ -230,17 +349,147 @@ export function management(
   }
 
   async function ask(path: string, body: Record<string, unknown>): Promise<ManagedRequest> {
-    const answer = await call("manage", (http, url, auth) =>
+    const answer = await call(MANAGEMENT_SCOPES.manage, (http, url, auth) =>
       http.postJson(`${url}${path}`, body, auth),
     );
     if (!answer.ok) throw refusalOf(answer);
     return (answer.data as { request: ManagedRequest }).request;
   }
 
+  /** An organization's address under the API, with what follows it. */
+  const at = (id: string, rest = "") => `/organizations/${encodeURIComponent(id)}${rest}`;
+
+  /** A change through the organization API: the answer's data, or what it refused. */
+  async function change<T>(
+    scope: Scope,
+    path: string,
+    body: Record<string, unknown>,
+    options: ActingAs | undefined,
+  ): Promise<T> {
+    const acting = actingHeader(options);
+    const answer = await call(scope, (http, url, auth) =>
+      http.postJson(`${url}${path}`, body, { ...auth, ...acting }),
+    );
+    if (!answer.ok) throw refusalOf(answer);
+    return answer.data as T;
+  }
+
+  /** A read through the organization API; undefined for a not_found. */
+  async function read<T>(scope: Scope, path: string): Promise<T | undefined> {
+    const answer = await call(scope, (http, url, auth) => http.get(`${url}${path}`, auth));
+    if (answer.status === 404) return undefined;
+    if (!answer.ok) throw refusalOf(answer);
+    return answer.data as T;
+  }
+
+  const account = (id: string, action: string, body: Record<string, unknown>, options?: ActingAs) =>
+    change<{ account: ManagedUser }>(
+      ORGANIZATION_SCOPES.accounts,
+      at(id, `/accounts/${action}`),
+      body,
+      options,
+    ).then((data) => data.account);
+
+  const organizations: Organizations = {
+    async create(organization, options) {
+      const body = {
+        id: organization.id,
+        name: organization.name,
+        ...(organization.domains ? { domains: organization.domains } : {}),
+      };
+      const data = await change<{ organization: Organization }>(
+        ORGANIZATION_SCOPES.manage,
+        "/organizations",
+        body,
+        options,
+      );
+      return data.organization;
+    },
+
+    async get(id) {
+      const data = await read<{ organization: Organization }>(ORGANIZATION_SCOPES.manage, at(id));
+      return data?.organization;
+    },
+
+    async rename(id, name, options) {
+      const data = await change<{ organization: Organization }>(
+        ORGANIZATION_SCOPES.manage,
+        at(id, "/rename"),
+        { name },
+        options,
+      );
+      return data.organization;
+    },
+
+    async setDomains(id, domains, options) {
+      const data = await change<{ organization: Organization }>(
+        ORGANIZATION_SCOPES.manage,
+        at(id, "/domains"),
+        { domains },
+        options,
+      );
+      return data.organization;
+    },
+
+    verifyDomains: (id, options) =>
+      change<DomainCheck>(ORGANIZATION_SCOPES.manage, at(id, "/verify-domains"), {}, options),
+
+    async delete(id, options) {
+      try {
+        await change(ORGANIZATION_SCOPES.manage, at(id, "/delete"), {}, options);
+        return true;
+      } catch (error) {
+        if (isManagementError(error) && error.refusal === "not_found") return false;
+        throw error;
+      }
+    },
+
+    async accounts(id, options = {}) {
+      const query = options.page === undefined ? "" : `?page=${options.page}`;
+      const page = await read<OrganizationAccountPage>(
+        ORGANIZATION_SCOPES.accounts,
+        at(id, `/accounts${query}`),
+      );
+      if (!page) {
+        throw new ManagementError("not_found", "There's no such organization.", 404);
+      }
+      return page;
+    },
+
+    async findAccount(id, by) {
+      const query = new URLSearchParams("email" in by ? { email: by.email } : { id: by.id });
+      const data = await read<{ account: ManagedUser }>(
+        ORGANIZATION_SCOPES.accounts,
+        at(id, `/accounts/lookup?${query}`),
+      );
+      return data?.account;
+    },
+
+    signOut: (id, userId, options) => account(id, "sign-out", { userId }, options),
+
+    disable(id, userId, options = {}) {
+      const until = iso(options.until);
+      return account(
+        id,
+        "disable",
+        {
+          userId,
+          ...(until ? { until } : {}),
+          ...(options.reason ? { reason: options.reason } : {}),
+        },
+        options,
+      );
+    },
+
+    enable: (id, userId, options) => account(id, "enable", { userId }, options),
+
+    resetTwoFactor: (id, userId, options) => account(id, "reset-two-factor", { userId }, options),
+  };
+
   return {
     async findUser(by) {
       const query = new URLSearchParams("email" in by ? { email: by.email } : { id: by.id });
-      const answer = await call("read", (http, url, auth) =>
+      const answer = await call(MANAGEMENT_SCOPES.read, (http, url, auth) =>
         http.get(`${url}/users?${query}`, auth),
       );
       if (answer.status === 404) return undefined;
@@ -262,7 +511,7 @@ export function management(
     enable: (userId) => ask("/users/enable", { userId }),
 
     async request(id) {
-      const answer = await call("manage", (http, url, auth) =>
+      const answer = await call(MANAGEMENT_SCOPES.manage, (http, url, auth) =>
         http.get(`${url}/requests/${encodeURIComponent(id)}`, auth),
       );
       if (answer.status === 404) return undefined;
@@ -278,11 +527,13 @@ export function management(
       if (since) query.set("since", since);
       if (filter.page !== undefined) query.set("page", String(filter.page));
       const text = query.toString();
-      const answer = await call("manage", (http, url, auth) =>
+      const answer = await call(MANAGEMENT_SCOPES.manage, (http, url, auth) =>
         http.get(`${url}/requests${text ? `?${text}` : ""}`, auth),
       );
       if (!answer.ok) throw refusalOf(answer);
       return answer.data as ManagedRequestPage;
     },
+
+    organizations,
   };
 }

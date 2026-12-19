@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `INextIdpManagement.Organizations`, also injectable as `INextIdpOrganizations`: Next-Identity Server's organization API (`ORGANIZATION_API=true` there), for the client an admin chose as the platform. `CreateAsync`, `GetAsync`, `RenameAsync`, `SetDomainsAsync`, `VerifyDomainsAsync` and `DeleteAsync` with `organizations:manage`; `ListAccountsAsync`, `FindAccountByEmailAsync`, `FindAccountByIdAsync`, `SignOutAsync`, `DisableAsync`, `EnableAsync` and `ResetTwoFactorAsync` with `organizations:accounts`, which act at once on the accounts the organization manages. Every change takes `actingUser`, sent as `X-Acting-User`. New `OrganizationScopes`, the records `Organization`, `OrganizationDomain`, `NewOrganization`, `DomainCheck` and `OrganizationAccountPage`, and the refusals `NotThePlatform`, `Exists`, `DomainTaken` and `DisabledElsewhere`.
+- `INextIdpManagement` has a new member, `Organizations`: a class of your own that implements the interface (a test double) needs it too.
+
 ## 0.1.0
 
 - First version: `NextIdp` (settings, checking JWT and opaque access tokens with Ed25519 beside RS256, PS256 and ES256, service tokens, token exchange, and HTTP handlers that send them), `NextIdp.AspNetCore` (the bearer handler, scope policies, RFC 6750 challenges, the fallback policy, RFC 9728 resource metadata) and `NextIdp.Grpc` (call credentials).

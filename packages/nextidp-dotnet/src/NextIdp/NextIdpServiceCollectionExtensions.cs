@@ -34,7 +34,8 @@ public sealed class NextIdpBuilder
     /// <summary>
     /// Adds <see cref="INextIdpManagement"/>, a client for Next-Identity Server's management API, with
     /// this service's own token: needs the client's ID and secret, checked at startup, and the API and
-    /// its scopes given to the client on the auth server's admin screen.
+    /// its scopes given to the client on the auth server's admin screen. Its organization API is
+    /// <see cref="INextIdpManagement.Organizations"/>, also injectable as <see cref="INextIdpOrganizations"/>.
     /// </summary>
     public NextIdpBuilder AddManagement(Action<NextIdpManagementOptions>? configure = null)
     {
@@ -47,7 +48,9 @@ public sealed class NextIdpBuilder
 
         options.ValidateOnStart();
         Services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NextIdpManagementOptions>, NextIdpManagementOptionsValidator>());
-        Services.TryAddSingleton<INextIdpManagement, NextIdpManagement>();
+        Services.TryAddSingleton<NextIdpManagement>();
+        Services.TryAddSingleton<INextIdpManagement>(services => services.GetRequiredService<NextIdpManagement>());
+        Services.TryAddSingleton<INextIdpOrganizations>(services => services.GetRequiredService<NextIdpManagement>());
         return this;
     }
 }
