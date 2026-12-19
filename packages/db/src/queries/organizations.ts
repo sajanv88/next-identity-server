@@ -38,6 +38,8 @@ export type OrganizationSummary = {
   name: string;
   /** The service that made it (the platform); null when it was made here with a provider. */
   createdByClient: string | null;
+  /** Its managed accounts must sign in through its SSO (while it has an enabled provider). */
+  requireSso: boolean;
   domains: OrganizationDomainState[];
   providers: { providerId: string; name: string; disabled: boolean }[];
   createdAt: Date;
@@ -66,18 +68,48 @@ export async function claimedDomains(
  * of them, unverified.
  */
 async function syncProviders(db: Executor, organizationId: string): Promise<void> {
+  const [organization] = await db
+    .select({ requireSso: organizations.requireSso })
+    .from(organizations)
+    .where(eq(organizations.id, organizationId));
   const rows = await db
     .select({ domain: organizationDomains.domain, verifiedAt: organizationDomains.verifiedAt })
     .from(organizationDomains)
     .where(eq(organizationDomains.organizationId, organizationId))
     .orderBy(organizationDomains.domain);
-  if (rows.length === 0) return;
   const verified = rows.filter((row) => row.verifiedAt !== null).map((row) => row.domain);
   const domains = verified.length > 0 ? verified : rows.map((row) => row.domain);
   await db
     .update(ssoProviders)
-    .set({ domain: domains.join(","), domainVerified: verified.length > 0 })
+    .set({
+      enforced: organization?.requireSso ?? false,
+      // With no domains at all, a provider keeps its last ones (the plugin needs a value).
+      ...(rows.length > 0
+        ? { domain: domains.join(","), domainVerified: verified.length > 0 }
+        : {}),
+    })
     .where(eq(ssoProviders.organizationId, organizationId));
+}
+
+/**
+ * Whether its managed accounts must sign in through its SSO. Copied to its providers, which
+ * the session policy reads. False when there's no such organization.
+ */
+export async function setOrganizationRequireSso(
+  db: Executor,
+  organizationId: string,
+  requireSso: boolean,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(organizations)
+      .set({ requireSso, updatedAt: new Date() })
+      .where(eq(organizations.id, organizationId))
+      .returning({ id: organizations.id });
+    if (updated.length === 0) return false;
+    await syncProviders(tx, organizationId);
+    return true;
+  });
 }
 
 /**
@@ -203,7 +235,13 @@ async function providersOf(db: Executor, ids: readonly string[]) {
 
 async function summaries(
   db: Executor,
-  rows: { id: string; name: string; createdByClient: string | null; createdAt: Date }[],
+  rows: {
+    id: string;
+    name: string;
+    createdByClient: string | null;
+    requireSso: boolean;
+    createdAt: Date;
+  }[],
 ): Promise<OrganizationSummary[]> {
   const ids = rows.map((row) => row.id);
   const [domains, providers] = await Promise.all([domainsOf(db, ids), providersOf(db, ids)]);
@@ -218,6 +256,7 @@ const summaryColumns = {
   id: organizations.id,
   name: organizations.name,
   createdByClient: organizations.createdByClient,
+  requireSso: organizations.requireSso,
   createdAt: organizations.createdAt,
 };
 

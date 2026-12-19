@@ -150,7 +150,8 @@ export async function ssoProviderIdTaken(db: Executor, providerId: string): Prom
 export async function updateSsoProvider(
   db: Executor,
   providerId: string,
-  changes: Partial<{ name: string; disabled: boolean; enforced: boolean; allowSignUp: boolean }>,
+  // `enforced` isn't here: it's a copy of its organization's require_sso (setOrganizationRequireSso).
+  changes: Partial<{ name: string; disabled: boolean; allowSignUp: boolean }>,
 ): Promise<boolean> {
   const updated = await db
     .update(ssoProviders)

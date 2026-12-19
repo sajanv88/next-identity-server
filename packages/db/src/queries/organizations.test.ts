@@ -26,11 +26,14 @@ import {
   removeOrganizationDomain,
   renameOrganization,
   setOrganizationDomains,
+  setOrganizationRequireSso,
   setPlatformClient,
   verifiedDomainsOf,
 } from "./organizations";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
+
+const MIGRATION = "20261219105854_organization_require_sso";
 
 async function addProvider(db: TestDb, providerId: string, domain: string, verified = false) {
   await db.insert(ssoProviders).values({
@@ -48,6 +51,14 @@ async function providerColumns(db: TestDb, providerId: string) {
     .from(ssoProviders)
     .where(eq(ssoProviders.providerId, providerId));
   return row;
+}
+
+async function enforced(db: TestDb, providerId: string) {
+  const [row] = await db
+    .select({ enforced: ssoProviders.enforced })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.providerId, providerId));
+  return row?.enforced;
 }
 
 async function created(db: TestDb, name: string, domains: string[]) {
@@ -352,6 +363,61 @@ describe("the platform's client", () => {
       moved: 0,
     });
     expect((await getOrganization(db, theirs.id))?.createdByClient).toBe("new-platform");
+  });
+});
+
+describe("requiring single sign-on", () => {
+  it("is the organization's, copied to every provider it has or gets", async () => {
+    const db = await createTestDb();
+    const id = await created(db, "Acme", ["acme.com"]);
+    await addProvider(db, "acme-oidc", "acme.com");
+    await linkSsoProvider(db, "acme-oidc", id);
+    expect((await getOrganization(db, id))?.requireSso).toBe(false);
+
+    expect(await setOrganizationRequireSso(db, id, true)).toBe(true);
+    expect((await getOrganization(db, id))?.requireSso).toBe(true);
+    expect(await enforced(db, "acme-oidc")).toBe(true);
+
+    // A provider added later takes it too, and so does a change of domains.
+    await addProvider(db, "acme-saml", "acme.com");
+    expect(await enforced(db, "acme-saml")).toBe(false);
+    await linkSsoProvider(db, "acme-saml", id);
+    expect(await enforced(db, "acme-saml")).toBe(true);
+
+    await setOrganizationRequireSso(db, id, false);
+    expect([await enforced(db, "acme-oidc"), await enforced(db, "acme-saml")]).toEqual([
+      false,
+      false,
+    ]);
+    expect(await setOrganizationRequireSso(db, crypto.randomUUID(), true)).toBe(false);
+  });
+
+  it("comes from the providers on an existing deployment, without changing anyone's sign-in", async () => {
+    const statements = readFileSync(
+      fileURLToPath(new URL(`../../drizzle/${MIGRATION}/migration.sql`, import.meta.url)),
+      "utf8",
+    )
+      .split("--> statement-breakpoint")
+      .filter((statement) => /^\s*(?:--[^\n]*\n\s*)*UPDATE/i.test(statement));
+    expect(statements).toHaveLength(2);
+
+    const db = await createTestDb();
+    const acme = await created(db, "Acme", ["acme.com"]);
+    const globex = await created(db, "Globex", ["globex.com"]);
+    await addProvider(db, "acme", "acme.com");
+    await addProvider(db, "globex", "globex.com");
+    await linkSsoProvider(db, "acme", acme);
+    await linkSsoProvider(db, "globex", globex);
+    // As a provider was before: enforced on its own.
+    await db
+      .update(ssoProviders)
+      .set({ enforced: true })
+      .where(eq(ssoProviders.providerId, "acme"));
+
+    for (const statement of statements) await db.execute(sql.raw(statement));
+    expect((await getOrganization(db, acme))?.requireSso).toBe(true);
+    expect((await getOrganization(db, globex))?.requireSso).toBe(false);
+    expect([await enforced(db, "acme"), await enforced(db, "globex")]).toEqual([true, false]);
   });
 });
 
