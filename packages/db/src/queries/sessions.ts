@@ -1,6 +1,7 @@
 import { and, count, desc, eq, gt, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { type Session, sessions } from "../schema/sessions";
+import { ssoProviders } from "../schema/sso-providers";
 
 // Reads of a user's sessions for the account page. Revoking still goes through Better Auth:
 // `getSessionToken` only finds the token to hand it.
@@ -71,4 +72,23 @@ export async function getSessionToken(
     columns: { token: true },
   });
   return session?.token;
+}
+
+/** How a session signed in, and the organization whose provider it came through, if any. */
+export type SessionEvidence = { authMethods: string[]; ssoOrganizationId: string | undefined };
+
+export async function sessionEvidence(
+  db: Executor,
+  sessionId: string,
+): Promise<SessionEvidence | undefined> {
+  const [row] = await db
+    .select({ authMethods: sessions.authMethods, organizationId: ssoProviders.organizationId })
+    .from(sessions)
+    .leftJoin(ssoProviders, eq(ssoProviders.providerId, sessions.ssoProviderId))
+    .where(eq(sessions.id, sessionId));
+  if (!row) return undefined;
+  return {
+    authMethods: row.authMethods?.split(" ").filter(Boolean) ?? [],
+    ssoOrganizationId: row.organizationId ?? undefined,
+  };
 }

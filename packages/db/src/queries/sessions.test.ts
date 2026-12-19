@@ -1,8 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { organizations } from "../schema/organizations";
 import { sessions } from "../schema/sessions";
+import { ssoProviders } from "../schema/sso-providers";
 import { users } from "../schema/users";
 import { createTestDb } from "../testing/pglite";
-import { countActiveSessions, getSessionToken, listActiveSessions } from "./sessions";
+import {
+  countActiveSessions,
+  getSessionToken,
+  listActiveSessions,
+  sessionEvidence,
+} from "./sessions";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -72,5 +79,54 @@ describe("sessions queries", () => {
     expect(await getSessionToken(db, ada, ids.phone ?? "")).toBe("phone");
     expect(await getSessionToken(db, ada, ids.grace ?? "")).toBeUndefined();
     expect(await getSessionToken(db, grace, ids.phone ?? "")).toBeUndefined();
+  });
+});
+
+describe("sessionEvidence", () => {
+  it("is how the session signed in, and the organization of its provider", async () => {
+    const db = await createTestDb();
+    const [user] = await db
+      .insert(users)
+      .values({ email: "ada@acme.example", name: "Ada" })
+      .returning({ id: users.id });
+    const [organization] = await db
+      .insert(organizations)
+      .values({ name: "Acme" })
+      .returning({ id: organizations.id });
+    await db.insert(ssoProviders).values({
+      providerId: "acme",
+      issuer: "https://idp.acme.example",
+      domain: "acme.example",
+      name: "Acme",
+      organizationId: organization?.id,
+    });
+    const rows = await db
+      .insert(sessions)
+      .values([
+        {
+          token: "sso",
+          userId: user?.id ?? "",
+          expiresAt: hours(24),
+          authMethods: "fed",
+          ssoProviderId: "acme",
+        },
+        { token: "pwd", userId: user?.id ?? "", expiresAt: hours(24), authMethods: "pwd otp mfa" },
+        { token: "before", userId: user?.id ?? "", expiresAt: hours(24) },
+      ])
+      .returning({ id: sessions.id });
+
+    expect(await sessionEvidence(db, rows[0]?.id ?? "")).toEqual({
+      authMethods: ["fed"],
+      ssoOrganizationId: organization?.id,
+    });
+    expect(await sessionEvidence(db, rows[1]?.id ?? "")).toEqual({
+      authMethods: ["pwd", "otp", "mfa"],
+      ssoOrganizationId: undefined,
+    });
+    expect(await sessionEvidence(db, rows[2]?.id ?? "")).toEqual({
+      authMethods: [],
+      ssoOrganizationId: undefined,
+    });
+    expect(await sessionEvidence(db, crypto.randomUUID())).toBeUndefined();
   });
 });
