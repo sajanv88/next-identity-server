@@ -120,6 +120,16 @@ public sealed partial class SignInTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task PassesOnAnInvitationsCreatePrompt()
+    {
+        var browser = await StartAsync(signIn: options => options.PushedAuthorization = PushedAuthorization.Off);
+        var start = await browser.GetAsync("/auth/login?prompt=create&login_hint=new@acme.test");
+        var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+        Assert.Equal("create", query["prompt"]);
+        Assert.Equal("new@acme.test", query["login_hint"]);
+    }
+
+    [Fact]
     public async Task PassesOnPromptAndTheHintsAndNothingElse()
     {
         var browser = await StartAsync(signIn: options => options.PushedAuthorization = PushedAuthorization.Off);
@@ -136,6 +146,7 @@ public sealed partial class SignInTests : IAsyncDisposable
     [Theory]
     [InlineData("prompt=none")]
     [InlineData("prompt=login%20none")]
+    [InlineData("prompt=create%20none")]
     [InlineData("ui_locales=not%20a%20%3Ctag%3E")]
     [InlineData("login_hint=%01")]
     [InlineData("organization=acme")]

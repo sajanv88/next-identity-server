@@ -445,6 +445,9 @@ class TestPrompt:
         assert idp.sign_in_path("/a", prompt="select_account") == (
             "/auth/login?returnTo=%2Fa&prompt=select_account"
         )
+        assert idp.sign_in_path(prompt="create", login_hint="new@acme.test") == (
+            "/auth/login?prompt=create&login_hint=new%40acme.test"
+        )
         assert idp.sign_in_path(prompt="none") == "/auth/login"
         assert idp.sign_in_path(reauthenticate=False) == "/auth/login?reauthenticate=false"
 

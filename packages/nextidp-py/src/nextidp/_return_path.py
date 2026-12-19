@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 _PLACEHOLDER = "http://nextidp.invalid"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_PROMPTS = frozenset({"login", "consent", "select_account"})
+_PROMPTS = frozenset({"login", "consent", "select_account", "create"})
 
 
 def safe_path(value: object) -> str | None:
@@ -72,8 +72,9 @@ def ui_locales_from(value: str | Sequence[str] | None) -> str | None:
 
 
 def prompt_from(value: str | None) -> str | None:
-    """``prompt`` when every value in it is ``login``, ``consent`` or ``select_account``, each
-    once; otherwise None. ``none`` isn't allowed: its errors would need handling here.
+    """``prompt`` when every value in it is ``login``, ``consent``, ``select_account`` or
+    ``create``, each once; otherwise None. ``none`` isn't allowed: its errors would need
+    handling here.
     """
     if not value:
         return None

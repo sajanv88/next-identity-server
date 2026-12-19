@@ -55,7 +55,7 @@ app.Run();
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. Forms from this app's own pages only: it checks `Origin`. |
 | `POST /auth/backchannel-logout` | With a [session store](#sessions-in-a-store-and-back-channel-logout) only: the auth server ends a session. |
 
-The query passes on `prompt` only when every value is `login`, `consent` or `select_account`, `login_hint` trimmed and no longer than an email address, `ui_locales` as up to 10 tags like `nl` or `nl-BE`, and `organization` (your platform's id of the organization someone is signing in to, whose name and company sign-in the sign-in page then shows first) as a UUID, lowercased. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
+The query passes on `prompt` only when every value is `login`, `consent`, `select_account` or `create` (sign-up first, for an invitation), `login_hint` trimmed and no longer than an email address, `ui_locales` as up to 10 tags like `nl` or `nl-BE`, and `organization` (your platform's id of the organization someone is signing in to, whose name and company sign-in the sign-in page then shows first) as a UUID, lowercased. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
 
 ```html
 <a href="/auth/login?returnTo=/orders">Sign in</a>
