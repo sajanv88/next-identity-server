@@ -70,16 +70,8 @@ internal sealed class SigningKeys(IdpHttp http, TimeProvider time) : IDisposable
             throw new NextIdpException(NextIdpErrorCodes.DiscoveryFailed, "The issuer's keys couldn't be fetched.", answer.Status);
         }
 
-        var keys = new List<Entry>();
-        foreach (var item in listed.EnumerateArray())
-        {
-            if (Read(item) is { } entry)
-            {
-                keys.Add(entry);
-            }
-        }
-
-        var fetched = (jwksUri, (IReadOnlyList<Entry>)keys, time.GetUtcNow());
+        IReadOnlyList<Entry> keys = [.. listed.EnumerateArray().Select(Read).OfType<Entry>()];
+        var fetched = (jwksUri, keys, time.GetUtcNow());
         _set = fetched;
         return fetched;
     }

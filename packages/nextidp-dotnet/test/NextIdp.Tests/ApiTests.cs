@@ -241,9 +241,12 @@ public sealed class ApiTests : IAsyncDisposable
         });
         const string path = "/.well-known/oauth-protected-resource/mcp";
 
+        using var headRequest = new HttpRequestMessage(HttpMethod.Head, path);
+        using var optionsRequest = new HttpRequestMessage(HttpMethod.Options, path);
+
         using var get = await client.GetAsync(new Uri(path, UriKind.Relative), Cancel);
-        using var head = await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, path), Cancel);
-        using var options = await client.SendAsync(new HttpRequestMessage(HttpMethod.Options, path), Cancel);
+        using var head = await client.SendAsync(headRequest, Cancel);
+        using var options = await client.SendAsync(optionsRequest, Cancel);
         using var post = await client.PostAsync(new Uri(path, UriKind.Relative), null, Cancel);
 
         Assert.Equal(

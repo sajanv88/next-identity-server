@@ -547,7 +547,7 @@ public sealed partial class SignInTests : IAsyncDisposable
         app.MapGet("/api/orders", (HttpContext context) => context.GetNextIdpToken()!.Subject).RequireScopes("orders:read");
         app.MapGet("/call", async (string url, IHttpClientFactory clients) =>
         {
-            await clients.CreateClient("orders").GetAsync(url);
+            using var response = await clients.CreateClient("orders").GetAsync(url);
             return "called";
         });
         await app.StartAsync(Cancel);

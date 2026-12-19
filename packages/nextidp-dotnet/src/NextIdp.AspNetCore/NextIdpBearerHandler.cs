@@ -169,14 +169,12 @@ internal sealed partial class NextIdpBearerHandler(
         }
 
         Response.ContentType = "application/json";
-        var writer = new Utf8JsonWriter(Response.BodyWriter);
-        await using (writer.ConfigureAwait(false))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("error", code);
-            writer.WriteString("error_description", description);
-            writer.WriteEndObject();
-        }
+        using var writer = new Utf8JsonWriter(Response.BodyWriter);
+        writer.WriteStartObject();
+        writer.WriteString("error", code);
+        writer.WriteString("error_description", description);
+        writer.WriteEndObject();
+        await writer.FlushAsync().ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "nextidp refused an access token: {Code}.")]
