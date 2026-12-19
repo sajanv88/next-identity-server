@@ -1,0 +1,44 @@
+@use "abstracts" as a;
+
+.organizations-screen {
+  // The platform card: a warning above the form, when there is one.
+  &__platform {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__note {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  // An organization's domains: one a line, its status, then the way to take it away.
+  &__domains {
+    display: grid;
+    gap: a.space(1);
+    margin: 0;
+    margin-block-start: a.space(2);
+    padding: 0;
+    list-style: none;
+  }
+
+  &__domain {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    align-items: center;
+  }
+
+  &__domain-name {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}
