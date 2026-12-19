@@ -213,7 +213,8 @@ Then("they are told the test sign-in worked", async ({ world }) => {
 When("they turn it on", async ({ world }) => {
   const device = deviceOf(world);
   await device.getByRole("button", { name: "Turn on", exact: true }).click();
-  await expect(device.getByText("Your identity provider is on.").first()).toBeVisible();
+  await expect(device).toHaveURL(`${AUTH_URL}/setup?done=on`);
+  await expect(device.getByText("Your identity provider is on", { exact: true })).toBeVisible();
 });
 
 Then("{word}'s identity provider is on", async ({ world }, _name: string) => {
