@@ -58,6 +58,12 @@ const QUESTIONS = [
       "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), exchange_token() in Python, or ExchangeAsync() in .NET.",
   },
   {
+    id: "organizations",
+    question: "My customers are companies. Can each one have its own sign-in?",
+    answer:
+      "Yes. Turn on the organization API and your product creates an organization for each customer, under its own id. A setup link lets the company's admin prove its email domains and connect its Okta, Entra ID or other identity provider, then require it, or two-factor, for its people. Your apps send people to their company's sign-in with the organization's id, and the ID token says how they signed in. One account can belong to as many of your customers as your product decides: memberships and roles stay in your product. The Organizations page of the docs has the whole of it.",
+  },
+  {
     id: "cookie",
     question: "Can my apps skip OIDC?",
     answer:
