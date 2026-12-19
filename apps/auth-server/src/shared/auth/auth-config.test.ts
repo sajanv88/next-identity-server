@@ -2,7 +2,7 @@
 // through Better Auth's handler. Each block uses its own client IP so rate-limit counters
 // don't leak between them.
 import { createHash, randomBytes } from "node:crypto";
-import { createLocalJWKSet, jwtVerify } from "jose";
+import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "./auth-config";
 import { withRootJwksUri } from "./discovery";
@@ -324,6 +324,9 @@ describe("auth configuration", () => {
       );
       expect(protectedHeader.alg).toBe("RS256");
       expect(payload.nonce).toBe(nonce);
+      // Signed in by the confirmation link.
+      expect(payload.auth_methods).toEqual(["email"]);
+      expect(payload).not.toHaveProperty("sso_org");
       const { rows } = await h.sql("select id from users where email = $1", ["admin@example.com"]);
       expect(payload.sub).toBe((rows[0] as { id: string }).id);
 
@@ -348,7 +351,9 @@ describe("auth configuration", () => {
         refresh_token: first,
       });
       expect(rotated.status).toBe(200);
-      const second = String((await json(rotated)).refresh_token);
+      const refreshed = await json(rotated);
+      expect(decodeJwt(String(refreshed.id_token)).auth_methods).toEqual(["email"]);
+      const second = String(refreshed.refresh_token);
       expect(second).not.toBe(first);
 
       const reuse = await tokenRequest(client, {
