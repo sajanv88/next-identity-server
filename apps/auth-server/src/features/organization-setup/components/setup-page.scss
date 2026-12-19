@@ -1,0 +1,50 @@
+@use "abstracts" as a;
+
+.setup-page {
+  &__steps,
+  &__section,
+  &__domains {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__domains {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__domain {
+    display: grid;
+    gap: a.space(2);
+  }
+
+  &__domain-head,
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    align-items: center;
+  }
+
+  &__domain-name {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__provider-name {
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__start {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__text {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+}
