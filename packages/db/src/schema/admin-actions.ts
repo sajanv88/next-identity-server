@@ -27,6 +27,10 @@ export const adminActions = snakeCase.table(
     targetUserId: uuid().notNull(),
     actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
     actorClientId: text(),
+    // The organization a service acted for (the platform, through the organization API), and the
+    // platform's own user who asked: recorded as the platform said, never trusted for anything.
+    organizationId: uuid(),
+    actingUser: text(),
     // A fixed word or date about the action: the new role, or when a disabled account opens
     // again. Never text an admin typed.
     detail: text(),
@@ -35,6 +39,7 @@ export const adminActions = snakeCase.table(
   (t) => [
     index("admin_actions_target_user_id_created_at_idx").on(t.targetUserId, t.createdAt),
     index("admin_actions_actor_user_id_idx").on(t.actorUserId),
+    index("admin_actions_organization_id_created_at_idx").on(t.organizationId, t.createdAt),
   ],
 );
 

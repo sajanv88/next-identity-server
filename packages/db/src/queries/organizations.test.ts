@@ -2,19 +2,32 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { oauthClients } from "../schema/oauth-clients";
 import { ssoProviders } from "../schema/sso-providers";
+import { users } from "../schema/users";
 import { createTestDb } from "../testing/pglite";
+import { latestAdminAction, recordAdminAction } from "./admin-actions";
+import { countUsers, listUsers } from "./admin-users";
 import {
   claimedDomains,
   countOrganizations,
+  countPlatformOrganizations,
   createOrganization,
+  deleteOrganization,
   deleteOrphanOrganization,
   getOrganization,
+  getPlatformClientId,
   linkSsoProvider,
+  listOrganizationActions,
   listOrganizations,
   markOrganizationDomainsVerified,
   organizationOfProvider,
+  recordOrganizationAction,
+  removeOrganizationDomain,
+  renameOrganization,
   setOrganizationDomains,
+  setPlatformClient,
+  verifiedDomainsOf,
 } from "./organizations";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
@@ -178,6 +191,167 @@ describe("organizations", () => {
       }),
     ).rejects.toThrow();
     expect(await countOrganizations(db)).toBe(0);
+  });
+});
+
+describe("an organization's accounts and changes", () => {
+  let db: TestDb;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+  });
+
+  it("finds the accounts at its verified domains and below, and nobody else", async () => {
+    const id = await created(db, "Acme", ["acme.com", "acme.dev"]);
+    await markOrganizationDomainsVerified(db, id, ["acme.com"]);
+    expect(await verifiedDomainsOf(db, id)).toEqual(["acme.com"]);
+    await db.insert(users).values([
+      { name: "Ada", email: "ada@acme.com" },
+      { name: "Eu", email: "eu@eu.acme.com" },
+      { name: "Dev", email: "dev@acme.dev" },
+      { name: "Not", email: "x@notacme.com" },
+      { name: "Trick", email: "acme.com@evil.example" },
+      { name: "Wild", email: "w@acme_com" },
+    ]);
+    const domains = await verifiedDomainsOf(db, id);
+    const managed = await listUsers(db, { domains, limit: 10 });
+    expect(managed.map((user) => user.email).sort()).toEqual(["ada@acme.com", "eu@eu.acme.com"]);
+    expect(await countUsers(db, { domains })).toBe(2);
+    expect(await countUsers(db, { domains: [] })).toBe(0);
+  });
+
+  it("renames, removes one domain, and deletes once no provider is left", async () => {
+    const id = await created(db, "Acme", ["acme.com", "acme.dev"]);
+    expect(await renameOrganization(db, id, "Acme Inc.")).toBe(true);
+    await addProvider(db, "acme", "acme.com,acme.dev");
+    await linkSsoProvider(db, "acme", id);
+    await markOrganizationDomainsVerified(db, id, ["acme.com", "acme.dev"]);
+
+    expect(await removeOrganizationDomain(db, id, "acme.com")).toBe(true);
+    expect(await removeOrganizationDomain(db, id, "acme.com")).toBe(false);
+    expect(await providerColumns(db, "acme")).toEqual({ domain: "acme.dev", domainVerified: true });
+    expect(await removeOrganizationDomain(db, id, "acme.dev")).toBe(true);
+    expect((await providerColumns(db, "acme"))?.domainVerified).toBe(false);
+
+    expect(await deleteOrganization(db, id)).toBe("has-providers");
+    await db.delete(ssoProviders).where(eq(ssoProviders.providerId, "acme"));
+    expect(await deleteOrganization(db, id)).toBe("deleted");
+    expect(await deleteOrganization(db, id)).toBe("not-found");
+  });
+
+  it("keeps its history, and outlives it", async () => {
+    const id = await created(db, "Acme", ["acme.com"]);
+    const [admin] = await db
+      .insert(users)
+      .values({ name: "Grace", email: "grace@example.com", role: "admin" })
+      .returning({ id: users.id });
+    await recordOrganizationAction(db, {
+      organizationId: id,
+      action: "organization.create",
+      actor: { clientId: "platform" },
+      actingUser: "platform-user-7",
+    });
+    // Written in the same instant, rows would sort by their random ids: give them their order.
+    await db.execute(sql`update organization_actions set created_at = now() - interval '1 minute'`);
+    await recordOrganizationAction(db, {
+      organizationId: id,
+      action: "organization.domain_remove",
+      actor: { userId: admin?.id ?? "" },
+      detail: "acme.com",
+    });
+    await deleteOrganization(db, id);
+    const history = await listOrganizationActions(db, id);
+    expect(
+      history.map((entry) => [
+        entry.action,
+        entry.actorName,
+        entry.actorClientId,
+        entry.actingUser,
+        entry.detail,
+      ]),
+    ).toEqual([
+      ["organization.domain_remove", "Grace", null, null, "acme.com"],
+      ["organization.create", null, "platform", "platform-user-7", null],
+    ]);
+  });
+
+  it("records which organization a service acted for", async () => {
+    const id = await created(db, "Acme", ["acme.com"]);
+    const [person] = await db
+      .insert(users)
+      .values({ name: "Ada", email: "ada@acme.com" })
+      .returning({ id: users.id });
+    await recordAdminAction(db, {
+      action: "user.disable",
+      targetUserId: person?.id ?? "",
+      actor: { clientId: "platform" },
+      organizationId: id,
+      actingUser: "platform-user-7",
+    });
+    expect(await latestAdminAction(db, person?.id ?? "", "user.disable")).toMatchObject({
+      actorClientId: "platform",
+      organizationId: id,
+    });
+  });
+});
+
+describe("the platform's client", () => {
+  let db: TestDb;
+  let adminId: string;
+
+  beforeEach(async () => {
+    db = await createTestDb();
+    await db.insert(oauthClients).values(
+      ["old-platform", "new-platform"].map((clientId) => ({
+        clientId,
+        redirectUris: [],
+        grantTypes: ["client_credentials"],
+        referenceId: "admins",
+      })),
+    );
+    const [admin] = await db
+      .insert(users)
+      .values({ name: "Grace", email: "grace@example.com", role: "admin" })
+      .returning({ id: users.id });
+    adminId = admin?.id ?? "";
+  });
+
+  it("is none until an admin chooses one, and none again when that client is deleted", async () => {
+    expect(await getPlatformClientId(db)).toBeNull();
+    await setPlatformClient(db, { clientId: "old-platform", updatedBy: adminId });
+    expect(await getPlatformClientId(db)).toBe("old-platform");
+    await db.delete(oauthClients).where(eq(oauthClients.clientId, "old-platform"));
+    expect(await getPlatformClientId(db)).toBeNull();
+  });
+
+  it("takes the platform's organizations along, and records each move", async () => {
+    const theirs = await createOrganization(db, {
+      name: "Acme",
+      domains: ["acme.com"],
+      createdByClient: "old-platform",
+    });
+    const ours = await created(db, "Globex", ["globex.com"]);
+    if (theirs.status !== "created") throw new Error(theirs.status);
+    await setPlatformClient(db, { clientId: "old-platform", updatedBy: adminId });
+
+    expect(await setPlatformClient(db, { clientId: "new-platform", updatedBy: adminId })).toEqual({
+      moved: 1,
+    });
+    expect((await getOrganization(db, theirs.id))?.createdByClient).toBe("new-platform");
+    expect((await getOrganization(db, ours))?.createdByClient).toBeNull();
+    expect(await countPlatformOrganizations(db)).toBe(1);
+    const [move] = await listOrganizationActions(db, theirs.id);
+    expect(move).toMatchObject({
+      action: "organization.platform_change",
+      actorName: "Grace",
+      detail: "old-platform",
+    });
+
+    // Choosing none leaves them where they are, for whichever client comes next.
+    expect(await setPlatformClient(db, { clientId: null, updatedBy: adminId })).toEqual({
+      moved: 0,
+    });
+    expect((await getOrganization(db, theirs.id))?.createdByClient).toBe("new-platform");
   });
 });
 
