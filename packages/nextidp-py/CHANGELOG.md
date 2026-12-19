@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `prompt=create` is passed on, and `sign_in_path(prompt="create")` adds it: sign-up first, for an invitation to someone who may have no account yet.
 - `GET <base_path>/login?organization=<id>` passes on the organization someone is signing in to (a UUID, lowercased; anything else and none), pushed with PAR too, and `sign_in_path(return_to, organization=…)` adds it to a link. Next-Identity Server shows the organization's name and its company sign-in first.
 - `Organizations.settings(organization_id, require_sso=…, require_two_factor=…)` and `Organizations.setup_link(organization_id)`, which answers a `SetupLink` (`url`, `expires_at`): a single-use link for the organization's own admin. `Organization` has `require_sso` and `require_two_factor`.
 - `Management.organizations` (`Organizations`, in `nextidp.management` and `nextidp.aio`): Next-Identity Server's organization API (`ORGANIZATION_API=true` there), for the client an admin chose as the platform. `create`, `get`, `rename`, `set_domains`, `verify_domains` and `delete` with `organizations:manage` (`ORGANIZATIONS_MANAGE_SCOPE`); `accounts`, `find_account`, `sign_out`, `disable`, `enable` and `reset_two_factor` with `organizations:accounts` (`ORGANIZATIONS_ACCOUNTS_SCOPE`), which act at once on the accounts the organization manages. Every change takes `acting_user=`, sent as `X-Acting-User`. New dataclasses `Organization`, `OrganizationDomain`, `DomainCheck` and `OrganizationAccountPage`; new refusals `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere`.

@@ -174,7 +174,10 @@ export type Idp = {
 
 /** What `signInPath` can add to the sign-in link. */
 export type SignInPathOptions = {
-  /** `login`, `consent` or `select_account`, or several separated by spaces. */
+  /**
+   * `login`, `consent`, `select_account` or `create` (an invitation for someone who may have no
+   * account yet: sign-up first), or several separated by spaces.
+   */
   prompt?: string | undefined;
   /** false: no `prompt=login` from an earlier sign-out (see `reauthenticateAfterSignOut`). */
   reauthenticate?: boolean | undefined;
@@ -199,7 +202,7 @@ export type SignInPathOptions = {
  * The `prompt` values a sign-in link may ask for (OIDC Core 3.1.2.1). `none` isn't one: its
  * errors (login_required, consent_required, interaction_required) would need handling here.
  */
-const PROMPTS: ReadonlySet<string> = new Set(["login", "consent", "select_account"]);
+const PROMPTS: ReadonlySet<string> = new Set(["login", "consent", "select_account", "create"]);
 
 /** `prompt` when every value in it is allowed, each once; otherwise nothing at all. */
 function promptFrom(value: string | null | undefined): string | undefined {

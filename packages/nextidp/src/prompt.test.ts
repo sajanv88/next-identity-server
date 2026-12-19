@@ -73,7 +73,7 @@ describe("prompt on the sign-in link", () => {
     expect(params.has("prompt")).toBe(false);
   });
 
-  it.each(["login", "consent", "select_account", "login consent"])(
+  it.each(["login", "consent", "select_account", "create", "login consent"])(
     "passes %j on",
     async (value) => {
       const { params } = await login(
@@ -90,7 +90,7 @@ describe("prompt on the sign-in link", () => {
     expect(params.get("prompt")).toBe("login");
   });
 
-  it.each(["none", "create", "LOGIN", "login none", "login\tconsent", " ", ""])(
+  it.each(["none", "create none", "LOGIN", "login none", "login\tconsent", " ", ""])(
     "leaves out %j: not every value is allowed",
     async (value) => {
       const { params, response } = await login(

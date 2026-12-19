@@ -4,13 +4,13 @@ import * as v from "valibot";
 import { AUTH_PAGES, authPageHref } from "@/shared/auth/auth-pages";
 import {
   authorizeUrlFrom,
+  loginHintOf,
   type SearchParamsInput,
   signedOidcQuery,
 } from "@/shared/auth/oidc-query";
 import { safeReturnPath } from "@/shared/auth/return-path";
 import { getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
-import { EmailSchema } from "@/shared/validation/fields";
 import type { OrganizationSignInContext, SsoSignInContext } from "../types";
 import { ssoProblem } from "./problems";
 
@@ -30,11 +30,7 @@ export function companySignInChoice(searchParams: SearchParams): {
   return { query, passwordChosen: choice === PASSWORD_CHOSEN[1] };
 }
 
-/** The address an app's sign-in names (`login_hint`, OIDC Core 3.1.2.1), when it's one. */
-export function loginHintOf(oidcQuery: string): string | undefined {
-  const parsed = v.safeParse(EmailSchema, new URLSearchParams(oidcQuery).get("login_hint") ?? "");
-  return parsed.success ? parsed.output : undefined;
-}
+export { loginHintOf };
 
 /** The app's `organization` hint: the platform's id of an organization. */
 export function organizationHintOf(oidcQuery: string): string | undefined {

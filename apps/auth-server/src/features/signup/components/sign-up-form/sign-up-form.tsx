@@ -27,13 +27,6 @@ import { SIGN_UP_FIELDS } from "../../schemas/signup";
 import type { SignUpState } from "../../types";
 import "./sign-up-form.scss";
 
-const INITIAL: SignUpState = {
-  status: "editing",
-  attempt: 0,
-  values: { name: "", email: "" },
-  errors: {},
-};
-
 /**
  * Name, email and a new password, checked and sent by the server action. On success it says to
  * check the inbox, whatever the address: the server answers an existing address exactly like a
@@ -41,14 +34,21 @@ const INITIAL: SignUpState = {
  */
 export function SignUpForm({
   next,
+  email,
   retryHref,
   t,
 }: {
   next: string;
+  email: string;
   retryHref: Route;
   t: Dictionary["signUp"];
 }) {
-  const [state, action, pending] = useActionState(signUpAction, INITIAL);
+  const [state, action, pending] = useActionState(signUpAction, {
+    status: "editing",
+    attempt: 0,
+    values: { name: "", email },
+    errors: {},
+  } satisfies SignUpState);
 
   if (state.status === "sent") {
     return (

@@ -278,7 +278,9 @@ The POST routes accept forms from this app's own pages only (they check `Origin`
 
 `GET /auth/login?prompt=login` makes the auth server ask for the password even while its own
 session is still live; `consent` shows the consent screen again; `select_account` asks which
-account. Several go together, separated by spaces (`prompt=login consent`). Any other value
+account; `create` opens sign-up first, for an invitation to someone who may have no account
+yet (with `login_hint`, their email is filled in; someone who has one signs in from there).
+Several go together, separated by spaces (`prompt=login consent`). Any other value
 (`none` included) is left out, and nothing else in the query reaches the auth server but
 `login_hint`, `ui_locales` and `organization`.
 

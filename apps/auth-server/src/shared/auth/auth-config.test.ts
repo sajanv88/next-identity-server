@@ -1131,6 +1131,19 @@ describe("pushed authorization requests (RFC 9126)", () => {
     }
   });
 
+  it("sends an invitation's prompt=create to sign-up, signed, with its hint", async () => {
+    const invited = { prompt: "create", login_hint: "new@acme.example" };
+    const query = new URLSearchParams(parameters(app.client_id, invited).form);
+    const response = await h
+      .browser("203.0.113.74")
+      .request("GET", `/api/auth/oauth2/authorize?${query}`);
+    const location = new URL(response.headers.get("location") ?? "", BASE_URL);
+    expect(location.pathname).toBe("/signup");
+    expect(location.searchParams.get("prompt")).toBe("create");
+    expect(location.searchParams.get("login_hint")).toBe("new@acme.example");
+    expect(location.searchParams.get("sig")).toBeTruthy();
+  });
+
   it("signs the user in from a request_uri, and the code works with the pushed PKCE", async () => {
     const { requestUri, verifier, body, response } = await push(app);
     expect(requestUri).toMatch(/^urn:ietf:params:oauth:request_uri:[\w-]{43}$/);

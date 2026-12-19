@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `prompt=create` is passed on (and `signInPath`'s `prompt` takes it): sign-up first, for an
+  invitation to someone who may have no account yet.
 - `GET <basePath>/login?organization=<id>` passes on the organization someone is signing in
   to (a UUID, lowercased; anything else and none), and `signInPath`'s `organization` adds it to
   a link. With PAR it's pushed with the rest. Next-Identity Server shows the organization's name
