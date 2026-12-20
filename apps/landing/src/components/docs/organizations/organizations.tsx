@@ -327,6 +327,13 @@ export function OrganizationsGuide() {
           provider it was. The values are RFC 8176's, but the claim isn't <C>amr</C>, which the
           OAuth layer keeps for itself.
         </p>
+        <p className="article__text">
+          To ask again before something sensitive, send <C>prompt=login</C> or <C>max_age</C>. A
+          company sign-in then asks the company too: an OpenID Connect provider gets the same{" "}
+          <C>prompt=login</C> and <C>max_age</C>, and a sign-in whose <C>auth_time</C> is older than
+          you asked, or missing with <C>max_age</C>, is refused. A SAML provider can't be asked, so
+          it may sign the person in from its own session.
+        </p>
       </Section>
 
       <Section id="org-accounts" title="Manage its accounts">

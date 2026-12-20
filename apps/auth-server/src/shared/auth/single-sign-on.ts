@@ -1,17 +1,26 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import { getCurrentAdapter } from "@better-auth/core/context";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { sso } from "@better-auth/sso";
 import {
   confirmUserEmail,
   type Executor,
   emailInSsoDomains,
+  findSsoProviderForEmail,
   revokeUserOAuthTokens,
   sessionsOutsideOrganizationPolicy,
   ssoDomains,
   ssoProviderSessions,
 } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  addOAuthServerContext,
+  createAuthEndpoint,
+  createAuthMiddleware,
+  getOAuthState,
+  sessionMiddleware,
+} from "better-auth/api";
 import * as v from "valibot";
 import { SSO_REQUIRED } from "./auth-errors";
 import { parse } from "./service-api";
@@ -35,6 +44,7 @@ export const SSO_REFUSALS = {
   notProvisioned: "sso_account_not_provisioned",
   outsideDomain: "sso_email_outside_domain",
   adminAccount: "sso_admin_account",
+  notFresh: "sso_sign_in_not_fresh",
 } as const;
 
 /**
@@ -87,6 +97,58 @@ export function providerSignsIn(provider: ProviderRow, now = new Date()): boolea
   return provider.testUntil instanceof Date && provider.testUntil > now;
 }
 
+/** How far the provider's clock may be from ours when it says when someone signed in. */
+const AUTH_TIME_SKEW_SECONDS = 60;
+
+const STEP_UP_CONTEXT = "ssoStepUp";
+
+/**
+ * What an app's sign-in asks of a company's provider: a sign-in now (`prompt=login`), one
+ * within `max_age` seconds, or both. `askedAt` is when the company's sign-in started;
+ * `providerId` the provider it was passed on to, if any.
+ */
+export type StepUp = { askedAt: number; login: boolean; maxAge?: number; providerId?: string };
+
+export function stepUpFor(query: URLSearchParams, askedAt: number): StepUp | undefined {
+  const login = (query.get("prompt") ?? "").split(" ").includes("login");
+  const raw = query.get("max_age");
+  const maxAge = raw !== null && /^\d{1,9}$/.test(raw) ? Number(raw) : undefined;
+  if (!login && maxAge === undefined) return undefined;
+  return maxAge === undefined ? { askedAt, login } : { askedAt, login, maxAge };
+}
+
+function stepUpOf(value: unknown): StepUp | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { askedAt, login, maxAge, providerId } = value as Record<string, unknown>;
+  if (typeof askedAt !== "number" || typeof login !== "boolean") return undefined;
+  return {
+    askedAt,
+    login,
+    ...(typeof maxAge === "number" ? { maxAge } : {}),
+    ...(typeof providerId === "string" ? { providerId } : {}),
+  };
+}
+
+/**
+ * The provider's `auth_time` meets what was asked. OIDC requires it with `max_age`; for
+ * `prompt=login` alone, a provider that leaves it out is taken at its word.
+ */
+export function signedInRecently(authTime: unknown, stepUp: StepUp, now: number): boolean {
+  if (typeof authTime !== "number") return stepUp.maxAge === undefined;
+  if (stepUp.login && authTime < stepUp.askedAt - AUTH_TIME_SKEW_SECONDS) return false;
+  if (stepUp.maxAge !== undefined && authTime < now - stepUp.maxAge - AUTH_TIME_SKEW_SECONDS) {
+    return false;
+  }
+  return true;
+}
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** A sign-in meets the app's step-up only through the provider it was passed on to. */
+export function stepUpMet(stepUp: StepUp, providerId: string, authTime: unknown, now: number) {
+  return stepUp.providerId === providerId && signedInRecently(authTime, stepUp, now);
+}
+
 /**
  * Company identity providers, over SAML 2.0 or OpenID Connect. A provider signs nobody in until
  * its domain is verified, nor while it's disabled, signs in only addresses at its verified
@@ -124,6 +186,13 @@ export function singleSignOn({
       if (!providerVouchesFor(provider, email)) {
         return { action: "reject", code: SSO_REFUSALS.outsideDomain };
       }
+      if (input.protocol === "oidc") {
+        const stepUp = stepUpOf((await getOAuthState())?.serverContext?.[STEP_UP_CONTEXT]);
+        const authTime = input.verifiedIdTokenClaims.auth_time;
+        if (stepUp && !stepUpMet(stepUp, input.providerId, authTime, nowSeconds())) {
+          return { action: "reject", code: SSO_REFUSALS.notFresh };
+        }
+      }
       const account = await adapter.findOne<{ userId: string }>({
         model: "account",
         where: [
@@ -154,6 +223,71 @@ export function singleSignOn({
       }
     },
   });
+}
+
+async function providerIdOf(
+  database: Executor,
+  body: Record<string, unknown>,
+): Promise<string | undefined> {
+  if (typeof body.providerId === "string") return body.providerId;
+  const domain =
+    typeof body.domain === "string"
+      ? body.domain
+      : typeof body.email === "string"
+        ? body.email.split("@")[1]
+        : undefined;
+  return domain
+    ? (await findSsoProviderForEmail(database, `someone@${domain}`))?.providerId
+    : undefined;
+}
+
+/**
+ * Passes an app's `prompt=login` and `max_age` on to a company's OpenID Connect provider, so
+ * asking again reaches the company's sign-in too, and remembers what was asked, for
+ * `resolveUser` to check the provider's `auth_time` against. SAML providers can't be asked:
+ * the plugin builds their requests without ForceAuthn.
+ */
+export function ssoStepUp(database: Executor) {
+  return {
+    id: "sso-step-up",
+    hooks: {
+      before: [
+        {
+          matcher: (ctx) =>
+            ctx.path === "/sign-in/sso" && typeof ctx.body?.oauth_query === "string",
+          handler: createAuthMiddleware(async (ctx) => {
+            const body = ctx.body as Record<string, unknown>;
+            const query = String(body.oauth_query);
+            if (!(await verifyOAuthQueryParams(query, ctx.context.secret))) return;
+            const stepUp = stepUpFor(new URLSearchParams(query), nowSeconds());
+            if (!stepUp) return;
+            // Recorded first, so a sign-in through any provider but the one asked is refused.
+            await addOAuthServerContext({ [STEP_UP_CONTEXT]: stepUp });
+            if (body.providerType === "saml") return;
+            const providerId = await providerIdOf(database, body);
+            if (!providerId) return;
+            const provider = await ctx.context.adapter.findOne<{ oidcConfig?: unknown }>({
+              model: "ssoProvider",
+              where: [{ field: "providerId", value: providerId }],
+            });
+            if (!provider?.oidcConfig) return;
+            await addOAuthServerContext({ [STEP_UP_CONTEXT]: { ...stepUp, providerId } });
+            return {
+              context: {
+                body: {
+                  ...body,
+                  additionalParams: {
+                    ...(stepUp.login ? { prompt: "login" } : {}),
+                    ...(stepUp.maxAge !== undefined ? { max_age: String(stepUp.maxAge) } : {}),
+                  },
+                },
+              },
+            };
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
 }
 
 /**

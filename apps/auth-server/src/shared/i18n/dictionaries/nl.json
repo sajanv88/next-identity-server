@@ -278,6 +278,10 @@
         "title": "Log in met je wachtwoord",
         "text": "Beheerders van deze server loggen in met hun wachtwoord en tweestapsverificatie, niet via het inloggen van een bedrijf."
       },
+      "notFresh": {
+        "title": "Log opnieuw in bij je bedrijf",
+        "text": "Deze app vroeg je om opnieuw in te loggen, en het inloggen van je bedrijf deed dat niet. Probeer het opnieuw, en vul je wachtwoord in op de pagina van je bedrijf als die erom vraagt."
+      },
       "notLinked": {
         "title": "Je hebt al een account",
         "text": "Er bestaat al een account met dit e-mailadres, en we konden niet bevestigen dat het het account is waarmee je bedrijf je laat inloggen. Log in plaats daarvan in met je wachtwoord."
