@@ -340,6 +340,16 @@ class Organizations:
         data = self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
         return setup_link_of(data)
 
+    def end_setup_links(self, organization_id: str, *, acting_user: str | None = None) -> int:
+        """End every setup link it was given and the setup sessions they started.
+
+        Answers how many were live.
+        """
+        path = _quoted(organization_id, "/setup-link/end")
+        data = self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        ended = data.get("ended") if isinstance(data, dict) else None
+        return ended if isinstance(ended, int) else 0
+
     def delete(self, organization_id: str, *, acting_user: str | None = None) -> bool:
         """Delete it, with its company sign-in. False when there was none."""
         path = _quoted(organization_id, "/delete")

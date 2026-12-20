@@ -105,6 +105,7 @@ async function fakeManagement(request: Request): Promise<Response> {
     if (path === "/organizations") return json({ organization: acme() }, 201);
     if (path.endsWith("/verify-domains")) return json({ organization: acme(), missing: [] });
     if (path.endsWith("/delete")) return json({ deleted: true });
+    if (path.endsWith("/setup-link/end")) return json({ ended: 2 });
     if (path.endsWith("/setup-link")) {
       return json(
         { url: `${ISSUER}/setup?token=nsl_x`, expiresAt: "2026-12-21T10:00:00.000Z" },
@@ -352,6 +353,7 @@ describe("management's organizations", () => {
       url: `${ISSUER}/setup?token=nsl_x`,
       expiresAt: "2026-12-21T10:00:00.000Z",
     });
+    expect(await organizations.endSetupLinks(ORG_ID)).toBe(2);
     expect(await organizations.delete(ORG_ID)).toBe(true);
     expect(calls.slice(1).map((call) => [call.method, call.path, call.body])).toEqual([
       ["POST", `/organizations/${ORG_ID}/rename`, { name: "Acme Inc." }],
@@ -360,6 +362,7 @@ describe("management's organizations", () => {
       ["GET", `/organizations/${ORG_ID}`, undefined],
       ["POST", `/organizations/${ORG_ID}/settings`, { requireSso: true, requireTwoFactor: true }],
       ["POST", `/organizations/${ORG_ID}/setup-link`, {}],
+      ["POST", `/organizations/${ORG_ID}/setup-link/end`, {}],
       ["POST", `/organizations/${ORG_ID}/delete`, {}],
     ]);
     expect(calls[1]?.actingUser).toBeNull();

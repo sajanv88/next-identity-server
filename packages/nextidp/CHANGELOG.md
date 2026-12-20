@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `organizations.endSetupLinks(id)` ends every setup link an organization was given, and the
+  setup sessions they started (`POST /:id/setup-link/end`). It returns how many were live.
 - `prompt=create` is passed on (and `signInPath`'s `prompt` takes it): sign-up first, for an
   invitation to someone who may have no account yet.
 - `GET <basePath>/login?organization=<id>` passes on the organization someone is signing in

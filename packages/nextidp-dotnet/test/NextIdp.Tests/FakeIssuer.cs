@@ -743,6 +743,7 @@ public sealed class FakeIssuer : IDisposable
             "/delete" => Json(new JsonObject { ["deleted"] = true }),
             "/settings" => Json(new JsonObject { ["organization"] = required }),
             "/setup-link" => Json(new JsonObject { ["url"] = "https://auth.example.test/setup?token=nsl_x", ["expiresAt"] = "2026-12-21T10:00:00.000Z" }, 201),
+            "/setup-link/end" => Json(new JsonObject { ["ended"] = 2 }),
             "/accounts" => Json(new JsonObject { ["accounts"] = new JsonArray(account), ["page"] = 2, ["pageCount"] = 2, ["total"] = 51 }),
             "/accounts/enable" => refusal("disabled_elsewhere", 409),
             "/accounts/lookup" when query.Contains("elsewhere", StringComparison.Ordinal) => refusal("not_found", 404),

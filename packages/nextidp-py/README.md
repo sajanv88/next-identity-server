@@ -230,6 +230,7 @@ async with Management() as management:
 | `verify_domains(organization_id)` | `organizations:manage` | `DomainCheck`: `organization`, `missing` |
 | `settings(organization_id, require_sso=, require_two_factor=)` | `organizations:manage` | The `Organization`; with `require_sso`, its managed accounts must use its company sign-in once that's on; with `require_two_factor`, they must set up two-factor unless they sign in through it |
 | `setup_link(organization_id)` | `organizations:manage` | `SetupLink`: `url`, `expires_at`; a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `end_setup_links(organization_id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
 | `delete(organization_id)` | `organizations:manage` | True, or False when there was none; its company sign-in goes with it |
 | `accounts(organization_id, page=)` | `organizations:accounts` | `OrganizationAccountPage`: `accounts`, `page`, `page_count`, `total`; 50 a page |
 | `find_account(organization_id, email=)`, `find_account(organization_id, user_id=)` | `organizations:accounts` | `ManagedUser`, or None |

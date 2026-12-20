@@ -44,6 +44,7 @@ public sealed class OrganizationTests : IDisposable
         var link = await organizations.CreateSetupLinkAsync(Id, "platform-user-7", Cancel);
         Assert.Equal(new Uri("https://auth.example.test/setup?token=nsl_x"), link.Url);
         Assert.Equal(new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero), link.ExpiresAt);
+        Assert.Equal(2, await organizations.EndSetupLinksAsync(Id, cancellationToken: Cancel));
         Assert.True(await organizations.DeleteAsync(Id, cancellationToken: Cancel));
 
         Assert.Equal(
@@ -55,6 +56,7 @@ public sealed class OrganizationTests : IDisposable
             ("GET", Base, null, null),
             ("POST", $"{Base}/settings", """{"requireSso":true,"requireTwoFactor":true}""", null),
             ("POST", $"{Base}/setup-link", "{}", "platform-user-7"),
+            ("POST", $"{Base}/setup-link/end", "{}", null),
             ("POST", $"{Base}/delete", "{}", null),
         ],
             _issuer.OrganizationCalls);

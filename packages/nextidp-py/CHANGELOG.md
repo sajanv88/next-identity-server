@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `Organizations.end_setup_links(organization_id)` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live.
 - `prompt=create` is passed on, and `sign_in_path(prompt="create")` adds it: sign-up first, for an invitation to someone who may have no account yet.
 - `GET <base_path>/login?organization=<id>` passes on the organization someone is signing in to (a UUID, lowercased; anything else and none), pushed with PAR too, and `sign_in_path(return_to, organization=…)` adds it to a link. Next-Identity Server shows the organization's name and its company sign-in first.
 - `Organizations.settings(organization_id, require_sso=…, require_two_factor=…)` and `Organizations.setup_link(organization_id)`, which answers a `SetupLink` (`url`, `expires_at`): a single-use link for the organization's own admin. `Organization` has `require_sso` and `require_two_factor`.
