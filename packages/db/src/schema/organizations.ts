@@ -77,6 +77,7 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.require_sso",
   "organization.require_two_factor",
   "organization.setup_link",
+  "organization.setup_links_end",
   "organization.provider_add",
   "organization.provider_on",
 ]);

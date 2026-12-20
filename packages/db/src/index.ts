@@ -77,6 +77,7 @@ export {
 export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
 export {
   createSetupLink,
+  endOrganizationSetupLinks,
   endSetupSession,
   type NewSetupLink,
   redeemSetupLink,
@@ -105,6 +106,7 @@ export {
   type OrganizationSignIn,
   type OrganizationSummary,
   organizationForSignIn,
+  organizationIdUsedBefore,
   organizationOfProvider,
   recordOrganizationAction,
   removeOrganizationDomain,

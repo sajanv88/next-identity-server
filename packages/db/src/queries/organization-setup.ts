@@ -60,12 +60,14 @@ export async function usableSetupLink(
 
 /**
  * Uses the link, once: it becomes the setup session whose cookie hashes to `sessionHash`. One
- * update decides, so two browsers can't both use it. Undefined when it's used or expired.
+ * update decides, so two browsers can't both use it. Undefined when it's used or expired, or
+ * when the platform that made it isn't the platform any more.
  */
 export async function redeemSetupLink(
   db: Executor,
   tokenHash: string,
   sessionHash: string,
+  platformClientId: string,
 ): Promise<{ organizationId: string; expiresAt: Date } | undefined> {
   const [row] = await db
     .update(organizationSetupLinks)
@@ -75,6 +77,7 @@ export async function redeemSetupLink(
         eq(organizationSetupLinks.tokenHash, tokenHash),
         isNull(organizationSetupLinks.usedAt),
         gt(organizationSetupLinks.expiresAt, new Date()),
+        eq(organizationSetupLinks.createdByClient, platformClientId),
       ),
     )
     .returning({
@@ -84,10 +87,11 @@ export async function redeemSetupLink(
   return row;
 }
 
-/** The organization a setup session is for, while it lasts. */
+/** The organization a setup session is for, while it lasts and its platform is the platform. */
 export async function setupSession(
   db: Executor,
   sessionHash: string,
+  platformClientId: string,
 ): Promise<SetupTarget | undefined> {
   const [row] = await db
     .select({
@@ -103,9 +107,31 @@ export async function setupSession(
       and(
         eq(organizationSetupLinks.sessionHash, sessionHash),
         gt(organizationSetupLinks.expiresAt, new Date()),
+        eq(organizationSetupLinks.createdByClient, platformClientId),
       ),
     );
   return row;
+}
+
+/**
+ * Ends every setup link of the organization, used or not, and the setup sessions they started.
+ * Returns how many were still live.
+ */
+export async function endOrganizationSetupLinks(
+  db: Executor,
+  organizationId: string,
+): Promise<number> {
+  const ended = await db
+    .update(organizationSetupLinks)
+    .set({ expiresAt: new Date() })
+    .where(
+      and(
+        eq(organizationSetupLinks.organizationId, organizationId),
+        gt(organizationSetupLinks.expiresAt, new Date()),
+      ),
+    )
+    .returning({ id: organizationSetupLinks.id });
+  return ended.length;
 }
 
 /** Ends a setup session before its time: the admin said they're done. */

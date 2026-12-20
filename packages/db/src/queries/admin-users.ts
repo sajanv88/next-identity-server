@@ -42,8 +42,8 @@ export type UserFilter = {
   search?: string | undefined;
   status?: UserStatus | undefined;
   /**
-   * Only accounts whose email is at one of these domains or below one, as SSO matches them: an
-   * organization's managed accounts. An empty list matches nobody.
+   * Only accounts whose email is at one of these domains or below one, as SSO matches them, and
+   * never an admin's: an organization's managed accounts. An empty list matches nobody.
    */
   domains?: readonly string[] | undefined;
   now?: Date;
@@ -76,6 +76,7 @@ function whereFor({ search, status, domains, now = new Date() }: UserFilter): SQ
               ilike(users.email, endingWith(`.${domain}`)),
             ]),
           ),
+      sql`${users.role} is distinct from 'admin'`,
     );
   }
   const text = search?.trim();

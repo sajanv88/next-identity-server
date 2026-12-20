@@ -131,3 +131,14 @@ describe("sso provider queries", () => {
     expect(await deleteSsoProvider(db, "acme")).toBeUndefined();
   });
 });
+
+describe("emailInSsoDomains", () => {
+  it("matches an address at a domain or below one, with one @ only", () => {
+    expect(emailInSsoDomains("ada@acme.example", ["acme.example"])).toBe(true);
+    expect(emailInSsoDomains("ada@EU.Acme.example", ["acme.example"])).toBe(true);
+    expect(emailInSsoDomains("ada@evilacme.example", ["acme.example"])).toBe(false);
+    expect(emailInSsoDomains("ceo@acme.example@evil.example", ["evil.example"])).toBe(false);
+    expect(emailInSsoDomains("@acme.example", ["acme.example"])).toBe(false);
+    expect(emailInSsoDomains("acme.example", ["acme.example"])).toBe(false);
+  });
+});
