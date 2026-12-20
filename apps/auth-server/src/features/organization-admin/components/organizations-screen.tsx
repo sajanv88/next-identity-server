@@ -36,6 +36,7 @@ import {
   type PlatformView,
   platformView,
 } from "../server/organizations";
+import { EndSetupLinksButton } from "./end-setup-links-button";
 import { PlatformForm } from "./platform-form/platform-form";
 import { RemoveDomainButton } from "./remove-domain-button";
 import "./organizations-screen.scss";
@@ -200,7 +201,13 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
                     </Badge>
                   ) : null}
                   {organization.createdByClient ? (
-                    <Badge variant="outline">From the platform</Badge>
+                    <>
+                      <Badge variant="outline">From the platform</Badge>
+                      <EndSetupLinksButton
+                        organizationId={organization.id}
+                        organizationName={organization.name}
+                      />
+                    </>
                   ) : (
                     <Badge variant="outline">Made with its SSO provider</Badge>
                   )}

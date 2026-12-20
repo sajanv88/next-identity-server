@@ -20,7 +20,13 @@ import {
   ProviderActionSchema,
   RequireSsoSchema,
 } from "../schemas/setup";
-import { currentSetup, endThisSetupSession, keepSetupSession, setupDeps } from "../server/session";
+import {
+  currentPlatform,
+  currentSetup,
+  endThisSetupSession,
+  keepSetupSession,
+  setupDeps,
+} from "../server/session";
 import {
   addProvider,
   checkRecords,
@@ -58,7 +64,7 @@ function problemText(problem: keyof typeof PROBLEMS | keyof typeof SSO_PROBLEMS)
 /** Uses the link and starts the setup session in this browser. */
 export async function startSetupAction(form: FormData): Promise<void> {
   const session = await traceFlow("setup.start", async () => {
-    const used = await useLink(db, text(form, "token"));
+    const used = await useLink(db, text(form, "token"), await currentPlatform());
     return used ? { kind: "started" as const, ...used } : { kind: "used" as const };
   });
   if (session.kind === "started") await keepSetupSession(session.secret, session.expiresAt);

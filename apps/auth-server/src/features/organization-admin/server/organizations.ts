@@ -4,6 +4,7 @@ import {
   countPlatformOrganizations,
   db,
   type Executor,
+  endOrganizationSetupLinks,
   getPlatformClientId,
   listAdminServiceClients,
   listOrganizations,
@@ -57,6 +58,24 @@ export async function removeDomainClaim(
     detail: input.domain,
   });
   return { kind: "removed" };
+}
+
+/**
+ * Ends every setup link of the organization and the setup sessions they started: a
+ * deployment admin stopping a setup. Recorded, with how many were live.
+ */
+export async function endSetupLinks(
+  deps: { db: Executor; actorUserId: string },
+  organizationId: string,
+): Promise<{ ended: number }> {
+  const ended = await endOrganizationSetupLinks(deps.db, organizationId);
+  await recordOrganizationAction(deps.db, {
+    organizationId,
+    action: "organization.setup_links_end",
+    actor: { userId: deps.actorUserId },
+    detail: String(ended),
+  });
+  return { ended };
 }
 
 /** A service client an admin may make the platform, and what it lacks to use the API. */

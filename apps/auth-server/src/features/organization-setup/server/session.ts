@@ -1,6 +1,7 @@
 import "server-only";
 import { db, endSetupSession } from "@repo/db";
 import { cookies } from "next/headers";
+import { getPlatformClient } from "@/shared/auth/auth";
 import { hashSetupSecret, SETUP_COOKIE, SETUP_PAGE } from "@/shared/auth/setup-links";
 import { env } from "@/shared/config/env";
 import { type SetupDeps, type SetupTarget, sessionTarget } from "./setup";
@@ -10,10 +11,15 @@ export function setupDeps(): SetupDeps {
   return { db, env: env() };
 }
 
+/** The platform's client while the organization API is on: only its links work. */
+export async function currentPlatform(): Promise<string | null> {
+  return env().oauth.organizationApi ? getPlatformClient().get() : null;
+}
+
 /** This browser's setup session: the organization it's for, while it lasts. */
 export async function currentSetup(): Promise<SetupTarget | undefined> {
   const secret = (await cookies()).get(SETUP_COOKIE)?.value;
-  return secret ? sessionTarget(db, secret) : undefined;
+  return secret ? sessionTarget(db, secret, await currentPlatform()) : undefined;
 }
 
 /** Keeps the setup session in this browser, on the setup page's paths only. */

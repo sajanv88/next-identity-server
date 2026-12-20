@@ -6,6 +6,7 @@ import {
   deleteSsoProvider,
   type Executor,
   emailInSsoDomains,
+  endOrganizationSetupLinks,
   getOrganization,
   getUserDetail,
   getUserSecurityByEmail,
@@ -13,6 +14,7 @@ import {
   listUsers,
   type OrganizationActionKind,
   type OrganizationSummary,
+  organizationIdUsedBefore,
   recordAdminAction,
   recordOrganizationAction,
   renameOrganization,
@@ -189,6 +191,12 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
     return { clientId, actingUser: actingUserOf(ctx) };
   }
 
+  /** Whether the disable in force is this organization's: the latest one recorded. */
+  async function disabledBy(organizationId: string, userId: string): Promise<boolean> {
+    const disabled = await latestAdminAction(database, userId, "user.disable");
+    return disabled?.organizationId === organizationId;
+  }
+
   /** One of the platform's organizations; any other is as good as none. */
   async function own(clientId: string, id: unknown): Promise<OrganizationSummary> {
     const organizationId = parse(IdSchema, id);
@@ -274,8 +282,11 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
       organizationCreate: createAuthEndpoint(base, json, async (ctx) => {
         const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
         const input = parse(CreateSchema, ctx.body);
-        if (await getOrganization(database, input.id)) {
-          throw refuse("CONFLICT", "exists", "An organization with this id exists.");
+        if (
+          (await getOrganization(database, input.id)) ||
+          (await organizationIdUsedBefore(database, input.id))
+        ) {
+          throw refuse("CONFLICT", "exists", "An organization had this id. Use a new one.");
         }
         const made = await createOrganization(database, {
           id: input.id,
@@ -342,6 +353,18 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         }
         return ctx.json({ organization: await fresh(organization.id) });
       }),
+
+      organizationEndSetupLinks: createAuthEndpoint(
+        `${base}/:id/setup-link/end`,
+        post,
+        async (ctx) => {
+          const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
+          const organization = await own(who.clientId, ctx.params.id);
+          const ended = await endOrganizationSetupLinks(database, organization.id);
+          await audit(organization.id, "organization.setup_links_end", who, String(ended));
+          return ctx.json({ ended });
+        },
+      ),
 
       organizationSetupLink: createAuthEndpoint(`${base}/:id/setup-link`, post, async (ctx) => {
         const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
@@ -447,7 +470,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const id =
             "id" in query ? query.id : (await getUserSecurityByEmail(database, query.email))?.id;
           const found = id ? await getUserDetail(database, id) : undefined;
-          if (!found || !emailInSsoDomains(found.email, domains)) {
+          if (!found || found.role === "admin" || !emailInSsoDomains(found.email, domains)) {
             throw refuse("NOT_FOUND", "not_found", "There's no such account in this organization.");
           }
           ctx.setHeader("Cache-Control", "no-store");
@@ -485,6 +508,17 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const organization = await own(who.clientId, ctx.params.id);
           const input = parse(DisableSchema, ctx.body);
           const user = await managedAccount(organization.id, input.userId);
+          // A disable someone else made stays as it is: this one would shorten or replace it.
+          if (
+            userStatus(user) === "disabled" &&
+            !(await disabledBy(organization.id, input.userId))
+          ) {
+            throw refuse(
+              "CONFLICT",
+              "disabled_elsewhere",
+              "Someone else disabled the account, so this organization can't change that.",
+            );
+          }
           const until = input.until ? new Date(input.until) : undefined;
           if (until) {
             const seconds = (until.getTime() - Date.now()) / 1000;
@@ -533,8 +567,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             throw refuse("CONFLICT", "not_disabled", "The account isn't disabled.");
           }
           // Only a disable this organization made: an admin's, or another service's, stays.
-          const disabled = await latestAdminAction(database, userId, "user.disable");
-          if (disabled?.organizationId !== organization.id) {
+          if (!(await disabledBy(organization.id, userId))) {
             throw refuse(
               "CONFLICT",
               "disabled_elsewhere",

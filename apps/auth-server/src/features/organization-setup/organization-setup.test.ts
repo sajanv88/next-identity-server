@@ -120,16 +120,22 @@ describe("an organization's setup link", () => {
       createdByClient: "platform",
       actingUser: "ops-3",
     });
-    expect(await linkTarget(h.database, token)).toMatchObject({ organizationName: "Acme" });
-    const session = await useLink(h.database, token);
+    // Another platform's, or none's, it isn't.
+    expect(await linkTarget(h.database, token, "another")).toBeUndefined();
+    expect(await useLink(h.database, token, null)).toBeUndefined();
+    expect(await linkTarget(h.database, token, "platform")).toMatchObject({
+      organizationName: "Acme",
+    });
+    const session = await useLink(h.database, token, "platform");
     expect(session?.secret).toMatch(/^nss_/);
-    expect(await useLink(h.database, token)).toBeUndefined();
-    expect(await linkTarget(h.database, token)).toBeUndefined();
+    expect(await useLink(h.database, token, "platform")).toBeUndefined();
+    expect(await linkTarget(h.database, token, "platform")).toBeUndefined();
 
-    const found = await sessionTarget(h.database, session?.secret ?? "");
+    const found = await sessionTarget(h.database, session?.secret ?? "", "platform");
     if (!found) throw new Error("no session");
     target = found;
-    expect(await sessionTarget(h.database, "nss_guessed")).toBeUndefined();
+    expect(await sessionTarget(h.database, session?.secret ?? "", "another")).toBeUndefined();
+    expect(await sessionTarget(h.database, "nss_guessed", "platform")).toBeUndefined();
 
     const view = await setupView(deps, target);
     expect(view).toMatchObject({

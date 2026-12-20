@@ -50,6 +50,7 @@ export type AuthFlow =
   | "admin.sso_provider.delete"
   | "admin.locales.update"
   | "admin.organization.domain_remove"
+  | "admin.organization.setup_links_end"
   | "admin.organization.platform_set"
   | "setup.start"
   | "setup.domains_check"
