@@ -278,6 +278,10 @@
         "title": "Sign in with your password",
         "text": "Administrators of this server sign in with their password and two-factor authentication, not through a company's sign-in."
       },
+      "notFresh": {
+        "title": "Sign in again at your company",
+        "text": "This app asked you to sign in again, and your company's sign-in didn't. Try again, and enter your password at your company's page if it asks."
+      },
       "notLinked": {
         "title": "You already have an account",
         "text": "An account with this email exists, and we couldn't confirm it's the one your company signs in. Sign in with your password instead."

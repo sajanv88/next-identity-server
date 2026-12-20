@@ -9,6 +9,7 @@ const PROBLEMS: Record<string, SsoProblem> = {
   [SSO_REFUSALS.notProvisioned]: "notProvisioned",
   [SSO_REFUSALS.outsideDomain]: "outsideDomain",
   [SSO_REFUSALS.adminAccount]: "adminAccount",
+  [SSO_REFUSALS.notFresh]: "notFresh",
   account_not_linked: "notLinked",
   access_denied: "cancelled",
   BANNED_USER: "accountDisabled",

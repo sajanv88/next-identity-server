@@ -46,6 +46,7 @@ import {
   singleSignOn,
   ssoProviderSessionEnding,
   ssoSessionPolicy,
+  ssoStepUp,
 } from "./single-sign-on";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
@@ -417,6 +418,7 @@ export function createAuth({
       ...(ssoProviders.length > 0 ? [genericOAuth({ config: ssoProviders })] : []),
       // Company identity providers that admins add, over SAML or OpenID Connect.
       singleSignOn({ database, isAdmin }),
+      ssoStepUp(database),
       ssoProviderSessionEnding({ database, isAdmin }),
 
       // Before oauthProvider(): see the guard.
