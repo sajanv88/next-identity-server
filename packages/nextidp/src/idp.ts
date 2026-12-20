@@ -174,7 +174,10 @@ export type Idp = {
 
 /** What `signInPath` can add to the sign-in link. */
 export type SignInPathOptions = {
-  /** `login`, `consent` or `select_account`, or several separated by spaces. */
+  /**
+   * `login`, `consent`, `select_account` or `create` (an invitation for someone who may have no
+   * account yet: sign-up first), or several separated by spaces.
+   */
   prompt?: string | undefined;
   /** false: no `prompt=login` from an earlier sign-out (see `reauthenticateAfterSignOut`). */
   reauthenticate?: boolean | undefined;
@@ -188,13 +191,18 @@ export type SignInPathOptions = {
    * server uses the first it offers.
    */
   uiLocales?: string | readonly string[] | undefined;
+  /**
+   * The platform's id of the organization someone is signing in to (`organization`). The sign-in
+   * page shows its name and its company sign-in first.
+   */
+  organization?: string | undefined;
 };
 
 /**
  * The `prompt` values a sign-in link may ask for (OIDC Core 3.1.2.1). `none` isn't one: its
  * errors (login_required, consent_required, interaction_required) would need handling here.
  */
-const PROMPTS: ReadonlySet<string> = new Set(["login", "consent", "select_account"]);
+const PROMPTS: ReadonlySet<string> = new Set(["login", "consent", "select_account", "create"]);
 
 /** `prompt` when every value in it is allowed, each once; otherwise nothing at all. */
 function promptFrom(value: string | null | undefined): string | undefined {
@@ -209,6 +217,14 @@ function loginHintFrom(value: string | null | undefined): string | undefined {
   const hint = value?.trim();
   if (!hint || hint.length > 254 || /\p{Cc}/u.test(hint)) return undefined;
   return hint;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `organization`: a UUID, as Next-Identity Server keeps organizations; anything else is none. */
+function organizationFrom(value: string | null | undefined): string | undefined {
+  const id = value?.trim();
+  return id && UUID.test(id) ? id.toLowerCase() : undefined;
 }
 
 /** A language tag such as `nl` or `nl-BE` (BCP 47's shape, not its registry). */
@@ -596,6 +612,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const { prompt, setCookies } = promptOf(s, request, url);
     const loginHint = loginHintFrom(url.searchParams.get("login_hint"));
     const uiLocales = uiLocalesFrom(url.searchParams.get("ui_locales"));
+    const organization = organizationFrom(url.searchParams.get("organization"));
     let discovery: Discovery;
     try {
       discovery = await s.discovery();
@@ -618,6 +635,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       ...(prompt ? { prompt } : {}),
       ...(loginHint ? { login_hint: loginHint } : {}),
       ...(uiLocales ? { ui_locales: uiLocales } : {}),
+      ...(organization ? { organization } : {}),
     });
     const authorize = new URL(discovery.authorization_endpoint);
     const push = pushEndpoint(s, discovery);
@@ -941,10 +959,12 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       const prompt = promptFrom(options.prompt);
       const loginHint = loginHintFrom(options.loginHint);
       const uiLocales = uiLocalesFrom(options.uiLocales);
+      const organization = organizationFrom(options.organization);
       if (safe) query.set("returnTo", safe);
       if (prompt) query.set("prompt", prompt);
       if (loginHint) query.set("login_hint", loginHint);
       if (uiLocales) query.set("ui_locales", uiLocales);
+      if (organization) query.set("organization", organization);
       if (options.reauthenticate === false) query.set("reauthenticate", "false");
       const login = `${s.config.basePath}/login`;
       return query.size > 0 ? `${login}?${query}` : login;

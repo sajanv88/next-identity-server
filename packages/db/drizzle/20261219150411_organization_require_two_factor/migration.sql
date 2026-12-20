@@ -1,0 +1,2 @@
+ALTER TYPE "organization_action_kind" ADD VALUE 'organization.require_two_factor' BEFORE 'organization.setup_link';--> statement-breakpoint
+ALTER TABLE "organizations" ADD COLUMN "require_two_factor" boolean DEFAULT false NOT NULL;

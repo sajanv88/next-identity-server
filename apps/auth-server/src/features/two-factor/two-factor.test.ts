@@ -61,6 +61,14 @@ describe("two-factor sign-in", () => {
     return browser;
   }
 
+  async function latestAuthMethods() {
+    const { rows } = await h.sql(
+      "select s.auth_methods from sessions s join users u on u.id = s.user_id where u.email = $1 order by s.created_at desc limit 1",
+      ["ada@example.com"],
+    );
+    return (rows[0] as { auth_methods: string | null } | undefined)?.auth_methods;
+  }
+
   function signIn(browser: Browser, extra: Record<string, unknown> = {}) {
     return browser.request("POST", "/api/auth/sign-in/email", {
       json: { email: "ada@example.com", password, ...extra },
@@ -132,6 +140,7 @@ describe("two-factor sign-in", () => {
     const answer = (await verify.json()) as { redirect?: boolean; url?: string };
     expect(answer.redirect).toBe(true);
     expect(new URL(answer.url ?? "", BASE_URL).pathname).toBe(AUTH_PAGES.consent);
+    expect(await latestAuthMethods()).toBe("pwd otp mfa");
   });
 
   it("takes each backup code once", async () => {
@@ -142,6 +151,7 @@ describe("two-factor sign-in", () => {
       json: { code },
     });
     expect(used.status).toBe(200);
+    expect(await latestAuthMethods()).toBe("pwd mfa");
     expect([...first.jar.keys()]).toContain("nvx-auth.session_token");
 
     const second = h.browser("203.0.113.104");
@@ -336,5 +346,39 @@ describe("required two-factor inside an app's sign-in", () => {
       kind: "restart",
       url: expect.stringContaining("/api/auth/oauth2/authorize?"),
     });
+  });
+});
+
+describe("two-factor an organization requires", () => {
+  it("holds back its managed people's sessions until it's on, but not a guest's", async () => {
+    const h = await createHarness();
+    const { rows } = await h.sql(
+      "insert into organizations (name, require_two_factor) values ('Acme', true) returning id",
+    );
+    await h.sql(
+      "insert into organization_domains (organization_id, domain, verified_at) values ($1, 'acme.example', now())",
+      [(rows[0] as { id: string }).id],
+    );
+    h.twoFactorDomains.clear();
+
+    async function signedUp(email: string, ip: string) {
+      const browser = h.browser(ip);
+      await browser.request("POST", "/api/auth/sign-up/email", {
+        json: { email, password, name: "Someone" },
+      });
+      await browser.request("GET", linkIn(h.emails.at(-1)));
+      return browser;
+    }
+    const ada = await signedUp("ada@acme.example", "203.0.113.160");
+    const guest = await signedUp("pat@example.com", "203.0.113.161");
+
+    const sessionOf = async (browser: Browser) =>
+      (await browser.request("GET", "/api/auth/get-session")).json();
+    expect(await sessionOf(ada)).toBeNull();
+    expect(await sessionOf(guest)).toMatchObject({ user: { email: "pat@example.com" } });
+
+    await h.sql("update organizations set require_two_factor = false");
+    h.twoFactorDomains.clear();
+    expect(await sessionOf(ada)).toMatchObject({ user: { email: "ada@acme.example" } });
   });
 });

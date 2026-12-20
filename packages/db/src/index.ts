@@ -63,6 +63,7 @@ export {
   findOAuthClientsByName,
   getOAuthClient,
   getOAuthClientPublicInfo,
+  listAdminServiceClients,
   listOAuthClients,
   type OAuthClientPublicInfo,
   type OAuthClientRegistration,
@@ -75,6 +76,51 @@ export {
 } from "./queries/oauth-pushed-requests";
 export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
 export {
+  createSetupLink,
+  endOrganizationSetupLinks,
+  endSetupSession,
+  type NewSetupLink,
+  redeemSetupLink,
+  type SetupTarget,
+  setupSession,
+  usableSetupLink,
+} from "./queries/organization-setup";
+export {
+  addOrganizationSsoProvider,
+  claimedDomains,
+  countOrganizations,
+  countPlatformOrganizations,
+  createOrganization,
+  deleteOrganization,
+  deleteOrphanOrganization,
+  getOrganization,
+  getPlatformClientId,
+  linkSsoProvider,
+  listOrganizationActions,
+  listOrganizations,
+  markOrganizationDomainsVerified,
+  type NewOrganizationAction,
+  type NewOrganizationSsoProvider,
+  type OrganizationActionEntry,
+  type OrganizationDomainState,
+  type OrganizationSignIn,
+  type OrganizationSummary,
+  organizationForSignIn,
+  organizationIdUsedBefore,
+  organizationOfProvider,
+  recordOrganizationAction,
+  removeOrganizationDomain,
+  renameOrganization,
+  sessionsOutsideOrganizationPolicy,
+  setOrganizationDomains,
+  setOrganizationRequireSso,
+  setOrganizationRequireTwoFactor,
+  setPlatformClient,
+  ssoProviderAwaitsSetup,
+  twoFactorRequiredDomains,
+  verifiedDomainsOf,
+} from "./queries/organizations";
+export {
   type ClientOrigin,
   clientOrigin,
   deleteUnusedRegisteredClients,
@@ -86,8 +132,10 @@ export {
   countActiveSessions,
   getSessionToken,
   listActiveSessions,
+  type SessionEvidence,
   type SessionListOptions,
   type SessionSummary,
+  sessionEvidence,
 } from "./queries/sessions";
 export {
   countSsoProviders,
@@ -97,17 +145,18 @@ export {
   findSsoProviderForEmail,
   getSsoProvider,
   listSsoProviders,
-  markSsoProviderDomainsVerified,
   type SsoProtocol,
   type SsoProviderDetail,
   type SsoProviderSummary,
-  setSsoProviderDomains,
   setSsoProviderOidcConfig,
   setSsoProviderSamlConfig,
   ssoDomains,
+  ssoProviderHasSignedIn,
   ssoProviderIdTaken,
+  ssoProviderSessions,
   ssoProvidersReady,
-  ssoProvidersWithDomains,
+  startSsoProviderTest,
+  turnOnSsoProvider,
   updateSsoProvider,
 } from "./queries/sso-providers";
 export {
@@ -135,6 +184,11 @@ export type {
   ManagementRequestStatus,
 } from "./schema/management-requests";
 export type { OAuthClient } from "./schema/oauth-clients";
+export type {
+  Organization,
+  OrganizationActionKind,
+  OrganizationDomain,
+} from "./schema/organizations";
 export type { Session } from "./schema/sessions";
 export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";

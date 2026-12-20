@@ -23,6 +23,7 @@ export default async function AccountTwoFactorPage({
   const { t } = await getI18n();
   const oidcQuery = signedOidcQuery(await searchParams);
   const enabled = session.user.twoFactorEnabled ?? false;
+  const required = await twoFactorRequiredFor(session.user);
   return (
     <SecurityTwoFactorScreen
       user={session.user}
@@ -31,7 +32,7 @@ export default async function AccountTwoFactorPage({
           {oidcQuery && enabled ? (
             <ContinueSignIn oidcQuery={oidcQuery} t={t.twoFactorSettings} />
           ) : null}
-          <TwoFactorSettings enabled={enabled} required={twoFactorRequiredFor(session.user)} />
+          <TwoFactorSettings enabled={enabled} required={required} />
         </>
       }
     />

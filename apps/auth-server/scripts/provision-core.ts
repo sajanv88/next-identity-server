@@ -19,7 +19,7 @@ import {
   TokenExchangePolicySchema,
 } from "@/shared/auth/token-exchange-policy";
 import type { OAuthApiConfig } from "@/shared/config/env";
-import { MANAGEMENT_SCOPE_PREFIX } from "@/shared/config/management";
+import { isServiceOnlyScope } from "@/shared/config/management";
 
 // Provisioning: the OIDC clients a deployment needs (one per platform zone, one per service
 // that calls APIs as itself), declared in a JSON file and made to match it. Everything goes
@@ -141,7 +141,7 @@ function managementProblems(
   client: ProvisionFile["clients"][number],
   oauth: OAuthApiConfig,
 ): string[] {
-  const isManagement = (scope: string) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX);
+  const isManagement = isServiceOnlyScope;
   const problems: string[] = [];
   if (client.type === "web") {
     if (client.scopes.some(isManagement)) {

@@ -376,7 +376,13 @@ public sealed class FakeIssuer : IDisposable
             ("POST", $"{Issuer}/revoke") => Revoke(form),
             ("POST", $"{Issuer}/par") => Push(form, ClientOf(request, form)),
             (_, _) when path.StartsWith(ManagementUrl + "/", StringComparison.Ordinal) =>
-                Management(request.Method.Method, path[ManagementUrl.Length..], request.RequestUri.Query, body, request.Headers.Authorization?.Parameter),
+                Management(
+                    request.Method.Method,
+                    path[ManagementUrl.Length..],
+                    request.RequestUri.Query,
+                    body,
+                    request.Headers.Authorization?.Parameter,
+                    request.Headers.TryGetValues("X-Acting-User", out var acting) ? acting.Single() : null),
             _ => Json(new JsonObject { ["error"] = "not_found" }, 404),
         };
     }
@@ -574,7 +580,7 @@ public sealed class FakeIssuer : IDisposable
     /// Next-Identity Server's management API, as much as the tests need: <see cref="Subject"/> is
     /// ada@example.test, admin-1 an admin, user-2 disabled by an admin; requests are 202 and pending.
     /// </summary>
-    private HttpResponseMessage Management(string method, string path, string query, string body, string? bearer)
+    private HttpResponseMessage Management(string method, string path, string query, string body, string? bearer, string? actingUser)
     {
         if (ManagementDown)
         {
@@ -593,13 +599,25 @@ public sealed class FakeIssuer : IDisposable
             return refusal("invalid_token", 401);
         }
 
-        var needed = path.StartsWith("/users", StringComparison.Ordinal) && method == "GET" ? "management:users.read" : "management:users.manage";
+        var needed = path switch
+        {
+            _ when path.StartsWith("/organizations", StringComparison.Ordinal) =>
+                path.Contains("/accounts", StringComparison.Ordinal) ? "organizations:accounts" : "organizations:manage",
+            _ when path.StartsWith("/users", StringComparison.Ordinal) && method == "GET" => "management:users.read",
+            _ => "management:users.manage",
+        };
         if (!(token["scope"]?.GetValue<string>() ?? string.Empty).Split(' ').Contains(needed))
         {
             return refusal("insufficient_scope", 403);
         }
 
         var parameters = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query);
+        if (path.StartsWith("/organizations", StringComparison.Ordinal))
+        {
+            OrganizationCalls.Enqueue((method, path + query, body.Length > 0 ? body : null, actingUser));
+            return Organizations(method, path, query, refusal);
+        }
+
         switch (method, path)
         {
             case ("GET", "/users"):
@@ -668,6 +686,71 @@ public sealed class FakeIssuer : IDisposable
             default:
                 return refusal("not_found", 404);
         }
+    }
+
+    /// <summary>What the organization API was sent: method, path with query, JSON body and X-Acting-User.</summary>
+    public ConcurrentQueue<(string Method, string Path, string? Body, string? ActingUser)> OrganizationCalls { get; } = new();
+
+    /// <summary>The platform's organization API, as much as the tests need: Acme, managing ada@acme.test.</summary>
+    public const string OrganizationId = "0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b";
+
+    private static HttpResponseMessage Organizations(string method, string path, string query, Func<string, int, HttpResponseMessage> refusal)
+    {
+        var acme = new JsonObject
+        {
+            ["id"] = OrganizationId,
+            ["name"] = "Acme",
+            ["domains"] = new JsonArray(new JsonObject
+            {
+                ["domain"] = "acme.test",
+                ["verified"] = true,
+                ["record"] = new JsonObject { ["name"] = "_next-identity.acme.test", ["value"] = "next-identity-domain=abc" },
+            }),
+            ["requireSso"] = false,
+            ["requireTwoFactor"] = false,
+            ["createdAt"] = "2026-12-19T12:00:00.000Z",
+        };
+        var required = acme.DeepClone().AsObject();
+        required["requireSso"] = true;
+        required["requireTwoFactor"] = true;
+        var account = new JsonObject
+        {
+            ["id"] = Subject,
+            ["email"] = "ada@acme.test",
+            ["name"] = "Ada",
+            ["emailVerified"] = true,
+            ["status"] = "active",
+            ["disabledUntil"] = null,
+            ["twoFactorEnabled"] = false,
+            ["createdAt"] = "2026-01-02T03:04:05.000Z",
+            ["lastActiveAt"] = null,
+        };
+        var mine = $"/organizations/{OrganizationId}";
+        if (path == "/organizations" && method == "POST")
+        {
+            return Json(new JsonObject { ["organization"] = acme }, 201);
+        }
+
+        if (!path.StartsWith(mine, StringComparison.Ordinal))
+        {
+            return refusal("not_found", 404);
+        }
+
+        return path[mine.Length..] switch
+        {
+            "" or "/rename" or "/domains" => Json(new JsonObject { ["organization"] = acme }),
+            "/verify-domains" => Json(new JsonObject { ["organization"] = acme, ["missing"] = new JsonArray("acme.example") }),
+            "/delete" => Json(new JsonObject { ["deleted"] = true }),
+            "/settings" => Json(new JsonObject { ["organization"] = required }),
+            "/setup-link" => Json(new JsonObject { ["url"] = "https://auth.example.test/setup?token=nsl_x", ["expiresAt"] = "2026-12-21T10:00:00.000Z" }, 201),
+            "/setup-link/end" => Json(new JsonObject { ["ended"] = 2 }),
+            "/accounts" => Json(new JsonObject { ["accounts"] = new JsonArray(account), ["page"] = 2, ["pageCount"] = 2, ["total"] = 51 }),
+            "/accounts/enable" => refusal("disabled_elsewhere", 409),
+            "/accounts/lookup" when query.Contains("elsewhere", StringComparison.Ordinal) => refusal("not_found", 404),
+            "/accounts/lookup" or "/accounts/sign-out" or "/accounts/disable" or "/accounts/reset-two-factor" =>
+                Json(new JsonObject { ["account"] = account }),
+            _ => refusal("not_found", 404),
+        };
     }
 
     /// <summary>The query of the last request list asked for.</summary>

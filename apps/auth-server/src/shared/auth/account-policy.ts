@@ -28,7 +28,7 @@ export function accountPolicy({
   twoFactor,
 }: {
   database: Executor;
-  twoFactor: TwoFactorPolicy;
+  twoFactor: () => Promise<TwoFactorPolicy>;
 }): BetterAuthPlugin {
   return {
     id: "account-policy",
@@ -60,7 +60,7 @@ export function accountPolicy({
           matcher: (context) => context.path === "/two-factor/disable",
           handler: createAuthMiddleware(async (ctx) => {
             const session = await getSessionFromCtx(ctx);
-            if (session && twoFactorRequired(session.user, twoFactor)) {
+            if (session && twoFactorRequired(session.user, await twoFactor())) {
               throw new APIError("FORBIDDEN", {
                 code: "TWO_FACTOR_REQUIRED",
                 message: "Two-factor authentication is required for this account.",
@@ -93,7 +93,10 @@ export function accountPolicy({
               user?: Record<string, unknown>;
               session?: Record<string, unknown>;
             } | null;
-            if (returned?.user && mustSetUpTwoFactor(returned.user, twoFactor, returned.session)) {
+            if (
+              returned?.user &&
+              mustSetUpTwoFactor(returned.user, await twoFactor(), returned.session)
+            ) {
               return ctx.json(null);
             }
             return undefined;

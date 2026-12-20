@@ -56,7 +56,7 @@ def me():
 ```
 
 With `sign_in=True`, nextidp answers its routes under `/auth`:
-- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it. `ui_locales=nl` asks for sign-in in that language (several, best first, separated by spaces): up to 10 tags shaped like `nl` or `nl-BE`, else none. `idp.sign_in_path("/", ui_locales="nl")` adds it, from a string or a list.
+- `GET /auth/login?returnTo=/somewhere` starts a sign-in. `idp.sign_in_path("/somewhere")` builds the link. `login_hint=ada@acme.com` names who is signing in, when the app already knows: Next-Identity Server sends someone whose company signs them in (single sign-on) straight to the company's sign-in page. `idp.sign_in_path("/", login_hint=email)` adds it. `prompt` passes on `login`, `consent`, `select_account` and `create` (sign-up first, for an invitation: `idp.sign_in_path("/", prompt="create", login_hint=email)`). `ui_locales=nl` asks for sign-in in that language (several, best first, separated by spaces): up to 10 tags shaped like `nl` or `nl-BE`, else none. `idp.sign_in_path("/", ui_locales="nl")` adds it, from a string or a list. `organization=<id>` names the organization someone is signing in to, by your platform's id for it: the sign-in page shows its name and its company sign-in first. Only a UUID is passed on. `idp.sign_in_path("/", organization=org.id)` adds it. Each is pushed with PAR too.
 - `GET /auth/callback` finishes it.
 - `POST /auth/logout` signs out. A form field `signOutOfIdp=true` also signs out of the auth server.
 - `POST /auth/refresh` refreshes the session.
@@ -203,6 +203,43 @@ async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SE
 | `requests(status=, user_id=, since=, page=)` | manage | `ManagedRequestPage`: `requests`, `page`, `page_count`, `total`; 50 a page |
 
 Dates are aware `datetime`s. A refusal raises `nextidp.management.ManagementError` (an `IdpError` with the code `management_refused`), whose `refusal` is the API's code: `admin_account`, `not_disabled`, `disabled_by_admin`, `too_many_pending`, `insufficient_scope`, `invalid_token` or `invalid_request`. No answer at all is `management_unavailable`. Pass an `Idp` you already have (`Management(idp)`) to share its tokens and settings, and `url=` to point at another address than `<issuer>/api/auth/management`.
+
+### Organizations
+
+For a platform whose customers are companies, `Management.organizations` is Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client only, the one an admin chooses as the platform on the server's Organizations screen; any other, or any before one is chosen, is refused with `not_the_platform`. The platform creates organizations under its own ids, proves their email domains with DNS records, and acts on the accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and admins', read as none.
+
+```python
+async with Management() as management:
+    organizations = management.organizations
+    acting = "platform-user-7"  # who in the platform asked: recorded beside each change
+
+    acme = await organizations.create(org_id, "Acme", domains=["acme.com"], acting_user=acting)
+    # acme.domains[0].record_name, .record_value: the TXT record the customer publishes; then:
+    check = await organizations.verify_domains(acme.id, acting_user=acting)  # check.missing == ()
+
+    ada = await organizations.find_account(acme.id, email="ada@acme.com")
+    if ada:
+        await organizations.disable(acme.id, ada.id, reason="Left the company", acting_user=acting)
+```
+
+| Method | Scope | Returns |
+|---|---|---|
+| `create(organization_id, name, domains=)` | `organizations:manage` | `Organization`, with each domain's record |
+| `get(organization_id)` | `organizations:manage` | `Organization`, or None |
+| `rename(organization_id, name)`, `set_domains(organization_id, domains)` | `organizations:manage` | `Organization`; verified domains it keeps stay verified |
+| `verify_domains(organization_id)` | `organizations:manage` | `DomainCheck`: `organization`, `missing` |
+| `settings(organization_id, require_sso=, require_two_factor=)` | `organizations:manage` | The `Organization`; with `require_sso`, its managed accounts must use its company sign-in once that's on; with `require_two_factor`, they must set up two-factor unless they sign in through it |
+| `setup_link(organization_id)` | `organizations:manage` | `SetupLink`: `url`, `expires_at`; a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `end_setup_links(organization_id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
+| `delete(organization_id)` | `organizations:manage` | True, or False when there was none; its company sign-in goes with it |
+| `accounts(organization_id, page=)` | `organizations:accounts` | `OrganizationAccountPage`: `accounts`, `page`, `page_count`, `total`; 50 a page |
+| `find_account(organization_id, email=)`, `find_account(organization_id, user_id=)` | `organizations:accounts` | `ManagedUser`, or None |
+| `sign_out(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, signed out everywhere |
+| `disable(organization_id, user_id, until=, reason=)` | `organizations:accounts` | `ManagedUser`, disabled until an aware `datetime` within a year or until enabled |
+| `enable(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`; only a disable this organization made |
+| `reset_two_factor(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, two-factor off |
+
+Every change takes `acting_user=`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with `not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the domain), `disabled_elsewhere` (an enable for a disable this organization didn't make), `not_disabled`, `admin_account` and `invalid_request` among their codes.
 
 ## Settings
 

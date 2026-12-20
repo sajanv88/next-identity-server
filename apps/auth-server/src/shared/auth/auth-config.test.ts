@@ -2,7 +2,7 @@
 // through Better Auth's handler. Each block uses its own client IP so rate-limit counters
 // don't leak between them.
 import { createHash, randomBytes } from "node:crypto";
-import { createLocalJWKSet, jwtVerify } from "jose";
+import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAuth } from "./auth-config";
 import { withRootJwksUri } from "./discovery";
@@ -324,6 +324,9 @@ describe("auth configuration", () => {
       );
       expect(protectedHeader.alg).toBe("RS256");
       expect(payload.nonce).toBe(nonce);
+      // Signed in by the confirmation link.
+      expect(payload.auth_methods).toEqual(["email"]);
+      expect(payload).not.toHaveProperty("sso_org");
       const { rows } = await h.sql("select id from users where email = $1", ["admin@example.com"]);
       expect(payload.sub).toBe((rows[0] as { id: string }).id);
 
@@ -348,7 +351,9 @@ describe("auth configuration", () => {
         refresh_token: first,
       });
       expect(rotated.status).toBe(200);
-      const second = String((await json(rotated)).refresh_token);
+      const refreshed = await json(rotated);
+      expect(decodeJwt(String(refreshed.id_token)).auth_methods).toEqual(["email"]);
+      const second = String(refreshed.refresh_token);
       expect(second).not.toBe(first);
 
       const reuse = await tokenRequest(client, {
@@ -1104,8 +1109,11 @@ describe("pushed authorization requests (RFC 9126)", () => {
     expect(location.searchParams.has("request_uri")).toBe(false);
   });
 
-  it("carries login_hint to /login, signed, whether it was pushed or not", async () => {
-    const hint = { login_hint: "ada@acme.example" };
+  it("carries login_hint and organization to /login, signed, whether pushed or not", async () => {
+    const hint = {
+      login_hint: "ada@acme.example",
+      organization: "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01",
+    };
     const { requestUri } = await push(app, hint);
     const queries = [
       new URLSearchParams({ client_id: app.client_id, request_uri: requestUri }),
@@ -1118,8 +1126,22 @@ describe("pushed authorization requests (RFC 9126)", () => {
       const location = new URL(response.headers.get("location") ?? "", BASE_URL);
       expect(location.pathname).toBe("/login");
       expect(location.searchParams.get("login_hint")).toBe(hint.login_hint);
+      expect(location.searchParams.get("organization")).toBe(hint.organization);
       expect(location.searchParams.get("sig")).toBeTruthy();
     }
+  });
+
+  it("sends an invitation's prompt=create to sign-up, signed, with its hint", async () => {
+    const invited = { prompt: "create", login_hint: "new@acme.example" };
+    const query = new URLSearchParams(parameters(app.client_id, invited).form);
+    const response = await h
+      .browser("203.0.113.74")
+      .request("GET", `/api/auth/oauth2/authorize?${query}`);
+    const location = new URL(response.headers.get("location") ?? "", BASE_URL);
+    expect(location.pathname).toBe("/signup");
+    expect(location.searchParams.get("prompt")).toBe("create");
+    expect(location.searchParams.get("login_hint")).toBe("new@acme.example");
+    expect(location.searchParams.get("sig")).toBeTruthy();
   });
 
   it("signs the user in from a request_uri, and the code works with the pushed PKCE", async () => {

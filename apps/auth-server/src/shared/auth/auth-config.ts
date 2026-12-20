@@ -4,8 +4,10 @@ import {
   createAuthAdapter,
   type Executor,
   getLocaleSettings,
+  getPlatformClientId,
   getUserSecurityByEmail,
   trustedOriginValues,
+  twoFactorRequiredDomains,
 } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
@@ -23,6 +25,7 @@ import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
 import { accountPolicy } from "./account-policy";
+import { authMethodClaims, authMethodsOf } from "./auth-methods";
 import { AUTH_PAGES } from "./auth-pages";
 import { CAPTCHA_ENDPOINTS } from "./captcha";
 import { clientMetadataDocuments } from "./client-metadata";
@@ -34,12 +37,25 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "./constants";
 import { managementApi } from "./management-api";
+import { organizationApi } from "./organization-api";
+import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
-import { SSO_UNUSED_PATHS, singleSignOn, ssoSessionPolicy } from "./single-sign-on";
+import {
+  capTestSessionUpdate,
+  SSO_UNUSED_PATHS,
+  singleSignOn,
+  ssoProviderSessionEnding,
+  ssoSessionPolicy,
+} from "./single-sign-on";
 import { socialProviderOptions, ssoProviderConfig } from "./social-providers";
 import { socialTwoFactorGuard } from "./social-two-factor-guard";
 import { tokenExchange } from "./token-exchange";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
+import {
+  createTwoFactorDomains,
+  type TwoFactorDomains,
+  twoFactorPolicyOf,
+} from "./two-factor-domains";
 import { mustSetUpTwoFactor } from "./two-factor-policy";
 
 // Lifetimes, in seconds. Short for anything that's a bearer credential in a URL or a header.
@@ -133,7 +149,7 @@ const RATE_LIMIT_RULES = {
   "/oauth2/token": { window: 60, max: 30 },
   "/oauth2/par": { window: 60, max: 30 },
   // A service acting on accounts: its own calls, not a person's, but never a flood.
-  "/management/*": { window: 60, max: 60 },
+  "/management/**": { window: 60, max: 60 },
 };
 
 export type AuthDeps = {
@@ -146,6 +162,8 @@ export type AuthDeps = {
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
   /** How Client ID Metadata Documents are fetched: the CIMD plugin's Node transport by default. */
   fetchClientMetadata?: ClientMetadataResourceFetch;
+  /** DNS TXT lookups, for checking organizations' domains; tests pass a stub. */
+  resolveTxt?: (name: string) => Promise<string[][]>;
   /**
    * The origins admins added, trusted beside TRUSTED_ORIGINS. The app passes the one the admin
    * screen clears; by default, a cache of `database`'s.
@@ -153,6 +171,9 @@ export type AuthDeps = {
   addedOrigins?: AddedOrigins;
   /** The app passes the cache the Languages screen clears. */
   localeSettings?: LocaleSettingsCache;
+  /** The app passes the cache the Organizations screen clears. */
+  platformClient?: PlatformClient;
+  twoFactorDomains?: TwoFactorDomains;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -184,15 +205,18 @@ export function createAuth({
   database,
   sendEmail,
   fetchClientMetadata,
+  resolveTxt,
   addedOrigins = createAddedOrigins(() => trustedOriginValues(database)),
   localeSettings = createLocaleSettings(() => getLocaleSettings(database), env.locales),
+  platformClient = createPlatformClient(() => getPlatformClientId(database)),
+  twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database)),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
   const ssoProviders = ssoProviderConfig(env.social);
   // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
   const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
-  const twoFactorPolicy = { requiredForAdmins: env.twoFactorRequiredForAdmins };
+  const twoFactorPolicy = () => twoFactorPolicyOf(env.twoFactorRequiredForAdmins, twoFactorDomains);
   // Called inside the email's own promise: a settings read must never delay the response.
   const languageFor = async (account: string | null | undefined, request?: Request) =>
     emailLocale(account, request, await localeSettings.get());
@@ -222,11 +246,25 @@ export function createAuth({
     },
 
     session: {
-      // The company identity provider a session came through (single-sign-on.ts).
-      additionalFields: { ssoProviderId: { type: "string", input: false, required: false } },
+      // The company identity provider a session came through (single-sign-on.ts), and how it
+      // signed in (auth-methods.ts).
+      additionalFields: {
+        ssoProviderId: { type: "string", input: false, required: false },
+        authMethods: { type: "string", input: false, required: false },
+      },
     },
     databaseHooks: {
-      session: { create: { before: ssoSessionPolicy } },
+      session: {
+        create: {
+          before: async (session, context) => {
+            const data = (await ssoSessionPolicy(session, context))?.data ?? session;
+            return { data: { ...data, authMethods: authMethodsOf(context, session.userId) } };
+          },
+        },
+        update: {
+          before: async (data, context) => capTestSessionUpdate(data, context),
+        },
+      },
       // Reads nothing: it runs inside the sign-up's transaction.
       user: {
         create: {
@@ -379,6 +417,7 @@ export function createAuth({
       ...(ssoProviders.length > 0 ? [genericOAuth({ config: ssoProviders })] : []),
       // Company identity providers that admins add, over SAML or OpenID Connect.
       singleSignOn({ database, isAdmin }),
+      ssoProviderSessionEnding({ database, isAdmin }),
 
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),
@@ -395,12 +434,15 @@ export function createAuth({
       oauthProvider({
         loginPage: LOGIN_PAGE,
         consentPage: CONSENT_PAGE,
+        // prompt=create (an invitation for someone without an account) opens sign-up.
+        signup: { page: AUTH_PAGES.signup },
         // Someone who must have two-factor and hasn't set it up goes to set it up after signing
         // in, before consent or a code: an app never hears of them until it's on. The page
         // continues the flow (/oauth2/continue), which asks again.
         postLogin: {
           page: SECURITY_PAGES.twoFactor,
-          shouldRedirect: ({ user, session }) => mustSetUpTwoFactor(user, twoFactorPolicy, session),
+          shouldRedirect: async ({ user, session }) =>
+            mustSetUpTwoFactor(user, await twoFactorPolicy(), session),
           consentReferenceId: () => undefined,
         },
         scopes: offeredScopes(env.oauth),
@@ -445,12 +487,28 @@ export function createAuth({
       pushedAuthorizationRequests(database),
       // Token exchange (RFC 8693), for clients whose policy allows it (token-exchange.ts).
       tokenExchange(),
+      // auth_methods and sso_org in ID tokens (auth-methods.ts).
+      authMethodClaims(database),
       // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
       ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
       // What a dynamically registered client may ask tokens for: the MCP servers.
       clientRegistrationPolicy(env.oauth),
       // The management API, for services that manage accounts (MANAGEMENT_API=true).
       ...(env.oauth.managementResource ? [managementApi({ env, database, sendEmail })] : []),
+      // The organization API, for the platform's client (ORGANIZATION_API=true).
+      ...(env.oauth.organizationApi
+        ? [
+            organizationApi({
+              env,
+              database,
+              sendEmail,
+              platformClient,
+              twoFactorDomains,
+              localeSettings,
+              resolveTxt,
+            }),
+          ]
+        : []),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before

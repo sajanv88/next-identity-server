@@ -1,6 +1,7 @@
 import "server-only";
 import {
   authorizeUrlFrom,
+  loginHintOf,
   type SearchParamsInput,
   signedOidcQuery,
 } from "@/shared/auth/oidc-query";
@@ -11,14 +12,16 @@ const ACCOUNT_HOME = "/account/security";
 
 /**
  * What the sign-up page needs. Someone already signed in doesn't need it: they go on with the
- * authorization request they came with, or to their account.
+ * authorization request they came with (without `prompt=create`, an invitation's, which would
+ * send them back here), or to their account. An app's `login_hint` fills in the email.
  */
 export async function signUpPageContext(searchParams: SearchParamsInput): Promise<SignUpContext> {
-  const resume = authorizeUrlFrom(searchParams);
+  const resume = authorizeUrlFrom(searchParams, { withoutPrompts: ["create"] });
   if (await getSession()) redirectToSafePath(resume ?? ACCOUNT_HOME);
   // The confirmation link signs the user in, so the resumed request needs no new login.
   const next = authorizeUrlFrom(searchParams, { freshSignIn: true }) ?? ACCOUNT_HOME;
-  return { oidcQuery: signedOidcQuery(searchParams), next };
+  const oidcQuery = signedOidcQuery(searchParams);
+  return { oidcQuery, next, email: loginHintOf(oidcQuery) ?? "" };
 }
 
 /**

@@ -208,6 +208,7 @@ describe("parseEnv", () => {
       apiScopes: [],
       mcpClientHosts: { allowed: "none" },
       clientRegistration: "off",
+      organizationApi: false,
     });
 
     const on = parseEnv({
@@ -222,6 +223,7 @@ describe("parseEnv", () => {
       apiScopes: ["crm", "booking", "invoicing:read"],
       mcpClientHosts: { allowed: "none" },
       clientRegistration: "off",
+      organizationApi: false,
     });
   });
 
@@ -344,10 +346,33 @@ describe("parseEnv", () => {
     });
     expect(oauth({ MANAGEMENT_API: "yes" })).toEqual(['MANAGEMENT_API must be "true" or "false"']);
     expect(oauth({ OAUTH_API_SCOPES: "management:users.read" })).toEqual([
-      "OAUTH_API_SCOPES must not use management:, the management API's",
+      "OAUTH_API_SCOPES must not use management: or organizations:, the server's own",
     ]);
     expect(oauth({ MANAGEMENT_API: "true", OAUTH_RESOURCES: management })).toEqual([
       "OAUTH_RESOURCES must not list the management API: MANAGEMENT_API=true adds it",
+    ]);
+  });
+
+  it("serves the organization API only on the management API", () => {
+    const oauth = (extra: Record<string, string>) => {
+      const result = parseEnv({ ...valid, ...extra });
+      return result.ok ? result.env.oauth : result.errors;
+    };
+    expect(oauth({ MANAGEMENT_API: "true" })).toMatchObject({ organizationApi: false });
+    expect(oauth({ MANAGEMENT_API: "true", ORGANIZATION_API: "true" })).toMatchObject({
+      organizationApi: true,
+      apiScopes: [
+        "management:users.read",
+        "management:users.manage",
+        "organizations:manage",
+        "organizations:accounts",
+      ],
+    });
+    expect(oauth({ ORGANIZATION_API: "true" })).toEqual([
+      "ORGANIZATION_API needs MANAGEMENT_API=true: it's served on the management API",
+    ]);
+    expect(oauth({ OAUTH_API_SCOPES: "organizations:manage" })).toEqual([
+      "OAUTH_API_SCOPES must not use management: or organizations:, the server's own",
     ]);
   });
 

@@ -1,12 +1,14 @@
 // Test-only helpers: a real createAuth() over a migrated PGlite database, driven through
 // Better Auth's HTTP handler the way browsers and OIDC clients drive it.
-import { trustedOriginValues } from "@repo/db";
+import { getPlatformClientId, trustedOriginValues, twoFactorRequiredDomains } from "@repo/db";
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
 import { type AuthDeps, createAuth } from "./auth-config";
 import { type AuthCaller, callEndpoint } from "./endpoint";
+import { createPlatformClient } from "./platform-client";
 import { createAddedOrigins } from "./trusted-origins";
+import { createTwoFactorDomains } from "./two-factor-domains";
 
 export const BASE_URL = "http://auth.localtest.me:3000";
 export const APP_ORIGIN = "http://app.localtest.me:3001";
@@ -30,6 +32,7 @@ export const testEnv: ServerEnv = {
     apiScopes: [],
     mcpClientHosts: { allowed: "none" },
     clientRegistration: "off",
+    organizationApi: false,
   },
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,
@@ -51,7 +54,7 @@ export function testOAuth(overrides: Partial<ServerEnv["oauth"]> = {}): ServerEn
  */
 export async function createHarness(
   overrides: Partial<ServerEnv> = {},
-  options: Pick<AuthDeps, "fetchClientMetadata"> = {},
+  options: Pick<AuthDeps, "fetchClientMetadata" | "resolveTxt"> = {},
 ) {
   const database = await createTestDb();
   const emails: EmailMessage[] = [];
@@ -67,7 +70,18 @@ export async function createHarness(
   };
   // The origins admins added: tests clear it after a change, as the admin screen does.
   const addedOrigins = createAddedOrigins(() => trustedOriginValues(database));
-  const auth = createAuth({ env, database, sendEmail, addedOrigins, ...options });
+  // The platform's client: tests clear it after choosing one, as the Organizations screen does.
+  const platformClient = createPlatformClient(() => getPlatformClientId(database));
+  const twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database));
+  const auth = createAuth({
+    env,
+    database,
+    sendEmail,
+    addedOrigins,
+    platformClient,
+    twoFactorDomains,
+    ...options,
+  });
   /** Waits for the emails sent so far, outside a request (which waits by itself). */
   const settled = () => outbox;
 
@@ -156,7 +170,22 @@ export async function createHarness(
     return database.$client.query(query, params);
   }
 
-  return { auth, database, env, emails, sendEmail, settled, browser, sql, addedOrigins };
+  return {
+    auth,
+    database,
+    env,
+    emails,
+    sendEmail,
+    settled,
+    browser,
+    sql,
+    addedOrigins,
+    platformClient,
+    twoFactorDomains,
+    /** The server actions' endOrganizationPolicySessions, through this harness's auth. */
+    endPolicySessions: (organizationId: string) =>
+      auth.api.endOrganizationPolicySessions({ body: { organizationId } }),
+  };
 }
 
 export function linkIn(email: EmailMessage | undefined): string {

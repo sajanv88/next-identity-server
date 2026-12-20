@@ -2,10 +2,11 @@
 // signs in through one, and what it changes for everyone at its domain. The provider is played
 // by a fake behind a stubbed fetch that signs real RS256 ID tokens.
 import { createHash, randomBytes } from "node:crypto";
-import { exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SSO_REQUIRED } from "./auth-errors";
-import { SSO_REFUSALS } from "./single-sign-on";
+import { oidcClientDefaults } from "./oidc-client-defaults";
+import { END_SSO_SESSIONS_PATH, SSO_REFUSALS } from "./single-sign-on";
 import { APP_ORIGIN, BASE_URL, createHarness } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -16,6 +17,8 @@ const adminEmail = "admin@localtest.me";
 const personEmail = "pat@localtest.me";
 
 const IDP = "https://idp.acme.example";
+// https on a public name: the OAuth plugin sends logout tokens nowhere else.
+const LOGOUT_URI = "https://app.localtest.me/api/auth/backchannel-logout";
 
 /** Who the provider says signs in next. */
 type Person = { sub: string; email: string; email_verified: boolean; name: string };
@@ -44,11 +47,17 @@ describe("single sign-on providers", () => {
   let publicJwk: JWK;
   let next: Person;
   let nextIp = 70;
+  /** Logout tokens the OAuth plugin sent to apps. */
+  let delivered: string[] = [];
 
   beforeEach(() => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
       const { origin, pathname } = new URL(url);
+      if (url === LOGOUT_URI) {
+        delivered.push(new URLSearchParams(String(init?.body ?? "")).get("logout_token") ?? "");
+        return new Response(null, { status: 200 });
+      }
       if (origin !== IDP) return realFetch(input, init);
       if (pathname === "/jwks") return Response.json({ keys: [publicJwk] });
       if (pathname === "/token") {
@@ -75,16 +84,24 @@ describe("single sign-on providers", () => {
     vi.restoreAllMocks();
   });
 
-  /** The login page's action, then the provider sending the browser back with a code. */
+  /**
+   * The login page's action, then the provider sending the browser back with a code. Started
+   * from the provider's id, the IdP may answer with any address: the attacker's way in.
+   */
   async function signInThroughAcme(
     who: Person,
     browser = h.browser(`198.51.100.${nextIp++}`),
     oauthQuery?: string,
+    startWith: "email" | "provider" = "email",
   ) {
     next = who;
     const start = await browser.caller()({
       path: "/sign-in/sso",
-      body: { email: who.email, callbackURL: "/account/security", errorCallbackURL: "/login" },
+      body: {
+        ...(startWith === "email" ? { email: who.email } : { providerId: "acme" }),
+        callbackURL: "/account/security",
+        errorCallbackURL: "/login",
+      },
       oauthQuery,
     });
     expect(start.ok).toBe(true);
@@ -187,10 +204,10 @@ describe("single sign-on providers", () => {
     expect(location).toBe("/account/security");
 
     const { rows } = await h.sql(
-      "select u.email_verified, s.sso_provider_id from users u join sessions s on s.user_id = u.id where u.email = $1",
+      "select u.email_verified, s.sso_provider_id, s.auth_methods from users u join sessions s on s.user_id = u.id where u.email = $1",
       [ada.email],
     );
-    expect(rows).toEqual([{ email_verified: true, sso_provider_id: "acme" }]);
+    expect(rows).toEqual([{ email_verified: true, sso_provider_id: "acme", auth_methods: "fed" }]);
     const session = await browser.request("GET", "/api/auth/get-session");
     expect(await session.json()).toMatchObject({ session: { ssoProviderId: "acme" } });
   });
@@ -258,22 +275,162 @@ describe("single sign-on providers", () => {
       headers: new Headers({ cookie }),
     });
     const browser = h.browser(`198.51.100.${nextIp++}`);
+    const verifier = randomBytes(32).toString("base64url");
     const query = new URLSearchParams({
       response_type: "code",
       client_id: client.client_id,
       redirect_uri: redirectUri,
       scope: "openid email",
       state: "app-state",
-      code_challenge: createHash("sha256")
-        .update(randomBytes(32).toString("base64url"))
-        .digest("base64url"),
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
     });
     const authorize = await browser.request("GET", `/api/auth/oauth2/authorize?${query}`);
     const login = new URL(authorize.headers.get("location") ?? "", BASE_URL);
     expect(login.pathname).toBe("/login");
 
+    const { rows } = await h.sql(
+      "insert into organizations (name) values ('Acme Corp') returning id",
+    );
+    const organizationId = (rows[0] as { id: string }).id;
+    await h.sql("update sso_providers set organization_id = $1 where provider_id = 'acme'", [
+      organizationId,
+    ]);
+
     const { location } = await signInThroughAcme(ada, browser, login.search.slice(1));
-    expect(new URL(location, BASE_URL).pathname).toBe("/consent");
+    const consentUrl = new URL(location, BASE_URL);
+    expect(consentUrl.pathname).toBe("/consent");
+
+    // The ID token says how they signed in, and through which organization.
+    const consent = await browser.request("POST", "/api/auth/oauth2/consent", {
+      json: { accept: true, oauth_query: consentUrl.search.slice(1) },
+    });
+    const code = new URL(String((await consent.json()).url)).searchParams.get("code") ?? "";
+    const token = await browser.request("POST", "/api/auth/oauth2/token", {
+      form: {
+        grant_type: "authorization_code",
+        client_id: client.client_id,
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      },
+    });
+    const claims = decodeJwt(String((await token.json()).id_token));
+    expect(claims).toMatchObject({ auth_methods: ["fed"], sso_org: organizationId });
+  });
+
+  it("tells apps when an admin ends the sessions a provider signed in", async () => {
+    const cookie = [...admin.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const redirectUri = `${APP_ORIGIN}/zone/callback`;
+    const client = await h.auth.api.adminCreateOAuthClient({
+      body: {
+        ...oidcClientDefaults([]),
+        client_name: "Zone",
+        redirect_uris: [redirectUri],
+        token_endpoint_auth_method: "client_secret_basic",
+        skip_consent: true,
+        backchannel_logout_uri: LOGOUT_URI,
+      },
+      headers: new Headers({ cookie }),
+    });
+    const browser = h.browser(`198.51.100.${nextIp++}`);
+    const verifier = randomBytes(32).toString("base64url");
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: client.client_id,
+      redirect_uri: redirectUri,
+      scope: "openid offline_access",
+      state: "zone-state",
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+    });
+    const authorize = await browser.request("GET", `/api/auth/oauth2/authorize?${query}`);
+    const login = new URL(authorize.headers.get("location") ?? "", BASE_URL);
+    const { location } = await signInThroughAcme(ada, browser, login.search.slice(1));
+    const back = location.startsWith(redirectUri)
+      ? location
+      : ((await browser.request("GET", location)).headers.get("location") ?? "");
+    const code = new URL(back).searchParams.get("code") ?? "";
+    const token = await browser.request("POST", "/api/auth/oauth2/token", {
+      form: {
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      },
+      headers: {
+        authorization: `Basic ${Buffer.from(`${client.client_id}:${client.client_secret}`).toString("base64")}`,
+      },
+    });
+    expect((await token.json()).refresh_token).toEqual(expect.any(String));
+
+    delivered = [];
+    const ended = await admin.caller()({
+      path: END_SSO_SESSIONS_PATH,
+      body: { providerId: "acme" },
+    });
+    expect(ended.ok).toBe(true);
+    await vi.waitFor(() => expect(delivered).toHaveLength(1));
+    const { rows } = await h.sql("select id from users where email = $1", [ada.email]);
+    expect(decodeJwt(delivered[0] ?? "")).toMatchObject({
+      aud: client.client_id,
+      sub: (rows[0] as { id: string }).id,
+    });
+    const left = await h.sql(
+      "select count(*)::int as n from sessions where sso_provider_id = 'acme'",
+    );
+    expect(left.rows[0]).toEqual({ n: 0 });
+  });
+
+  it("lets only an admin end a provider's sessions", async () => {
+    const refused = await person.caller()({
+      path: END_SSO_SESSIONS_PATH,
+      body: { providerId: "acme" },
+    });
+    expect(refused.ok ? 200 : refused.error.status).toBe(403);
+  });
+
+  it("signs in only addresses at its verified domains, never an admin", async () => {
+    const refusal = async (who: Person) =>
+      new URL(
+        (await signInThroughAcme(who, undefined, undefined, "provider")).location,
+        "http://x",
+      ).searchParams.get("error");
+
+    expect(
+      await refusal({
+        sub: "outsider",
+        email: "someone@elsewhere.example",
+        email_verified: true,
+        name: "Someone",
+      }),
+    ).toBe(SSO_REFUSALS.outsideDomain);
+    expect(
+      await refusal({
+        sub: "two-ats",
+        email: "ceo@elsewhere.example@acme.example",
+        email_verified: true,
+        name: "Two ats",
+      }),
+    ).toBe(SSO_REFUSALS.outsideDomain);
+    const { rows } = await h.sql(
+      "select count(*)::int as n from users where email like '%elsewhere.example%'",
+    );
+    expect(rows[0]).toEqual({ n: 0 });
+
+    await h.auth.api.signUpEmail({
+      body: { email: "boss@acme.example", password, name: "Boss" },
+    });
+    await h.sql(
+      "update users set role = 'admin', email_verified = true where email = 'boss@acme.example'",
+    );
+    expect(
+      await refusal({
+        sub: "boss",
+        email: "boss@acme.example",
+        email_verified: true,
+        name: "Boss",
+      }),
+    ).toBe(SSO_REFUSALS.adminAccount);
   });
 });

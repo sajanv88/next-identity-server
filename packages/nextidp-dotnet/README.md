@@ -50,12 +50,12 @@ app.Run();
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false`, `login_hint` and `ui_locales` too. |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false`, `login_hint`, `ui_locales` and `organization` too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. The OpenID Connect handler answers it. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. Forms from this app's own pages only: it checks `Origin`. |
 | `POST /auth/backchannel-logout` | With a [session store](#sessions-in-a-store-and-back-channel-logout) only: the auth server ends a session. |
 
-The query passes on `prompt` only when every value is `login`, `consent` or `select_account`, `login_hint` trimmed and no longer than an email address, and `ui_locales` as up to 10 tags like `nl` or `nl-BE`. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
+The query passes on `prompt` only when every value is `login`, `consent`, `select_account` or `create` (sign-up first, for an invitation), `login_hint` trimmed and no longer than an email address, `ui_locales` as up to 10 tags like `nl` or `nl-BE`, and `organization` (your platform's id of the organization someone is signing in to, whose name and company sign-in the sign-in page then shows first) as a UUID, lowercased. Nothing else in the query reaches the auth server. These are the npm package's rules, and [its README](https://www.npmjs.com/package/nextidp#the-routes) says what each one is for.
 
 ```html
 <a href="/auth/login?returnTo=/orders">Sign in</a>
@@ -324,6 +324,49 @@ public sealed class Chargebacks(INextIdpManagement accounts)
 | `ListRequestsAsync(filter)` | This service's requests, newest first, 50 a page. `Since` lists only those decided or expired since then. |
 
 The service's token is asked for per scope, kept, and renewed once if the API refuses it. A refusal is a `NextIdpManagementException` with `Refusal` set to the API's code (`not_found`, `admin_account`, `not_disabled`, `disabled_by_admin`, `too_many_pending`, `insufficient_scope`, ...; see `ManagementRefusals`). No answer is a `NextIdpException` with `management_unavailable`. The API is at `{Issuer}/api/auth/management`; `AddManagement(m => m.Url = "...")` points elsewhere.
+
+### Organizations
+
+For a platform whose customers are companies, `INextIdpManagement.Organizations` (also injectable as `INextIdpOrganizations`) is Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client only, the one an admin chooses as the platform on the server's Organizations screen; any other, or any before one is chosen, is refused with `not_the_platform`. The platform creates organizations under its own ids, proves their email domains with DNS records, and acts on the accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and admins', read as none.
+
+```csharp
+public sealed class Customers(INextIdpOrganizations organizations)
+{
+    public async Task OnboardAsync(string orgId, string actingUser, CancellationToken ct)
+    {
+        var acme = await organizations.CreateAsync(new NewOrganization { Id = orgId, Name = "Acme", Domains = ["acme.com"] }, actingUser, ct);
+        // acme.Domains[0].RecordName, RecordValue: the TXT record the customer publishes; then:
+        var check = await organizations.VerifyDomainsAsync(acme.Id, actingUser, ct); // check.Missing is empty once it's there
+    }
+
+    public async Task OffboardAsync(string orgId, string email, string actingUser, CancellationToken ct)
+    {
+        if (await organizations.FindAccountByEmailAsync(orgId, email, ct) is { } person)
+        {
+            await organizations.DisableAsync(orgId, person.Id, reason: "Left the company", actingUser: actingUser, cancellationToken: ct);
+        }
+    }
+}
+```
+
+| Method | Scope | What it does |
+|---|---|---|
+| `CreateAsync(organization)` | `organizations:manage` | Creates one under the platform's id; each domain comes back with its record. |
+| `GetAsync(id)` | `organizations:manage` | The organization; null when there's none. |
+| `RenameAsync(id, name)`, `SetDomainsAsync(id, domains)` | `organizations:manage` | Changes it; verified domains it keeps stay verified. |
+| `VerifyDomainsAsync(id)` | `organizations:manage` | Looks for each record now: the organization, and the domains still `Missing`. |
+| `UpdateSettingsAsync(id, new OrganizationSettings { RequireSso = true, RequireTwoFactor = true })` | `organizations:manage` | The organization; with `RequireSso`, its managed accounts must use its company sign-in once that's on; with `RequireTwoFactor`, they must set up two-factor unless they sign in through it. |
+| `CreateSetupLinkAsync(id)` | `organizations:manage` | A `SetupLink` (`Url`, `ExpiresAt`): single use, valid 24 hours, for the organization's admin to set up its company sign-in. |
+| `EndSetupLinksAsync(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started. |
+| `DeleteAsync(id)` | `organizations:manage` | Deletes it, with its company sign-in; false when there was none. |
+| `ListAccountsAsync(id, page)` | `organizations:accounts` | The accounts it manages, 50 a page. |
+| `FindAccountByEmailAsync`, `FindAccountByIdAsync` | `organizations:accounts` | An account it manages; null when there's none such. |
+| `SignOutAsync(id, userId)` | `organizations:accounts` | Signs the account out everywhere. |
+| `DisableAsync(id, userId, until, reason)` | `organizations:accounts` | Disables it, until a date within a year or until enabled. |
+| `EnableAsync(id, userId)` | `organizations:accounts` | Enables it; only a disable this organization made (`disabled_elsewhere` otherwise). |
+| `ResetTwoFactorAsync(id, userId)` | `organizations:accounts` | Turns its two-factor off. |
+
+Every change takes `actingUser`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `NextIdpManagementException`s as above, with `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere` among their codes (`ManagementRefusals`). The scopes are `OrganizationScopes.Manage` and `OrganizationScopes.Accounts`.
 
 ## Settings
 

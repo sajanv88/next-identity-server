@@ -101,7 +101,7 @@ public static partial class NextIdpSignInExtensions
 
     /// <summary>
     /// Maps <c>GET {BasePath}/login</c> (<c>?returnTo=</c> a path of this app, <c>prompt</c>,
-    /// <c>reauthenticate=false</c>, <c>login_hint</c>, <c>ui_locales</c>) and <c>POST {BasePath}/logout</c>
+    /// <c>reauthenticate=false</c>, <c>login_hint</c>, <c>ui_locales</c>, <c>organization</c>) and <c>POST {BasePath}/logout</c>
     /// (<c>signOutOfIdp=true</c> for RP-initiated logout; forms from this app's own pages only), and with
     /// a store <c>POST {BasePath}/backchannel-logout</c>, the back-channel logout URI to register. The
     /// callback, <c>{BasePath}/callback</c>, is the redirect URI to register.

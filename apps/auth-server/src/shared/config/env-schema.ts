@@ -2,7 +2,12 @@ import { isIP } from "node:net";
 import * as v from "valibot";
 import { hasLocale, type LocaleSettings, SHIPPED_LOCALES } from "@/shared/i18n/locales";
 import { DEFAULT_APP_NAME } from "./app";
-import { MANAGEMENT_SCOPE_PREFIX, MANAGEMENT_SCOPES, managementResource } from "./management";
+import {
+  isServiceOnlyScope,
+  MANAGEMENT_SCOPES,
+  managementResource,
+  ORGANIZATION_SCOPES,
+} from "./management";
 
 // Runtime configuration, parsed once at the edge (see env.ts). Values come from the chart's
 // ConfigMap and the existing Secret in Kubernetes, and from the repo root .env locally.
@@ -424,6 +429,17 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // The organization API (shared/auth/organization-api.ts): "true" serves it, on the management
+  // API, for the platform's own client, which an admin chooses on /admin/organizations. Off by
+  // default.
+  ORGANIZATION_API: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(["true", "false"], 'must be "true" or "false"'), "false"),
+      v.transform((value) => value === "true"),
+    ),
+  ),
   // How long the management API's tokens last: short, since they act on accounts. Empty for
   // the default, five minutes (or ACCESS_TOKEN_LIFETIME, when that's shorter).
   MANAGEMENT_TOKEN_LIFETIME: v.optional(
@@ -552,6 +568,8 @@ export type OAuthApiConfig = {
    * `resources`, and its scopes in `apiScopes`, like any API's.
    */
   managementResource?: string;
+  /** ORGANIZATION_API: whether the organization API is served (on the management API). */
+  organizationApi: boolean;
 };
 
 export type TokenLifetimes = { accessToken: number; idToken: number; refreshToken: number };
@@ -721,8 +739,11 @@ const EnvSchema = v.pipe(
         "needs an MCP server: mark one in OAUTH_RESOURCES with mcp after its URL",
       );
     }
-    if (env.OAUTH_API_SCOPES.some((scope) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX))) {
-      issue("OAUTH_API_SCOPES", `must not use ${MANAGEMENT_SCOPE_PREFIX}, the management API's`);
+    if (env.OAUTH_API_SCOPES.some(isServiceOnlyScope)) {
+      issue("OAUTH_API_SCOPES", "must not use management: or organizations:, the server's own");
+    }
+    if (env.ORGANIZATION_API && !env.MANAGEMENT_API) {
+      issue("ORGANIZATION_API", "needs MANAGEMENT_API=true: it's served on the management API");
     }
     if (
       env.MANAGEMENT_TOKEN_LIFETIME !== undefined &&
@@ -805,12 +826,14 @@ const EnvSchema = v.pipe(
         apiScopes: [
           ...env.OAUTH_API_SCOPES,
           ...(env.MANAGEMENT_API ? Object.values(MANAGEMENT_SCOPES) : []),
+          ...(env.MANAGEMENT_API && env.ORGANIZATION_API ? Object.values(ORGANIZATION_SCOPES) : []),
         ],
         mcpClientHosts: env.MCP_CLIENT_HOSTS,
         clientRegistration: env.CLIENT_REGISTRATION ?? "off",
         ...(env.MANAGEMENT_API
           ? { managementResource: managementResource(env.BETTER_AUTH_URL) }
           : {}),
+        organizationApi: Boolean(env.MANAGEMENT_API && env.ORGANIZATION_API),
       },
       tokenLifetimes: {
         accessToken: env.ACCESS_TOKEN_LIFETIME,

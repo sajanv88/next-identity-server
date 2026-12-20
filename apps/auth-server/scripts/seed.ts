@@ -85,11 +85,13 @@ async function main(): Promise<void> {
   }
 
   // A service that manages accounts, when the management API is on (the E2E suite plays it).
-  const { managementResource } = parsed.env.oauth;
+  const { managementResource, organizationApi } = parsed.env.oauth;
   if (managementResource) {
     const [operatorConsole] = await provision(auth, db, {
       adminEmail: email,
-      file: parseProvisionFile({ clients: [exampleManagementClient(managementResource)] }),
+      file: parseProvisionFile({
+        clients: [exampleManagementClient(managementResource, organizationApi)],
+      }),
       oauth: parsed.env.oauth,
     });
     if (operatorConsole) {

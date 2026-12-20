@@ -267,7 +267,7 @@ All under `basePath` (default `/auth`):
 
 | Route | What it does |
 |---|---|
-| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)), `login_hint` ([below](#who-is-signing-in)) and `ui_locales` ([below](#in-their-language)) too. |
+| `GET /auth/login?returnTo=/path` | Starts a sign-in, and comes back to `returnTo` (paths of this app only). Takes `prompt`, `reauthenticate=false` ([below](#asking-for-the-password-again)), `login_hint` ([below](#who-is-signing-in)), `ui_locales` ([below](#in-their-language)) and `organization` ([below](#to-which-organization)) too. |
 | `GET /auth/callback` | Finishes it: the redirect URI you registered. |
 | `POST /auth/logout` | Revokes the refresh token and ends this app's session. With `signOutOfIdp=true`, the auth server's too. |
 | `POST /auth/refresh` | New tokens now, then back to the form's `returnTo`. |
@@ -278,9 +278,11 @@ The POST routes accept forms from this app's own pages only (they check `Origin`
 
 `GET /auth/login?prompt=login` makes the auth server ask for the password even while its own
 session is still live; `consent` shows the consent screen again; `select_account` asks which
-account. Several go together, separated by spaces (`prompt=login consent`). Any other value
+account; `create` opens sign-up first, for an invitation to someone who may have no account
+yet (with `login_hint`, their email is filled in; someone who has one signs in from there).
+Several go together, separated by spaces (`prompt=login consent`). Any other value
 (`none` included) is left out, and nothing else in the query reaches the auth server but
-`login_hint` and `ui_locales`.
+`login_hint`, `ui_locales` and `organization`.
 
 Signing out of the app alone leaves the auth server's session live, so by default the next
 sign-in goes straight through: on a shared computer, as the person before. With
@@ -298,7 +300,7 @@ cookie.
 <a href={auth.signInPath("/settings", { prompt: "consent" })}>Review permissions</a>
 ```
 
-`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint, uiLocales })` builds these links.
+`auth.signInPath(returnTo, { prompt, reauthenticate, loginHint, uiLocales, organization })` builds these links.
 
 ### Who is signing in
 
@@ -324,6 +326,17 @@ it's pushed with the rest.
 
 ```tsx
 <a href={auth.signInPath("/", { uiLocales: locale })}>Sign in</a>
+```
+
+### To which organization
+
+`GET /auth/login?organization=<id>` names the organization someone is signing in to, by the id
+your platform gave it ([organizations](#organizations)). Next-Identity Server's sign-in page then
+shows its name, and its company sign-in above every other way in. Only a UUID is passed on,
+lowercased. With PAR it's pushed with the rest.
+
+```tsx
+<a href={auth.signInPath("/", { organization: org.id, loginHint: invite.email })}>Accept</a>
 ```
 
 ### Pushing the sign-in first (PAR)
@@ -729,6 +742,55 @@ export class AccountsService {
   }
 }
 ```
+
+### Organizations
+
+For a platform whose customers are companies, `organizations` on the same client is
+Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client
+only, the one an admin chooses as the platform on the server's Organizations screen; any other,
+or any before one is chosen, is refused with `not_the_platform`. The platform creates
+organizations under its own ids, proves their email domains with DNS records, and acts on the
+accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and
+admins', are out of its reach: they read as none.
+
+```ts
+const { organizations } = management();
+const acting = { actingUser: session.user.id }; // recorded beside each change as X-Acting-User
+
+const acme = await organizations.create(
+  { id: org.id, name: "Acme", domains: ["acme.com"] },
+  acting,
+);
+// acme.domains[0].record: { name: "_next-identity.acme.com", value: "next-identity-domain=…" }
+// The customer publishes that TXT record; then:
+const { missing } = await organizations.verifyDomains(acme.id, acting); // [] once it's there
+
+const ada = await organizations.findAccount(acme.id, { email: "ada@acme.com" });
+if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the company", ...acting });
+```
+
+| Call | Scope | Answers |
+|---|---|---|
+| `create({ id, name, domains? })` | `organizations:manage` | The organization, with each domain's record |
+| `get(id)` | `organizations:manage` | The organization, or undefined |
+| `rename(id, name)`, `setDomains(id, domains)` | `organizations:manage` | The organization; verified domains it keeps stay verified |
+| `verifyDomains(id)` | `organizations:manage` | `{ organization, missing }` |
+| `settings(id, { requireSso?, requireTwoFactor? })` | `organizations:manage` | The organization; with `requireSso`, its managed accounts must use its company sign-in once that's on; with `requireTwoFactor`, they must set up two-factor unless they sign in through it |
+| `setupLink(id)` | `organizations:manage` | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `endSetupLinks(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
+| `delete(id)` | `organizations:manage` | True, or false when there was none; its company sign-in goes with it |
+| `accounts(id, { page? })` | `organizations:accounts` | `{ accounts, page, pageCount, total }`, 50 a page |
+| `findAccount(id, { email })`, `findAccount(id, { id })` | `organizations:accounts` | The account, or undefined |
+| `signOut(id, userId)` | `organizations:accounts` | The account, signed out everywhere |
+| `disable(id, userId, { until?, reason? })` | `organizations:accounts` | The account, disabled until a date within a year or until enabled |
+| `enable(id, userId)` | `organizations:accounts` | The account; only a disable this organization made |
+| `resetTwoFactor(id, userId)` | `organizations:accounts` | The account, two-factor off |
+
+Every change takes `{ actingUser }`, the platform's user who asked, at most 200 characters; the
+server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with
+`not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the
+domain), `disabled_elsewhere` (an enable for a disable this organization didn't make),
+`not_disabled`, `admin_account` and `invalid_request` among their codes.
 
 ## Sessions in a store, and back-channel logout
 

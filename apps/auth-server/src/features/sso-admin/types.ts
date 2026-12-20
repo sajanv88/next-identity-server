@@ -10,9 +10,11 @@ export type SsoProblem =
   | "metadata-missing"
   | "metadata-other-idp"
   | "domain-taken"
+  | "id-taken"
   | "not-found"
   | "changed"
   | "confirmation"
+  | "sessions-not-ended"
   | "failed";
 
 export type SsoResult<T extends object = object> =
@@ -38,10 +40,16 @@ export type SsoProviderView = {
         certificateWarning: "expired" | "soon" | undefined;
       }
     | undefined;
-  domains: { domain: string; record: { name: string; value: string } }[];
+  /** The organization's domains, each verified on its own. */
+  domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
   domainVerified: boolean;
   disabled: boolean;
+  /** Its organization's "require single sign-on", for every provider the organization has. */
   enforced: boolean;
+  /** Its organization's "require two-factor", for its managed accounts outside single sign-on. */
+  requireTwoFactor: boolean;
+  /** Who it signs in for; the platform's organizations set "require single sign-on" themselves. */
+  organization: { name: string; fromPlatform: boolean } | undefined;
   allowSignUp: boolean;
   accounts: number;
 };

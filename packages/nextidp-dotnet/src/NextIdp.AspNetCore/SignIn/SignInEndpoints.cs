@@ -98,6 +98,11 @@ internal static partial class SignInEndpoints
             properties.SetParameter(SignInEvents.UiLocalesParameter, locales);
         }
 
+        if (ReturnPath.Organization(query["organization"]) is { } organization)
+        {
+            properties.SetParameter(SignInEvents.OrganizationParameter, organization);
+        }
+
         try
         {
             await context.ChallengeAsync(NextIdpDefaults.OpenIdConnectScheme, properties).ConfigureAwait(false);

@@ -108,11 +108,13 @@ function Option({
   label,
   hint,
   defaultChecked,
+  disabled = false,
 }: {
   name: string;
   label: string;
   hint: string;
   defaultChecked: boolean;
+  disabled?: boolean;
 }) {
   const id = `sso-${name}`;
   return (
@@ -121,6 +123,7 @@ function Option({
         id={id}
         name={name}
         defaultChecked={defaultChecked}
+        disabled={disabled}
         aria-describedby={`${id}-hint`}
       />
       <div>
@@ -158,8 +161,24 @@ export function SettingsForm({ provider }: { provider: SsoProviderView }) {
       <Option
         name="enforced"
         label="Require single sign-on"
-        hint="People at these domains can't sign in any other way. Admins always can, so an outage can't lock everyone out."
+        hint={
+          provider.organization?.fromPlatform
+            ? `The platform sets this for ${provider.organization.name}.`
+            : `For ${provider.organization?.name ?? "this organization"}: people at its domains can't sign in any other way, whichever of its providers they use. Admins always can, so an outage can't lock everyone out.`
+        }
         defaultChecked={provider.enforced}
+        disabled={provider.organization?.fromPlatform === true}
+      />
+      <Option
+        name="requireTwoFactor"
+        label="Require two-factor"
+        hint={
+          provider.organization?.fromPlatform
+            ? `The platform sets this for ${provider.organization.name}.`
+            : `For ${provider.organization?.name ?? "this organization"}: people at its verified domains must set up two-factor, unless they sign in through its single sign-on.`
+        }
+        defaultChecked={provider.requireTwoFactor}
+        disabled={provider.organization?.fromPlatform === true}
       />
       <Option
         name="allowSignUp"

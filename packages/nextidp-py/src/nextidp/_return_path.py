@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 _PLACEHOLDER = "http://nextidp.invalid"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
-_PROMPTS = frozenset({"login", "consent", "select_account"})
+_PROMPTS = frozenset({"login", "consent", "select_account", "create"})
 
 
 def safe_path(value: object) -> str | None:
@@ -45,6 +45,15 @@ def login_hint_from(value: str | None) -> str | None:
     return None if any(unicodedata.category(c) == "Cc" for c in hint) else hint
 
 
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
+
+
+def organization_from(value: str | None) -> str | None:
+    """``organization``: a UUID, as Next-Identity Server keeps organizations; else None."""
+    organization = (value or "").strip()
+    return organization.lower() if _UUID.fullmatch(organization) else None
+
+
 _UI_LOCALES_MAX = 10
 _LANGUAGE_TAG_MAX = 35
 _LANGUAGE_TAG = re.compile(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*", re.ASCII)
@@ -63,8 +72,9 @@ def ui_locales_from(value: str | Sequence[str] | None) -> str | None:
 
 
 def prompt_from(value: str | None) -> str | None:
-    """``prompt`` when every value in it is ``login``, ``consent`` or ``select_account``, each
-    once; otherwise None. ``none`` isn't allowed: its errors would need handling here.
+    """``prompt`` when every value in it is ``login``, ``consent``, ``select_account`` or
+    ``create``, each once; otherwise None. ``none`` isn't allowed: its errors would need
+    handling here.
     """
     if not value:
         return None

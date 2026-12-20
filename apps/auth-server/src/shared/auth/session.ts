@@ -4,9 +4,8 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
-import { env } from "@/shared/config/env";
 import { SECURITY_PAGES } from "./account-pages";
-import { getAuth } from "./auth";
+import { getAuth, getTwoFactorPolicy } from "./auth";
 import { safeReturnPath } from "./return-path";
 import { mustSetUpTwoFactor, twoFactorRequired } from "./two-factor-policy";
 
@@ -37,18 +36,14 @@ export const getSession = cache(readSession);
  */
 const OPEN_BEFORE_TWO_FACTOR = new Set<string>([SECURITY_PAGES.twoFactor]);
 
-function twoFactorPolicy() {
-  return { requiredForAdmins: env().twoFactorRequiredForAdmins };
-}
-
 /** Whether this signed-in person must set up two-factor before anything else. */
-export function mustSetUpTwoFactorNow({ user, session }: AuthSession): boolean {
-  return mustSetUpTwoFactor(user, twoFactorPolicy(), session);
+export async function mustSetUpTwoFactorNow({ user, session }: AuthSession): Promise<boolean> {
+  return mustSetUpTwoFactor(user, await getTwoFactorPolicy(), session);
 }
 
 /** Whether this signed-in person must have two-factor on (so they can't turn it off). */
-export function twoFactorRequiredFor(user: AuthSession["user"]): boolean {
-  return twoFactorRequired(user, twoFactorPolicy());
+export async function twoFactorRequiredFor(user: AuthSession["user"]): Promise<boolean> {
+  return twoFactorRequired(user, await getTwoFactorPolicy());
 }
 
 /**
@@ -63,7 +58,7 @@ export async function requireSession(returnTo = "/"): Promise<AuthSession> {
     redirect(`/login?${query.toString()}` as Route);
   }
   const page = safeReturnPath(returnTo).split("?")[0] ?? "";
-  if (mustSetUpTwoFactorNow(session) && !OPEN_BEFORE_TWO_FACTOR.has(page)) {
+  if (!OPEN_BEFORE_TWO_FACTOR.has(page) && (await mustSetUpTwoFactorNow(session))) {
     redirect(SECURITY_PAGES.twoFactor as Route);
   }
   return session;

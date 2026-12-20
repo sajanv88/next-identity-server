@@ -118,6 +118,7 @@
     "pageTitle": "Inloggen",
     "title": "Inloggen",
     "description": "Gebruik je account bij {appName}.",
+    "organizationDescription": "Gebruik je account bij {appName} voor {organization}.",
     "magicLink": "Stuur me liever een inloglink",
     "singleSignOn": "Inloggen met single sign-on",
     "newHere": "Nieuw hier? {link}",
@@ -269,6 +270,14 @@
         "title": "Je hebt hier nog geen account",
         "text": "Je bedrijf regelt het inloggen, maar alleen voor mensen die het heeft toegevoegd. Neem contact op met je beheerder."
       },
+      "outsideDomain": {
+        "title": "",
+        "text": "Je bedrijf laat alleen adressen op zijn eigen domeinen inloggen, en dit adres hoort daar niet bij. Neem contact op met je beheerder."
+      },
+      "adminAccount": {
+        "title": "Log in met je wachtwoord",
+        "text": "Beheerders van deze server loggen in met hun wachtwoord en tweestapsverificatie, niet via het inloggen van een bedrijf."
+      },
       "notLinked": {
         "title": "Je hebt al een account",
         "text": "Er bestaat al een account met dit e-mailadres, en we konden niet bevestigen dat het het account is waarmee je bedrijf je laat inloggen. Log in plaats daarvan in met je wachtwoord."
@@ -286,6 +295,11 @@
         "text": "We konden je niet via je bedrijf inloggen. Probeer het opnieuw, of neem contact op met je beheerder."
       }
     }
+  },
+  "organizationSignIn": {
+    "signInWith": "Inloggen met {organization}",
+    "or": "of",
+    "takingYouTo": "We sturen je naar {provider}"
   },
   "twoFactor": {
     "pageTitle": "Tweestapsverificatie",

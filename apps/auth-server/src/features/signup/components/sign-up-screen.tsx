@@ -11,6 +11,7 @@ import { SignUpForm } from "./sign-up-form/sign-up-form";
 export async function SignUpScreen({
   oidcQuery,
   next,
+  email,
   social,
 }: SignUpContext & {
   /** The sign-in-with-a-provider buttons, from their feature: the page puts them here. */
@@ -31,7 +32,12 @@ export async function SignUpScreen({
       }
     >
       {social}
-      <SignUpForm next={next} retryHref={authPageHref("signup", oidcQuery)} t={t.signUp} />
+      <SignUpForm
+        next={next}
+        email={email}
+        retryHref={authPageHref("signup", oidcQuery)}
+        t={t.signUp}
+      />
     </AuthCard>
   );
 }

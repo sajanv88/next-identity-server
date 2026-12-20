@@ -7,7 +7,7 @@ internal static partial class ReturnPath
 {
     private const string Placeholder = "https://placeholder.invalid";
 
-    private static readonly HashSet<string> Prompts = new(StringComparer.Ordinal) { "login", "consent", "select_account" };
+    private static readonly HashSet<string> Prompts = new(StringComparer.Ordinal) { "login", "consent", "select_account", "create" };
 
     /// <summary>A path of this app (<c>/orders?page=2</c>), or null: never another site, <c>//host</c> or a backslash.</summary>
     public static string? Safe(string? value)
@@ -26,7 +26,7 @@ internal static partial class ReturnPath
         return url.PathAndQuery + url.Fragment;
     }
 
-    /// <summary><c>prompt</c> only when every value is <c>login</c>, <c>consent</c> or <c>select_account</c> (<c>none</c> is left out).</summary>
+    /// <summary><c>prompt</c> only when every value is <c>login</c>, <c>consent</c>, <c>select_account</c> or <c>create</c> (<c>none</c> is left out).</summary>
     public static string? Prompt(string? value)
     {
         var values = (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -51,6 +51,10 @@ internal static partial class ReturnPath
 
         return string.Join(' ', tags.Distinct(StringComparer.Ordinal));
     }
+
+    /// <summary><c>organization</c>: a UUID, lowercased, as Next-Identity Server keeps organizations; anything else and none.</summary>
+    public static string? Organization(string? value) =>
+        Guid.TryParseExact(value?.Trim(), "D", out var id) ? id.ToString("D") : null;
 
     [GeneratedRegex("^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$", RegexOptions.CultureInvariant)]
     private static partial Regex LanguageTag();

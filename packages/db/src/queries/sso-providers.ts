@@ -36,11 +36,14 @@ export function ssoDomains(domain: string): string[] {
     .filter((item) => item !== "");
 }
 
-/** Whether an address is at one of the domains or below one, as the plugin matches them. */
+/**
+ * Whether an address is at one of the domains or below one, as the plugin matches them. One
+ * `@` only: the plugin reads the host after the first, so `a@x.com@y.com` is no one's.
+ */
 export function emailInSsoDomains(email: string, domains: readonly string[]): boolean {
-  const at = email.lastIndexOf("@");
-  if (at < 0) return false;
-  const host = email.slice(at + 1).toLowerCase();
+  const parts = email.split("@");
+  if (parts.length !== 2 || !parts[0]) return false;
+  const host = (parts[1] ?? "").toLowerCase();
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
@@ -139,21 +142,6 @@ export async function findSsoProviderForEmail(
   return found && { providerId: found.providerId, name: found.name, enforced: found.enforced };
 }
 
-/** The providers, other than `except`, that already have one of these domains. */
-export async function ssoProvidersWithDomains(
-  db: Executor,
-  domains: readonly string[],
-  except?: string,
-): Promise<string[]> {
-  const rows = await db
-    .select({ providerId: ssoProviders.providerId, domain: ssoProviders.domain })
-    .from(ssoProviders);
-  return rows
-    .filter((row) => row.providerId !== except)
-    .filter((row) => ssoDomains(row.domain).some((domain) => domains.includes(domain)))
-    .map((row) => row.providerId);
-}
-
 export async function ssoProviderIdTaken(db: Executor, providerId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: ssoProviders.id })
@@ -165,40 +153,26 @@ export async function ssoProviderIdTaken(db: Executor, providerId: string): Prom
 export async function updateSsoProvider(
   db: Executor,
   providerId: string,
-  changes: Partial<{ name: string; disabled: boolean; enforced: boolean; allowSignUp: boolean }>,
+  // `enforced` isn't here: it's a copy of its organization's require_sso (setOrganizationRequireSso).
+  changes: Partial<{ name: string; disabled: boolean; allowSignUp: boolean }>,
 ): Promise<boolean> {
   const updated = await db
     .update(ssoProviders)
-    .set(changes)
+    .set({
+      ...changes,
+      ...(changes.disabled === false
+        ? { enabledAt: sql`coalesce(${ssoProviders.enabledAt}, now())` }
+        : {}),
+      // Off by an admin ends a test sign-in window, and one that was under test is the admins'
+      // from then on: its setup link can't test it or turn it on again.
+      ...(changes.disabled === true
+        ? {
+            testUntil: null,
+            addedFromSetup: sql`${ssoProviders.addedFromSetup} and not coalesce(${ssoProviders.testUntil} > now(), false)`,
+          }
+        : {}),
+    })
     .where(eq(ssoProviders.providerId, providerId))
-    .returning({ id: ssoProviders.id });
-  return updated.length > 0;
-}
-
-/** New domains are unverified until their DNS records are checked again. */
-export async function setSsoProviderDomains(
-  db: Executor,
-  providerId: string,
-  domains: readonly string[],
-): Promise<boolean> {
-  const updated = await db
-    .update(ssoProviders)
-    .set({ domain: domains.join(","), domainVerified: false })
-    .where(eq(ssoProviders.providerId, providerId))
-    .returning({ id: ssoProviders.id });
-  return updated.length > 0;
-}
-
-/** Marks the domains verified, unless they changed since they were checked. */
-export async function markSsoProviderDomainsVerified(
-  db: Executor,
-  providerId: string,
-  domains: readonly string[],
-): Promise<boolean> {
-  const updated = await db
-    .update(ssoProviders)
-    .set({ domainVerified: true })
-    .where(and(eq(ssoProviders.providerId, providerId), eq(ssoProviders.domain, domains.join(","))))
     .returning({ id: ssoProviders.id });
   return updated.length > 0;
 }
@@ -227,6 +201,17 @@ export async function setSsoProviderSamlConfig(
     .where(and(eq(ssoProviders.providerId, providerId), isNotNull(ssoProviders.samlConfig)))
     .returning({ id: ssoProviders.id });
   return updated.length > 0;
+}
+
+/** The sessions that came through the provider, for ending each through Better Auth. */
+export async function ssoProviderSessions(
+  db: Executor,
+  providerId: string,
+): Promise<{ token: string; userId: string }[]> {
+  return db
+    .select({ token: sessions.token, userId: sessions.userId })
+    .from(sessions)
+    .where(eq(sessions.ssoProviderId, providerId));
 }
 
 /** Ends every session that came through the provider; returns whose they were. */
@@ -260,4 +245,45 @@ export async function deleteSsoProvider(
     const ended = await endSsoProviderSessions(tx, providerId);
     return [...new Set([...linked.map((row) => row.userId), ...ended])];
   });
+}
+
+/**
+ * Lets a provider that isn't on yet sign someone in until `until`: its organization's admin
+ * testing it. False when there's no such provider, or it's on already.
+ */
+export async function startSsoProviderTest(
+  db: Executor,
+  providerId: string,
+  until: Date,
+): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({ testUntil: until })
+    .where(and(eq(ssoProviders.providerId, providerId), eq(ssoProviders.disabled, true)))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Turns a provider on, ending any test. */
+export async function turnOnSsoProvider(db: Executor, providerId: string): Promise<boolean> {
+  const updated = await db
+    .update(ssoProviders)
+    .set({
+      disabled: false,
+      testUntil: null,
+      enabledAt: sql`coalesce(${ssoProviders.enabledAt}, now())`,
+    })
+    .where(eq(ssoProviders.providerId, providerId))
+    .returning({ id: ssoProviders.id });
+  return updated.length > 0;
+}
+
+/** Whether anyone has signed in through the provider: it has an account linked to it. */
+export async function ssoProviderHasSignedIn(db: Executor, providerId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.providerId, providerId))
+    .limit(1);
+  return row !== undefined;
 }

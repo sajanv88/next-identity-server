@@ -6,7 +6,7 @@ import ssoProviderSaml from "@/content/docs/sso-provider-saml.png";
 import ssoSignIn from "@/content/docs/sso-sign-in.webp";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable } from "../content/content";
+import { C, DataTable, DocsLink } from "../content/content";
 import { Shot } from "../shot/shot";
 import { Step, Steps } from "../steps/steps";
 
@@ -49,7 +49,8 @@ export function SingleSignOn() {
           />
           <p className="article__text">
             Free mail domains (gmail.com, outlook.com and the like) are refused: anyone can have an
-            address there. A domain belongs to one provider.
+            address there. Each provider gets an organization of its own, named after it, and a
+            domain belongs to one organization.
           </p>
         </Step>
         <Step title="Give its identity provider what it needs">
@@ -85,7 +86,7 @@ export function SingleSignOn() {
             language="text"
             title="DNS"
             label="TXT record"
-            code={`_next-identity-sso.globex.com.  TXT  "next-identity-sso=<the value on the page>"`}
+            code={`_next-identity.globex.com.  TXT  "next-identity-domain=<the value on the page>"`}
           />
           <Shot
             src={ssoProvider}
@@ -205,6 +206,11 @@ export function SingleSignOn() {
           instead, as <a href="#social">social sign-in</a> shows.
         </AlertDescription>
       </Alert>
+      <p className="article__text">
+        Is your product the one with company customers? Let it create their organizations and hand
+        each company's admin a setup link, instead of adding every provider here:{" "}
+        <DocsLink page="organizations">Organizations</DocsLink>.
+      </p>
     </Section>
   );
 }

@@ -166,6 +166,10 @@ config:
   # How long the management API's tokens last: "5m" when empty, never longer than
   # ACCESS_TOKEN_LIFETIME.
   MANAGEMENT_TOKEN_LIFETIME: ""
+  # "true" serves the organization API on the management API (needs MANAGEMENT_API): the
+  # platform manages organizations, their domains and their managed accounts. Off by default.
+  # Which service is the platform, an admin chooses on /admin/organizations.
+  ORGANIZATION_API: ""
   # How long tokens last, as a duration (90s, 15m, 8h, 30d). Access tokens (a service's too)
   # and ID tokens: 1 minute to 24 hours. Refresh tokens: 1 hour to 365 days, and longer than
   # access tokens.

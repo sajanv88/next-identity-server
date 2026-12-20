@@ -10,7 +10,8 @@ export type SsoSignInContext = {
   oidcQuery: string;
   /** Where to land after the company's sign-in, outside an app's flow (already made safe). */
   returnTo: string;
-  loginHref: Route;
+  /** Unset when the email's company requires its own sign-in. */
+  loginHref?: Route | undefined;
   /** The app's `login_hint`, to start the email field with. */
   email: string;
   /** Better Auth sent the browser back here with ?error=. */
@@ -26,4 +27,16 @@ export type SsoSignInState =
       formError?: string | undefined;
     }
   /** On the way to the company's own sign-in page. */
+  | { status: "leaving"; attempt: number; url: string; providerName: string };
+
+export type OrganizationSignInContext = {
+  name: string;
+  oidcQuery: string;
+  /** It has a provider that can sign people in now. */
+  signIn: boolean;
+};
+
+export type OrganizationSignInState =
+  | { status: "idle"; attempt: number }
+  | { status: "failed"; attempt: number; message: string }
   | { status: "leaving"; attempt: number; url: string; providerName: string };

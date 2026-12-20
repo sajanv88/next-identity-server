@@ -118,6 +118,7 @@
     "pageTitle": "Sign in",
     "title": "Sign in",
     "description": "Use your {appName} account.",
+    "organizationDescription": "Use your {appName} account for {organization}.",
     "magicLink": "Email me a sign-in link instead",
     "singleSignOn": "Sign in with single sign-on",
     "newHere": "New here? {link}",
@@ -269,6 +270,14 @@
         "title": "You don't have an account here yet",
         "text": "Your company signs you in, but only people it added can. Ask your administrator."
       },
+      "outsideDomain": {
+        "title": "",
+        "text": "Your company signs in only addresses at its own domains, and this one isn't. Ask your administrator."
+      },
+      "adminAccount": {
+        "title": "Sign in with your password",
+        "text": "Administrators of this server sign in with their password and two-factor authentication, not through a company's sign-in."
+      },
       "notLinked": {
         "title": "You already have an account",
         "text": "An account with this email exists, and we couldn't confirm it's the one your company signs in. Sign in with your password instead."
@@ -286,6 +295,11 @@
         "text": "We couldn't sign you in through your company. Try again, or ask your administrator."
       }
     }
+  },
+  "organizationSignIn": {
+    "signInWith": "Sign in with {organization}",
+    "or": "or",
+    "takingYouTo": "Taking you to {provider}"
   },
   "twoFactor": {
     "pageTitle": "Two-factor authentication",

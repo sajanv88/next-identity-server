@@ -7,8 +7,18 @@ export const OG_IMAGE = {
   path: "/og.png",
   width: 1200,
   height: 630,
-  alt: `${PRODUCT_NAME}: the identity server you run yourself. Self-hosted OpenID Connect and OAuth 2.0 for apps, APIs and MCP servers, on Next.js and Better Auth.`,
+  alt: `${PRODUCT_NAME}: the identity server you run yourself. Company SSO over SAML and OIDC, organizations set up from one link, sign-in for AI agents and MCP servers, two-factor, OpenID Connect, and SDKs for Node.js, Python and .NET.`,
 };
+
+/**
+ * The site's address, base path included, for links that leave the page (previews, the
+ * sitemap). The Pages workflow passes it; locally it's the dev server's.
+ */
+export const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3002").replace(/\/$/, "");
+
+/** What the site says it is, in search results and link previews. */
+export const SITE_DESCRIPTION =
+  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers, and sign-in for MCP servers and AI agents. A Docker image, a Helm chart, and SDKs for Node.js, Python and .NET.";
 
 export const REPO_URL = "https://github.com/sajanv88/next-identity-server";
 
@@ -30,6 +40,12 @@ export const DOCS_PAGES = [
     href: DOCS_PATH,
     name: "Setting up the server",
     about: "From Docker Compose to Kubernetes, with screenshots.",
+  },
+  {
+    key: "organizations",
+    href: `${DOCS_PATH}/organizations`,
+    name: "Organizations",
+    about: "Your customers' companies: setup links, company sign-in, policies.",
   },
   {
     key: "node",
@@ -68,7 +84,7 @@ export const NAV_GROUPS = [
       {
         id: "features",
         name: "Features",
-        about: "Sign-in, two-factor, MCP servers and the admin.",
+        about: "Sign-in, two-factor, organizations, MCP servers and the admin.",
       },
       { id: "how-it-works", name: "How it works", about: "An app's sign-in, step by step." },
       { id: "security", name: "Security", about: "What's on by default, and what's yours to set." },

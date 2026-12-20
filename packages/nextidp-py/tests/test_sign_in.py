@@ -445,6 +445,9 @@ class TestPrompt:
         assert idp.sign_in_path("/a", prompt="select_account") == (
             "/auth/login?returnTo=%2Fa&prompt=select_account"
         )
+        assert idp.sign_in_path(prompt="create", login_hint="new@acme.test") == (
+            "/auth/login?prompt=create&login_hint=new%40acme.test"
+        )
         assert idp.sign_in_path(prompt="none") == "/auth/login"
         assert idp.sign_in_path(reauthenticate=False) == "/auth/login?reauthenticate=false"
 
@@ -528,6 +531,45 @@ class TestUiLocales:
         assert idp.sign_in_path("/a", ui_locales="ta") == "/auth/login?returnTo=%2Fa&ui_locales=ta"
         assert idp.sign_in_path(ui_locales=["nl", "en"]) == "/auth/login?ui_locales=nl+en"
         assert idp.sign_in_path(ui_locales="nl;en") == "/auth/login"
+
+
+class TestOrganization:
+    async def test_passes_on_the_organizations_id_lowercased(self) -> None:
+        signed = await start(
+            app(), Browser(), "/auth/login?organization=5D0C7A52-58A5-4C8E-9A35-2F6F0F7B1C01"
+        )
+        assert query(location(signed))["organization"] == "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01"
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "",
+            "acme",
+            "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01x",
+            "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01%20x",
+        ],
+    )
+    async def test_leaves_out_what_isnt_an_id(self, value: str) -> None:
+        refused = await start(app(), Browser(), f"/auth/login?organization={value}")
+        assert "organization" not in query(location(refused))
+
+    async def test_is_pushed_with_the_rest(self, issuer: FakeIssuer) -> None:
+        await start(
+            app(pushed_authorization=True),
+            Browser(),
+            "/auth/login?organization=5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01",
+        )
+        assert (
+            form_of(issuer.calls("par")[0])["organization"]
+            == "5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01"
+        )
+
+    def test_sign_in_path_carries_it(self) -> None:
+        idp = app()
+        assert idp.sign_in_path("/a", organization="5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01") == (
+            "/auth/login?returnTo=%2Fa&organization=5d0c7a52-58a5-4c8e-9a35-2f6f0f7b1c01"
+        )
+        assert idp.sign_in_path(organization="acme") == "/auth/login"
 
 
 class TestUserinfo:

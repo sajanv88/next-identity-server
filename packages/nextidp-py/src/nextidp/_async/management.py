@@ -1,9 +1,10 @@
 """A service's side of Next-Identity Server's management API.
 
 Accounts are looked up at once. A sign-out, a disable or an enable is asked for, and waits for
-an admin's approval: the answer is a request to check back on, not something done. The
-service's own token (client credentials) is asked for per scope, kept, and renewed once if the
-API refuses it.
+an admin's approval: the answer is a request to check back on, not something done.
+``organizations`` is the organization API, for the platform's own client, whose account
+actions act at once. The service's own token (client credentials) is asked for per scope,
+kept, and renewed once if the API refuses it.
 """
 
 from __future__ import annotations
@@ -16,16 +17,28 @@ from nextidp._async.http import Http, RequestFailedError
 from nextidp._async.idp import Idp
 from nextidp._management import (
     MANAGE_SCOPE,
+    ORGANIZATIONS_ACCOUNTS_SCOPE,
+    ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
+    DomainCheck,
     ManagedRequest,
     ManagedRequestPage,
     ManagedRequestStatus,
     ManagedUser,
+    ManagementError,
+    Organization,
+    OrganizationAccountPage,
+    SetupLink,
+    account_page_of,
+    acting_headers,
     api_url,
+    domain_check_of,
     iso,
+    organization_of,
     page_of,
     refusal_of,
     request_of,
+    setup_link_of,
     user_of,
 )
 from nextidp.errors import IdpError
@@ -65,6 +78,8 @@ class Management:
         self._url_option = url
         self._url: str | None = None
         self._http = Http(http_client)
+        self.organizations = Organizations(self)
+        """The organization API, for the platform's own client."""
 
     @property
     def url(self) -> str:
@@ -74,7 +89,11 @@ class Management:
         return self._url
 
     async def _call(
-        self, scope: str, path: str, body: Mapping[str, object] | None = None
+        self,
+        scope: str,
+        path: str,
+        body: Mapping[str, object] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
     ) -> Answer:
         """A GET of ``path``, or a POST of ``body`` to it, with the token for ``scope``.
 
@@ -83,7 +102,7 @@ class Management:
         url = f"{self.url}{path}"
 
         async def sent(token: str) -> Answer:
-            headers = {"Authorization": f"Bearer {token}"}
+            headers = {"Authorization": f"Bearer {token}", **(extra_headers or {})}
             try:
                 if body is None:
                     return await self._http.get(url, headers)
@@ -206,3 +225,200 @@ class Management:
         traceback: TracebackType | None,
     ) -> None:
         await self.aclose()
+
+
+def _quoted(organization_id: str, rest: str = "") -> str:
+    return f"/organizations/{quote(organization_id, safe='')}{rest}"
+
+
+class Organizations:
+    """The organization API, for the client an admin chose as the platform.
+
+    Another client, or any before an admin chooses one, is refused with ``not_the_platform``.
+    An organization the platform didn't create reads as none. Account calls act at once, and
+    only on accounts the organization manages: an email at one of its verified domains, or
+    below one, never an admin's. Changes take ``acting_user``, the platform's user who asked,
+    sent as X-Acting-User and recorded; the server trusts it for nothing else.
+    """
+
+    def __init__(self, management: Management) -> None:
+        self._management = management
+
+    async def _change(
+        self, scope: str, path: str, body: Mapping[str, object], acting_user: str | None
+    ) -> object:
+        headers = acting_headers(acting_user)
+        answer = await self._management._call(scope, path, body, headers)
+        if not answer.ok:
+            raise refusal_of(answer.status, answer.data)
+        return answer.data
+
+    async def _read(self, scope: str, path: str) -> object | None:
+        answer = await self._management._call(scope, path)
+        if answer.status == HTTPStatus.NOT_FOUND:
+            return None
+        if not answer.ok:
+            raise refusal_of(answer.status, answer.data)
+        return answer.data
+
+    async def _account(
+        self,
+        organization_id: str,
+        action: str,
+        body: Mapping[str, object],
+        acting_user: str | None,
+    ) -> ManagedUser:
+        path = _quoted(organization_id, f"/accounts/{action}")
+        data = await self._change(ORGANIZATIONS_ACCOUNTS_SCOPE, path, body, acting_user)
+        return user_of(data, "account")
+
+    async def create(
+        self,
+        organization_id: str,
+        name: str,
+        *,
+        domains: list[str] | None = None,
+        acting_user: str | None = None,
+    ) -> Organization:
+        """Create one under the platform's own id (a UUID), with the domains it claims."""
+        body: dict[str, object] = {"id": organization_id, "name": name}
+        if domains is not None:
+            body["domains"] = domains
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, "/organizations", body, acting_user)
+        return organization_of(data)
+
+    async def get(self, organization_id: str) -> Organization | None:
+        """One of the platform's organizations; None when there's none."""
+        data = await self._read(ORGANIZATIONS_MANAGE_SCOPE, _quoted(organization_id))
+        return None if data is None else organization_of(data)
+
+    async def rename(
+        self, organization_id: str, name: str, *, acting_user: str | None = None
+    ) -> Organization:
+        path = _quoted(organization_id, "/rename")
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {"name": name}, acting_user)
+        return organization_of(data)
+
+    async def set_domains(
+        self, organization_id: str, domains: list[str], *, acting_user: str | None = None
+    ) -> Organization:
+        """Replace its domains; the verified ones it keeps stay verified."""
+        path = _quoted(organization_id, "/domains")
+        body = {"domains": domains}
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, body, acting_user)
+        return organization_of(data)
+
+    async def verify_domains(
+        self, organization_id: str, *, acting_user: str | None = None
+    ) -> DomainCheck:
+        """Look for each domain's DNS record now."""
+        path = _quoted(organization_id, "/verify-domains")
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        return domain_check_of(data)
+
+    async def settings(
+        self,
+        organization_id: str,
+        *,
+        require_sso: bool | None = None,
+        require_two_factor: bool | None = None,
+        acting_user: str | None = None,
+    ) -> Organization:
+        """Change its settings; anything left as None stays."""
+        path = _quoted(organization_id, "/settings")
+        body: dict[str, object] = {}
+        if require_sso is not None:
+            body["requireSso"] = require_sso
+        if require_two_factor is not None:
+            body["requireTwoFactor"] = require_two_factor
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, body, acting_user)
+        return organization_of(data)
+
+    async def setup_link(
+        self, organization_id: str, *, acting_user: str | None = None
+    ) -> SetupLink:
+        """A new link, valid for 24 hours. Send it to the organization's admin only."""
+        path = _quoted(organization_id, "/setup-link")
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        return setup_link_of(data)
+
+    async def end_setup_links(self, organization_id: str, *, acting_user: str | None = None) -> int:
+        """End every setup link it was given and the setup sessions they started.
+
+        Answers how many were live.
+        """
+        path = _quoted(organization_id, "/setup-link/end")
+        data = await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        ended = data.get("ended") if isinstance(data, dict) else None
+        return ended if isinstance(ended, int) else 0
+
+    async def delete(self, organization_id: str, *, acting_user: str | None = None) -> bool:
+        """Delete it, with its company sign-in. False when there was none."""
+        path = _quoted(organization_id, "/delete")
+        try:
+            await self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        except ManagementError as error:
+            if error.refusal == "not_found":
+                return False
+            raise
+        return True
+
+    async def accounts(
+        self, organization_id: str, *, page: int | None = None
+    ) -> OrganizationAccountPage:
+        """The accounts it manages, 50 a page."""
+        suffix = "" if page is None else f"?{urlencode({'page': str(page)})}"
+        path = _quoted(organization_id, f"/accounts{suffix}")
+        data = await self._read(ORGANIZATIONS_ACCOUNTS_SCOPE, path)
+        if data is None:
+            raise ManagementError("not_found", "There's no such organization.", status=404)
+        return account_page_of(data)
+
+    async def find_account(
+        self, organization_id: str, *, email: str | None = None, user_id: str | None = None
+    ) -> ManagedUser | None:
+        """One account it manages, by ``email`` or ``user_id``; None when it manages none such."""
+        if (email is None) == (user_id is None):
+            raise TypeError("find_account takes one of email or user_id")
+        query = urlencode({"email": email} if email is not None else {"id": user_id})
+        data = await self._read(
+            ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, f"/accounts/lookup?{query}")
+        )
+        return None if data is None else user_of(data, "account")
+
+    async def sign_out(
+        self, organization_id: str, user_id: str, *, acting_user: str | None = None
+    ) -> ManagedUser:
+        """Sign the account out everywhere, at once, and revoke its apps' tokens."""
+        return await self._account(organization_id, "sign-out", {"userId": user_id}, acting_user)
+
+    async def disable(
+        self,
+        organization_id: str,
+        user_id: str,
+        *,
+        until: datetime | str | None = None,
+        reason: str | None = None,
+        acting_user: str | None = None,
+    ) -> ManagedUser:
+        """Disable the account at once, until ``until`` (within a year) or until enabled."""
+        body: dict[str, object] = {"userId": user_id}
+        moment = iso(until)
+        if moment is not None:
+            body["until"] = moment
+        if reason:
+            body["reason"] = reason
+        return await self._account(organization_id, "disable", body, acting_user)
+
+    async def enable(
+        self, organization_id: str, user_id: str, *, acting_user: str | None = None
+    ) -> ManagedUser:
+        """Enable an account this organization disabled (``disabled_elsewhere`` for another)."""
+        return await self._account(organization_id, "enable", {"userId": user_id}, acting_user)
+
+    async def reset_two_factor(
+        self, organization_id: str, user_id: str, *, acting_user: str | None = None
+    ) -> ManagedUser:
+        """Turn the account's two-factor off, so it sets it up again."""
+        body = {"userId": user_id}
+        return await self._account(organization_id, "reset-two-factor", body, acting_user)

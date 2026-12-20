@@ -18,13 +18,23 @@ import {
   type ManagedRequest,
   type ManagementOptions,
   management,
+  ORGANIZATION_SCOPES,
+  type Organization,
 } from "./management.js";
 import { IdpModule, MANAGEMENT } from "./nestjs.js";
 
 const API = `${ISSUER}/api/auth/management`;
 const USER_ID = "6f1c1a1e-2b3c-4d5e-8f90-123456789abc";
+const ORG_ID = "0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b";
 
-type Call = { method: string; path: string; query: URLSearchParams; body: unknown; token: string };
+type Call = {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+  token: string;
+  actingUser: string | null;
+};
 
 let issuer: FakeIssuer;
 let calls: Call[];
@@ -49,6 +59,22 @@ const pending = (overrides: Partial<ManagedRequest> = {}): ManagedRequest => ({
   ...overrides,
 });
 
+const acme = (overrides: Partial<Organization> = {}): Organization => ({
+  id: ORG_ID,
+  name: "Acme",
+  domains: [
+    {
+      domain: "acme.example",
+      verified: false,
+      record: { name: "_next-identity.acme.example", value: "next-identity-domain=abc" },
+    },
+  ],
+  requireSso: false,
+  requireTwoFactor: false,
+  createdAt: "2026-12-19T12:00:00.000Z",
+  ...overrides,
+});
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -64,6 +90,7 @@ async function fakeManagement(request: Request): Promise<Response> {
     query: url.searchParams,
     body: text ? JSON.parse(text) : undefined,
     token,
+    actingUser: request.headers.get("x-acting-user"),
   });
   if (refused.has(token)) return json({ error: "invalid_token" }, 401);
   const queued = answers.get(path)?.shift();
@@ -73,6 +100,27 @@ async function fakeManagement(request: Request): Promise<Response> {
   }
   if (path.startsWith("/requests/")) return json({ request: pending({ id: path.slice(10) }) });
   if (path === "/requests") return json({ requests: [pending()], page: 1, pageCount: 1, total: 1 });
+  if (path.startsWith("/organizations")) {
+    const account = { id: USER_ID, email: "ada@acme.example", status: "active" };
+    if (path === "/organizations") return json({ organization: acme() }, 201);
+    if (path.endsWith("/verify-domains")) return json({ organization: acme(), missing: [] });
+    if (path.endsWith("/delete")) return json({ deleted: true });
+    if (path.endsWith("/setup-link/end")) return json({ ended: 2 });
+    if (path.endsWith("/setup-link")) {
+      return json(
+        { url: `${ISSUER}/setup?token=nsl_x`, expiresAt: "2026-12-21T10:00:00.000Z" },
+        201,
+      );
+    }
+    if (path.endsWith("/settings")) {
+      return json({ organization: { ...acme(), requireSso: true, requireTwoFactor: true } });
+    }
+    if (path.endsWith("/accounts")) {
+      return json({ accounts: [account], page: 1, pageCount: 1, total: 1 });
+    }
+    if (path.includes("/accounts")) return json({ account });
+    return json({ organization: acme() });
+  }
   return json({ request: pending() }, 202);
 }
 
@@ -276,5 +324,122 @@ describe("management", () => {
     } finally {
       await later.close();
     }
+  });
+});
+
+describe("management's organizations", () => {
+  it("manages the platform's organizations with the manage scope, naming who asked", async () => {
+    const { organizations } = management(settings);
+    const made = await organizations.create(
+      { id: ORG_ID, name: "Acme", domains: ["acme.example"] },
+      { actingUser: "platform-user-7" },
+    );
+    expect(made.domains[0]?.record.name).toBe("_next-identity.acme.example");
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/organizations",
+      body: { id: ORG_ID, name: "Acme", domains: ["acme.example"] },
+      actingUser: "platform-user-7",
+    });
+
+    await organizations.rename(ORG_ID, "Acme Inc.");
+    await organizations.setDomains(ORG_ID, ["acme.example", "acme.test"]);
+    expect(await organizations.verifyDomains(ORG_ID)).toMatchObject({ missing: [] });
+    expect(await organizations.get(ORG_ID)).toMatchObject({ id: ORG_ID });
+    expect(
+      await organizations.settings(ORG_ID, { requireSso: true, requireTwoFactor: true }),
+    ).toMatchObject({ requireSso: true, requireTwoFactor: true });
+    expect(await organizations.setupLink(ORG_ID, { actingUser: "platform-user-7" })).toEqual({
+      url: `${ISSUER}/setup?token=nsl_x`,
+      expiresAt: "2026-12-21T10:00:00.000Z",
+    });
+    expect(await organizations.endSetupLinks(ORG_ID)).toBe(2);
+    expect(await organizations.delete(ORG_ID)).toBe(true);
+    expect(calls.slice(1).map((call) => [call.method, call.path, call.body])).toEqual([
+      ["POST", `/organizations/${ORG_ID}/rename`, { name: "Acme Inc." }],
+      ["POST", `/organizations/${ORG_ID}/domains`, { domains: ["acme.example", "acme.test"] }],
+      ["POST", `/organizations/${ORG_ID}/verify-domains`, {}],
+      ["GET", `/organizations/${ORG_ID}`, undefined],
+      ["POST", `/organizations/${ORG_ID}/settings`, { requireSso: true, requireTwoFactor: true }],
+      ["POST", `/organizations/${ORG_ID}/setup-link`, {}],
+      ["POST", `/organizations/${ORG_ID}/setup-link/end`, {}],
+      ["POST", `/organizations/${ORG_ID}/delete`, {}],
+    ]);
+    expect(calls[1]?.actingUser).toBeNull();
+    expect(tokenRequests().map((form) => form.get("scope"))).toEqual([ORGANIZATION_SCOPES.manage]);
+  });
+
+  it("answers none for an organization or account it doesn't have", async () => {
+    const { organizations } = management(settings);
+    const missing = { status: 404, body: { error: "not_found" } };
+    answers.set(`/organizations/${ORG_ID}`, [missing]);
+    expect(await organizations.get(ORG_ID)).toBeUndefined();
+    answers.set(`/organizations/${ORG_ID}/delete`, [missing]);
+    expect(await organizations.delete(ORG_ID)).toBe(false);
+    answers.set(`/organizations/${ORG_ID}/accounts/lookup`, [missing]);
+    expect(await organizations.findAccount(ORG_ID, { email: "bo@elsewhere.example" })).toBe(
+      undefined,
+    );
+    answers.set(`/organizations/${ORG_ID}/accounts`, [missing]);
+    expect(await failure(organizations.accounts(ORG_ID))).toMatchObject({ refusal: "not_found" });
+  });
+
+  it("acts on managed accounts at once, with the accounts scope", async () => {
+    const { organizations } = management(settings);
+    const until = new Date("2027-01-03T00:00:00Z");
+    const page = await organizations.accounts(ORG_ID, { page: 2 });
+    expect(page.accounts[0]?.email).toBe("ada@acme.example");
+    expect(calls[0]?.query.get("page")).toBe("2");
+    expect(await organizations.findAccount(ORG_ID, { id: USER_ID })).toMatchObject({
+      id: USER_ID,
+    });
+    expect(calls[1]?.query.get("id")).toBe(USER_ID);
+
+    const acting = { actingUser: "platform-user-7" };
+    await organizations.signOut(ORG_ID, USER_ID, acting);
+    await organizations.disable(ORG_ID, USER_ID, { until, reason: "Left", ...acting });
+    await organizations.enable(ORG_ID, USER_ID, acting);
+    expect(await organizations.resetTwoFactor(ORG_ID, USER_ID, acting)).toMatchObject({
+      status: "active",
+    });
+    expect(calls.slice(2).map((call) => [call.path, call.body, call.actingUser])).toEqual([
+      [`/organizations/${ORG_ID}/accounts/sign-out`, { userId: USER_ID }, "platform-user-7"],
+      [
+        `/organizations/${ORG_ID}/accounts/disable`,
+        { userId: USER_ID, until: until.toISOString(), reason: "Left" },
+        "platform-user-7",
+      ],
+      [`/organizations/${ORG_ID}/accounts/enable`, { userId: USER_ID }, "platform-user-7"],
+      [
+        `/organizations/${ORG_ID}/accounts/reset-two-factor`,
+        { userId: USER_ID },
+        "platform-user-7",
+      ],
+    ]);
+    expect(tokenRequests().map((form) => form.get("scope"))).toEqual([
+      ORGANIZATION_SCOPES.accounts,
+    ]);
+  });
+
+  it("names what the API refused, and refuses an acting user it couldn't send", async () => {
+    const { organizations } = management(settings);
+    answers.set("/organizations", [
+      { status: 403, body: { error: "not_the_platform", error_description: "Not the platform." } },
+    ]);
+    expect(await failure(organizations.create({ id: ORG_ID, name: "Acme" }))).toMatchObject({
+      code: "management_refused",
+      refusal: "not_the_platform",
+      status: 403,
+    });
+    answers.set(`/organizations/${ORG_ID}/accounts/enable`, [
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    ]);
+    expect(await failure(organizations.enable(ORG_ID, USER_ID))).toMatchObject({
+      refusal: "disabled_elsewhere",
+    });
+    expect(
+      await failure(organizations.signOut(ORG_ID, USER_ID, { actingUser: "ada\r\nx-evil: 1" })),
+    ).toMatchObject({ code: "misconfigured" });
+    expect(calls.at(-1)?.path).toBe(`/organizations/${ORG_ID}/accounts/enable`);
   });
 });

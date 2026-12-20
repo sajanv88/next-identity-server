@@ -10,10 +10,7 @@ import {
   findSsoProviderForEmail,
   getSsoProvider,
   listSsoProviders,
-  markSsoProviderDomainsVerified,
-  setSsoProviderDomains,
   ssoProvidersReady,
-  ssoProvidersWithDomains,
   updateSsoProvider,
 } from "./sso-providers";
 
@@ -92,10 +89,11 @@ describe("sso provider queries", () => {
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
     expect(await ssoProvidersReady(db)).toBe(false);
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
-    expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example"])).toBe(false);
-    expect(await markSsoProviderDomainsVerified(db, "acme", ["acme.example", "acme.test"])).toBe(
-      true,
-    );
+    // Verification is the organization's (organizations.ts); sign-in reads this copy of it.
+    await db
+      .update(ssoProviders)
+      .set({ domainVerified: true })
+      .where(eq(ssoProviders.providerId, "acme"));
     expect(await ssoProvidersReady(db)).toBe(true);
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 1 });
     expect(await findSsoProviderForEmail(db, "grace@eu.acme.example")).toEqual({
@@ -106,21 +104,14 @@ describe("sso provider queries", () => {
     await updateSsoProvider(db, "acme", { disabled: true });
     expect(await countSsoProviders(db)).toEqual({ total: 2, ready: 0 });
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toBeUndefined();
-    await updateSsoProvider(db, "acme", { disabled: false, enforced: true });
+    await updateSsoProvider(db, "acme", { disabled: false });
+    // As its organization's require_sso copies it (setOrganizationRequireSso).
+    await db
+      .update(ssoProviders)
+      .set({ enforced: true })
+      .where(eq(ssoProviders.providerId, "acme"));
     expect(await findSsoProviderForEmail(db, "ada@acme.example")).toMatchObject({
       enforced: true,
-    });
-  });
-
-  it("unverifies changed domains, and knows which domains are taken", async () => {
-    expect(await ssoProvidersWithDomains(db, ["globex.example", "new.example"])).toEqual([
-      "globex",
-    ]);
-    expect(await ssoProvidersWithDomains(db, ["globex.example"], "globex")).toEqual([]);
-    await setSsoProviderDomains(db, "globex", ["globex.example", "globex.test"]);
-    expect(await getSsoProvider(db, "globex")).toMatchObject({
-      domains: ["globex.example", "globex.test"],
-      domainVerified: false,
     });
   });
 
@@ -138,5 +129,16 @@ describe("sso provider queries", () => {
     ).toEqual([{ id: "credential" }]);
     expect(await db.select({ token: sessions.token }).from(sessions)).toEqual([{ token: "b" }]);
     expect(await deleteSsoProvider(db, "acme")).toBeUndefined();
+  });
+});
+
+describe("emailInSsoDomains", () => {
+  it("matches an address at a domain or below one, with one @ only", () => {
+    expect(emailInSsoDomains("ada@acme.example", ["acme.example"])).toBe(true);
+    expect(emailInSsoDomains("ada@EU.Acme.example", ["acme.example"])).toBe(true);
+    expect(emailInSsoDomains("ada@evilacme.example", ["acme.example"])).toBe(false);
+    expect(emailInSsoDomains("ceo@acme.example@evil.example", ["evil.example"])).toBe(false);
+    expect(emailInSsoDomains("@acme.example", ["acme.example"])).toBe(false);
+    expect(emailInSsoDomains("acme.example", ["acme.example"])).toBe(false);
   });
 });

@@ -2,8 +2,19 @@
 // makes nothing new.
 import { beforeAll, describe, expect, it } from "vitest";
 import { createHarness } from "@/shared/auth/test-harness";
+import {
+  MANAGEMENT_SCOPES,
+  managementResource,
+  ORGANIZATION_SCOPES,
+} from "@/shared/config/management";
 import { parseProvisionFile, provision } from "./provision-core";
-import { exampleMcpClient, exampleMcpResources, SeedError, seed } from "./seed-core";
+import {
+  exampleManagementClient,
+  exampleMcpClient,
+  exampleMcpResources,
+  SeedError,
+  seed,
+} from "./seed-core";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -105,6 +116,7 @@ describe("the example MCP server's client", () => {
         apiScopes: ["orders:read"],
         mcpClientHosts: { allowed: "none" },
         clientRegistration: "open",
+        organizationApi: false,
       },
     });
     await seed(h.auth, h.database, input);
@@ -122,5 +134,39 @@ describe("the example MCP server's client", () => {
       grant_types: ["client_credentials", "urn:ietf:params:oauth:grant-type:token-exchange"],
       metadata: { token_exchange: [{ from: mcp, to: [orders], scopes: ["orders:read"] }] },
     });
+  });
+});
+
+describe("the example operator console", () => {
+  it("gets the organization API's scopes too when that API is on", async () => {
+    const resource = managementResource("http://auth.localtest.me:3000");
+    const h = await createHarness({
+      oauth: {
+        resources: [resource],
+        resourceLifetimes: {},
+        mcpResources: [],
+        apiScopes: [...Object.values(MANAGEMENT_SCOPES), ...Object.values(ORGANIZATION_SCOPES)],
+        mcpClientHosts: { allowed: "none" },
+        clientRegistration: "off",
+        managementResource: resource,
+        organizationApi: true,
+      },
+    });
+    await seed(h.auth, h.database, input);
+    const [client] = await provision(h.auth, h.database, {
+      adminEmail: input.admin.email,
+      file: parseProvisionFile({ clients: [exampleManagementClient(resource, true)] }),
+      oauth: h.env.oauth,
+    });
+    expect(client).toMatchObject({ name: "Example operator console", status: "created" });
+    const { rows } = await h.sql(
+      "select scopes from oauth_clients where name = 'Example operator console'",
+    );
+    expect((rows[0] as { scopes?: string[] } | undefined)?.scopes).toEqual(
+      expect.arrayContaining([
+        ...Object.values(MANAGEMENT_SCOPES),
+        ...Object.values(ORGANIZATION_SCOPES),
+      ]),
+    );
   });
 });

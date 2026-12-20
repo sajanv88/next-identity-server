@@ -1,4 +1,3 @@
-import { getOAuthProviderApi, type OAuthOptions, type Scope } from "@better-auth/oauth-provider";
 import {
   activeAdminEmails,
   countClientManagementRequests,
@@ -21,13 +20,14 @@ import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/
 import * as v from "valibot";
 import type { ServerEnv } from "@/shared/config/env";
 import {
+  isServiceOnlyScope,
   MANAGEMENT_PATH,
   MANAGEMENT_REQUESTS_PAGE,
-  MANAGEMENT_SCOPE_PREFIX,
   MANAGEMENT_SCOPES,
   managementResource,
 } from "@/shared/config/management";
 import { type EmailContent, managementRequestTemplate } from "@/shared/email";
+import { parse, refuse, serviceCaller } from "./service-api";
 
 // The management API: what a service may ask to have done to people's accounts, with its own
 // token, for a product built on this server whose operators manage accounts from their own
@@ -134,7 +134,8 @@ export type ManagedRequest = {
   decidedAt: string | null;
 };
 
-function managed(user: UserDetail): ManagedUser {
+/** An account as the APIs show it to a service. */
+export function managedUserView(user: UserDetail): ManagedUser {
   const status = userStatus(user);
   return {
     id: user.id,
@@ -164,48 +165,6 @@ function requestView(request: ManagementRequest): ManagedRequest {
   };
 }
 
-function audiences(aud: unknown): string[] {
-  if (typeof aud === "string") return [aud];
-  return Array.isArray(aud) ? aud.filter((item): item is string => typeof item === "string") : [];
-}
-
-/** A Bearer challenge (RFC 6750) naming the scope the call needs. */
-function challenge(
-  status: "UNAUTHORIZED" | "FORBIDDEN",
-  error: "invalid_token" | "insufficient_scope",
-  description: string,
-  scope: string,
-): APIError {
-  return new APIError(
-    status,
-    { error, error_description: description },
-    {
-      "WWW-Authenticate": `Bearer error="${error}", error_description="${description}", scope="${scope}"`,
-      "Cache-Control": "no-store",
-    },
-  );
-}
-
-function refuse(
-  status: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "TOO_MANY_REQUESTS",
-  error: string,
-  description: string,
-) {
-  return new APIError(status, { error, error_description: description });
-}
-
-/** The provider's own options, as its token endpoint validates tokens with them. */
-function providerOptions(context: { getPlugin: (id: string) => unknown }): OAuthOptions<Scope[]> {
-  const provider = context.getPlugin("oauth-provider") as {
-    options?: OAuthOptions<Scope[]>;
-  } | null;
-  if (!provider?.options) throw new APIError("INTERNAL_SERVER_ERROR");
-  return provider.options;
-}
-
-/** A Better Auth endpoint's context, as the OAuth plugin's API takes it. */
-type EndpointContext = Parameters<typeof getOAuthProviderApi>[0];
-
 /** Space-separated values in a query or form field, which may be repeated. */
 function values(field: unknown): string[] {
   const list = Array.isArray(field) ? field : [field];
@@ -230,6 +189,7 @@ export type ManagementDeps = {
 /** The management API's endpoints. Only with MANAGEMENT_API=true; after oauthProvider. */
 export function managementApi({ env, database, sendEmail }: ManagementDeps): BetterAuthPlugin {
   const resource = managementResource(env.betterAuthUrl);
+  const caller = serviceCaller(resource);
 
   /**
    * Tells every admin who can sign in that a new request waits, unless this service already
@@ -287,58 +247,9 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
     const b = (body ?? {}) as Record<string, unknown>;
     if (path === "/oauth2/token" && b.grant_type === "client_credentials") return undefined;
     const scopes = [...values(q.scope), ...values(b.scope)];
-    if (scopes.some((scope) => scope.startsWith(MANAGEMENT_SCOPE_PREFIX))) return "invalid_scope";
+    if (scopes.some(isServiceOnlyScope)) return "invalid_scope";
     const targets = [q.resource, b.resource, b.resources, b.audience].flatMap(values);
     return targets.includes(resource) ? "invalid_target" : undefined;
-  }
-
-  /**
-   * The calling service, from its Bearer token: ours, active, for this API, a service's own
-   * (not a person's), from a client that still exists and isn't disabled, with `scope`.
-   */
-  async function caller(ctx: EndpointContext, scope: string): Promise<{ clientId: string }> {
-    const header = ctx.request?.headers.get("authorization") ?? ctx.headers?.get("authorization");
-    const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(header ?? "")?.[1];
-    if (!token)
-      throw challenge("UNAUTHORIZED", "invalid_token", "A Bearer token is required.", scope);
-
-    const api = getOAuthProviderApi(ctx, providerOptions(ctx.context), "client_credentials");
-    let payload: Record<string, unknown>;
-    try {
-      payload = await api.validateAccessToken(token);
-    } catch {
-      payload = { active: false };
-    }
-    if (payload.active !== true || !audiences(payload.aud).includes(resource)) {
-      throw challenge(
-        "UNAUTHORIZED",
-        "invalid_token",
-        "The token isn't active for this API.",
-        scope,
-      );
-    }
-    const clientId = typeof payload.client_id === "string" ? payload.client_id : payload.azp;
-    if (typeof clientId !== "string") {
-      throw challenge("UNAUTHORIZED", "invalid_token", "The token names no client.", scope);
-    }
-    // A person's token carries their id as `sub`; a service's own, none or its client id.
-    if (payload.sub !== undefined && payload.sub !== clientId) {
-      throw challenge(
-        "FORBIDDEN",
-        "insufficient_scope",
-        "Only a service's own token (client credentials) may manage accounts.",
-        scope,
-      );
-    }
-    const client = await api.getClient(clientId);
-    if (!client || client.disabled) {
-      throw challenge("UNAUTHORIZED", "invalid_token", "The client is disabled.", scope);
-    }
-    const scopes = typeof payload.scope === "string" ? payload.scope.split(" ") : [];
-    if (!scopes.includes(scope)) {
-      throw challenge("FORBIDDEN", "insufficient_scope", `The token needs ${scope}.`, scope);
-    }
-    return { clientId };
   }
 
   /** The account to act on: it exists, and isn't an admin's. */
@@ -353,15 +264,6 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
       );
     }
     return user;
-  }
-
-  function parse<T extends v.GenericSchema>(schema: T, input: unknown): v.InferOutput<T> {
-    const result = v.safeParse(schema, input ?? {});
-    if (!result.success) {
-      const field = v.getDotPath(result.issues[0]) ?? "body";
-      throw refuse("BAD_REQUEST", "invalid_request", `${field} ${result.issues[0].message}`);
-    }
-    return result.output;
   }
 
   /** Files the request for an admin, or finds the same one waiting. */
@@ -434,7 +336,7 @@ export function managementApi({ env, database, sendEmail }: ManagementDeps): Bet
           const user = id ? await getUserDetail(database, id) : undefined;
           if (!user) throw refuse("NOT_FOUND", "not_found", "There's no such account.");
           ctx.setHeader("Cache-Control", "no-store");
-          return ctx.json({ user: managed(user) });
+          return ctx.json({ user: managedUserView(user) });
         },
       ),
 

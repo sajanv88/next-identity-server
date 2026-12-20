@@ -41,6 +41,11 @@ export type UserFilter = {
   /** Part of the name or email, any case. */
   search?: string | undefined;
   status?: UserStatus | undefined;
+  /**
+   * Only accounts whose email is at one of these domains or below one, as SSO matches them, and
+   * never an admin's: an organization's managed accounts. An empty list matches nobody.
+   */
+  domains?: readonly string[] | undefined;
   now?: Date;
 };
 
@@ -54,8 +59,26 @@ function disabledAt(now: Date): SQL {
   return sql`(${users.banned} and (${users.banExpires} is null or ${users.banExpires} > ${now}))`;
 }
 
-function whereFor({ search, status, now = new Date() }: UserFilter): SQL | undefined {
+/** A LIKE pattern for addresses that end with `suffix`, with LIKE's own wildcards taken literally. */
+function endingWith(suffix: string): string {
+  return `%${suffix.replace(/[\\%_]/g, (c) => `\\${c}`)}`;
+}
+
+function whereFor({ search, status, domains, now = new Date() }: UserFilter): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
+  if (domains) {
+    conditions.push(
+      domains.length === 0
+        ? sql`false`
+        : or(
+            ...domains.flatMap((domain) => [
+              ilike(users.email, endingWith(`@${domain}`)),
+              ilike(users.email, endingWith(`.${domain}`)),
+            ]),
+          ),
+      sql`${users.role} is distinct from 'admin'`,
+    );
+  }
   const text = search?.trim();
   if (text) {
     const pattern = containing(text);
