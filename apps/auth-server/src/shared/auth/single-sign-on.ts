@@ -104,9 +104,10 @@ const STEP_UP_CONTEXT = "ssoStepUp";
 
 /**
  * What an app's sign-in asks of a company's provider: a sign-in now (`prompt=login`), one
- * within `max_age` seconds, or both. `askedAt` is when the company's sign-in started.
+ * within `max_age` seconds, or both. `askedAt` is when the company's sign-in started;
+ * `providerId` the provider it was passed on to, if any.
  */
-export type StepUp = { askedAt: number; login: boolean; maxAge?: number };
+export type StepUp = { askedAt: number; login: boolean; maxAge?: number; providerId?: string };
 
 export function stepUpFor(query: URLSearchParams, askedAt: number): StepUp | undefined {
   const login = (query.get("prompt") ?? "").split(" ").includes("login");
@@ -118,9 +119,14 @@ export function stepUpFor(query: URLSearchParams, askedAt: number): StepUp | und
 
 function stepUpOf(value: unknown): StepUp | undefined {
   if (typeof value !== "object" || value === null) return undefined;
-  const { askedAt, login, maxAge } = value as Record<string, unknown>;
+  const { askedAt, login, maxAge, providerId } = value as Record<string, unknown>;
   if (typeof askedAt !== "number" || typeof login !== "boolean") return undefined;
-  return typeof maxAge === "number" ? { askedAt, login, maxAge } : { askedAt, login };
+  return {
+    askedAt,
+    login,
+    ...(typeof maxAge === "number" ? { maxAge } : {}),
+    ...(typeof providerId === "string" ? { providerId } : {}),
+  };
 }
 
 /**
@@ -137,6 +143,11 @@ export function signedInRecently(authTime: unknown, stepUp: StepUp, now: number)
 }
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+/** A sign-in meets the app's step-up only through the provider it was passed on to. */
+export function stepUpMet(stepUp: StepUp, providerId: string, authTime: unknown, now: number) {
+  return stepUp.providerId === providerId && signedInRecently(authTime, stepUp, now);
+}
 
 /**
  * Company identity providers, over SAML 2.0 or OpenID Connect. A provider signs nobody in until
@@ -178,7 +189,7 @@ export function singleSignOn({
       if (input.protocol === "oidc") {
         const stepUp = stepUpOf((await getOAuthState())?.serverContext?.[STEP_UP_CONTEXT]);
         const authTime = input.verifiedIdTokenClaims.auth_time;
-        if (stepUp && !signedInRecently(authTime, stepUp, nowSeconds())) {
+        if (stepUp && !stepUpMet(stepUp, input.providerId, authTime, nowSeconds())) {
           return { action: "reject", code: SSO_REFUSALS.notFresh };
         }
       }
@@ -219,13 +230,15 @@ async function providerIdOf(
   body: Record<string, unknown>,
 ): Promise<string | undefined> {
   if (typeof body.providerId === "string") return body.providerId;
-  const email =
-    typeof body.email === "string"
-      ? body.email
-      : typeof body.domain === "string"
-        ? `someone@${body.domain}`
+  const domain =
+    typeof body.domain === "string"
+      ? body.domain
+      : typeof body.email === "string"
+        ? body.email.split("@")[1]
         : undefined;
-  return email ? (await findSsoProviderForEmail(database, email))?.providerId : undefined;
+  return domain
+    ? (await findSsoProviderForEmail(database, `someone@${domain}`))?.providerId
+    : undefined;
 }
 
 /**
@@ -248,7 +261,7 @@ export function ssoStepUp(database: Executor) {
             if (!(await verifyOAuthQueryParams(query, ctx.context.secret))) return;
             const stepUp = stepUpFor(new URLSearchParams(query), nowSeconds());
             if (!stepUp) return;
-            // Recorded first, so however the provider is named, the callback still checks.
+            // Recorded first, so a sign-in through any provider but the one asked is refused.
             await addOAuthServerContext({ [STEP_UP_CONTEXT]: stepUp });
             if (body.providerType === "saml") return;
             const providerId = await providerIdOf(database, body);
@@ -258,13 +271,12 @@ export function ssoStepUp(database: Executor) {
               where: [{ field: "providerId", value: providerId }],
             });
             if (!provider?.oidcConfig) return;
-            const extra = typeof body.additionalParams === "object" ? body.additionalParams : {};
+            await addOAuthServerContext({ [STEP_UP_CONTEXT]: { ...stepUp, providerId } });
             return {
               context: {
                 body: {
                   ...body,
                   additionalParams: {
-                    ...extra,
                     ...(stepUp.login ? { prompt: "login" } : {}),
                     ...(stepUp.maxAge !== undefined ? { max_age: String(stepUp.maxAge) } : {}),
                   },

@@ -6,7 +6,7 @@ import { decodeJwt, exportJWK, generateKeyPair, type JWK, SignJWT } from "jose";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SSO_REQUIRED } from "./auth-errors";
 import { oidcClientDefaults } from "./oidc-client-defaults";
-import { END_SSO_SESSIONS_PATH, SSO_REFUSALS } from "./single-sign-on";
+import { END_SSO_SESSIONS_PATH, SSO_REFUSALS, stepUpMet } from "./single-sign-on";
 import { APP_ORIGIN, BASE_URL, createHarness } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -531,5 +531,24 @@ describe("single sign-on providers", () => {
         name: "Boss",
       }),
     ).toBe(SSO_REFUSALS.adminAccount);
+  });
+});
+
+describe("stepUpMet", () => {
+  const asked = { askedAt: 1_000, login: true, providerId: "acme" };
+
+  it("holds only through the provider the step-up was passed on to", () => {
+    expect(stepUpMet(asked, "acme", 1_000, 1_010)).toBe(true);
+    expect(stepUpMet(asked, "globex", 1_000, 1_010)).toBe(false);
+    expect(stepUpMet({ askedAt: 1_000, login: true }, "acme", 1_000, 1_010)).toBe(false);
+  });
+
+  it("needs auth_time after the request, or within max_age", () => {
+    expect(stepUpMet(asked, "acme", 900, 1_010)).toBe(false);
+    expect(stepUpMet(asked, "acme", undefined, 1_010)).toBe(true);
+    const recent = { askedAt: 1_000, login: false, maxAge: 300, providerId: "acme" };
+    expect(stepUpMet(recent, "acme", 800, 1_010)).toBe(true);
+    expect(stepUpMet(recent, "acme", 600, 1_010)).toBe(false);
+    expect(stepUpMet(recent, "acme", undefined, 1_010)).toBe(false);
   });
 });
