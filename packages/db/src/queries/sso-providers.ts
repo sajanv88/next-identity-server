@@ -192,6 +192,17 @@ export async function setSsoProviderSamlConfig(
   return updated.length > 0;
 }
 
+/** The sessions that came through the provider, for ending each through Better Auth. */
+export async function ssoProviderSessions(
+  db: Executor,
+  providerId: string,
+): Promise<{ token: string; userId: string }[]> {
+  return db
+    .select({ token: sessions.token, userId: sessions.userId })
+    .from(sessions)
+    .where(eq(sessions.ssoProviderId, providerId));
+}
+
 /** Ends every session that came through the provider; returns whose they were. */
 export async function endSsoProviderSessions(db: Executor, providerId: string): Promise<string[]> {
   const ended = await db

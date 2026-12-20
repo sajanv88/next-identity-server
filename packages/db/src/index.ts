@@ -150,6 +150,7 @@ export {
   ssoDomains,
   ssoProviderHasSignedIn,
   ssoProviderIdTaken,
+  ssoProviderSessions,
   ssoProvidersReady,
   startSsoProviderTest,
   turnOnSsoProvider,

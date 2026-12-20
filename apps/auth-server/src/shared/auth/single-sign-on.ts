@@ -1,9 +1,19 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import { getCurrentAdapter } from "@better-auth/core/context";
 import { sso } from "@better-auth/sso";
-import { confirmUserEmail, type Executor, emailInSsoDomains, ssoDomains } from "@repo/db";
-import { APIError } from "better-auth/api";
+import {
+  confirmUserEmail,
+  type Executor,
+  emailInSsoDomains,
+  revokeUserOAuthTokens,
+  ssoDomains,
+  ssoProviderSessions,
+} from "@repo/db";
+import type { BetterAuthPlugin } from "better-auth";
+import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
+import * as v from "valibot";
 import { SSO_REQUIRED } from "./auth-errors";
+import { parse } from "./service-api";
 
 /** How many providers one admin may add. Anyone else may add none. */
 export const MAX_SSO_PROVIDERS = 100;
@@ -40,6 +50,13 @@ export const SSO_UNUSED_PATHS = [
 ];
 
 const SSO_SESSION_PATH = /^\/sso\/(?:callback|saml2\/sp\/acs)\/:providerId$/;
+
+/** Ends a provider's sessions for an admin's screen: turning it off, or deleting it. */
+export const END_SSO_SESSIONS_PATH = "/sso/admin/end-sessions";
+
+const EndSessionsSchema = v.object({
+  providerId: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "must be a provider id")),
+});
 
 type ProviderRow = { disabled?: boolean; allowSignUp?: boolean; testUntil?: Date | null };
 
@@ -114,6 +131,50 @@ export function singleSignOn({
       }
     },
   });
+}
+
+/**
+ * Ends every session that came through the provider inside a Better Auth request, so the OAuth
+ * plugin's session hook sends back-channel logout to the apps holding their tokens, then
+ * revokes those people's apps' tokens. Returns whose sessions they were.
+ */
+export async function endProviderSessions(
+  ctx: GenericEndpointContext,
+  database: Executor,
+  providerId: string,
+): Promise<string[]> {
+  const ended = await ssoProviderSessions(database, providerId);
+  for (const { token } of ended) await ctx.context.internalAdapter.deleteSession(token);
+  const userIds = [...new Set(ended.map((session) => session.userId))];
+  for (const userId of userIds) await revokeUserOAuthTokens(database, userId);
+  return userIds;
+}
+
+/** The admins' way to end a provider's sessions, which only a Better Auth request can do. */
+export function ssoProviderSessionEnding({
+  database,
+  isAdmin,
+}: {
+  database: Executor;
+  isAdmin: (user: unknown) => boolean;
+}): BetterAuthPlugin {
+  return {
+    id: "sso-provider-session-ending",
+    endpoints: {
+      endSsoProviderSessions: createAuthEndpoint(
+        END_SSO_SESSIONS_PATH,
+        { method: "POST", use: [sessionMiddleware] },
+        async (ctx) => {
+          if (!isAdmin(ctx.context.session.user)) {
+            throw new APIError("FORBIDDEN", { message: "Only an admin may end these sessions." });
+          }
+          const { providerId } = parse(EndSessionsSchema, ctx.body);
+          const userIds = await endProviderSessions(ctx, database, providerId);
+          return ctx.json({ people: userIds.length });
+        },
+      ),
+    },
+  };
 }
 
 /**
