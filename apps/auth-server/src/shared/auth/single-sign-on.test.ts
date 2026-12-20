@@ -21,7 +21,13 @@ const IDP = "https://idp.acme.example";
 const LOGOUT_URI = "https://app.localtest.me/api/auth/backchannel-logout";
 
 /** Who the provider says signs in next. */
-type Person = { sub: string; email: string; email_verified: boolean; name: string };
+type Person = {
+  sub: string;
+  email: string;
+  email_verified: boolean;
+  name: string;
+  auth_time?: number;
+};
 
 const oidcProvider = {
   providerId: "acme",
@@ -92,26 +98,82 @@ describe("single sign-on providers", () => {
     who: Person,
     browser = h.browser(`198.51.100.${nextIp++}`),
     oauthQuery?: string,
-    startWith: "email" | "provider" = "email",
+    startWith: "email" | "provider" | "domain" = "email",
   ) {
     next = who;
     const start = await browser.caller()({
       path: "/sign-in/sso",
       body: {
-        ...(startWith === "email" ? { email: who.email } : { providerId: "acme" }),
+        ...(startWith === "email"
+          ? { email: who.email }
+          : startWith === "domain"
+            ? { domain: "acme.example" }
+            : { providerId: "acme" }),
         callbackURL: "/account/security",
         errorCallbackURL: "/login",
       },
       oauthQuery,
     });
     expect(start.ok).toBe(true);
-    const state = new URL(String(start.ok && start.data.url)).searchParams.get("state") ?? "";
+    const authorizeUrl = new URL(String(start.ok && start.data.url));
+    const state = authorizeUrl.searchParams.get("state") ?? "";
     const callback = await browser.request(
       "GET",
       `/api/auth/sso/callback/acme?code=idp-code&state=${encodeURIComponent(state)}`,
       { headers: { "sec-fetch-mode": "navigate", accept: "text/html" } },
     );
-    return { browser, location: callback.headers.get("location") ?? "" };
+    return { browser, authorizeUrl, location: callback.headers.get("location") ?? "" };
+  }
+
+  /** An app's sign-in with these parameters, as /login receives it: its signed query. */
+  async function appSignIn(extra: Record<string, string>, browser: Browser) {
+    const cookie = [...admin.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+    const client = await h.auth.api.adminCreateOAuthClient({
+      body: {
+        client_name: "Step-up app",
+        redirect_uris: [`${APP_ORIGIN}/oidc/callback`],
+        token_endpoint_auth_method: "none",
+        grant_types: ["authorization_code"],
+        response_types: ["code"],
+        require_pkce: true,
+      },
+      headers: new Headers({ cookie }),
+    });
+    const query = new URLSearchParams({
+      response_type: "code",
+      client_id: client.client_id,
+      redirect_uri: `${APP_ORIGIN}/oidc/callback`,
+      scope: "openid email",
+      state: "app-state",
+      code_challenge: createHash("sha256").update(randomBytes(32)).digest("base64url"),
+      code_challenge_method: "S256",
+      ...extra,
+    });
+    const authorize = await browser.request("GET", `/api/auth/oauth2/authorize?${query}`);
+    const login = new URL(authorize.headers.get("location") ?? "", BASE_URL);
+    expect(login.pathname).toBe("/login");
+    return login.search.slice(1);
+  }
+
+  /** Signs in through Acme for an app that asked for `extra`, the provider saying `authTime`. */
+  async function stepUp(
+    extra: Record<string, string>,
+    authTime: number | undefined,
+    startWith: "provider" | "domain" = "provider",
+  ) {
+    const browser = h.browser(`198.51.100.${nextIp++}`);
+    const query = await appSignIn(extra, browser);
+    const who = authTime === undefined ? ada : { ...ada, auth_time: authTime };
+    const result = await signInThroughAcme(who, browser, query, startWith);
+    const landed = new URL(result.location, BASE_URL);
+    return {
+      asked: {
+        prompt: result.authorizeUrl.searchParams.get("prompt"),
+        maxAge: result.authorizeUrl.searchParams.get("max_age"),
+      },
+      landed: landed.pathname,
+      error: landed.searchParams.get("error"),
+    };
   }
 
   async function passwordSignIn(email: string) {
@@ -317,6 +379,43 @@ describe("single sign-on providers", () => {
     });
     const claims = decodeJwt(String((await token.json()).id_token));
     expect(claims).toMatchObject({ auth_methods: ["fed"], sso_org: organizationId });
+  });
+
+  describe("an app that asks for a fresh sign-in", () => {
+    const now = () => Math.floor(Date.now() / 1000);
+
+    it("asks the company's provider again with prompt=login", async () => {
+      const fresh = await stepUp({ prompt: "login" }, now());
+      expect(fresh).toMatchObject({ asked: { prompt: "login", maxAge: null }, landed: "/consent" });
+
+      const stale = await stepUp({ prompt: "login" }, now() - 3600);
+      expect(stale.asked.prompt).toBe("login");
+      expect(stale.error).toBe(SSO_REFUSALS.notFresh);
+    });
+
+    it("passes max_age on, and refuses a sign-in older than it", async () => {
+      const recent = await stepUp({ max_age: "300" }, now() - 60);
+      expect(recent).toMatchObject({ asked: { prompt: null, maxAge: "300" }, landed: "/consent" });
+
+      const old = await stepUp({ max_age: "300" }, now() - 3600);
+      expect(old.error).toBe(SSO_REFUSALS.notFresh);
+    });
+
+    it("asks again however the provider is named", async () => {
+      const byDomain = await stepUp({ prompt: "login" }, now() - 3600, "domain");
+      expect(byDomain.asked.prompt).toBe("login");
+      expect(byDomain.error).toBe(SSO_REFUSALS.notFresh);
+    });
+
+    it("needs auth_time when the app gave max_age, but not for prompt=login alone", async () => {
+      expect((await stepUp({ max_age: "300" }, undefined)).error).toBe(SSO_REFUSALS.notFresh);
+      expect((await stepUp({ prompt: "login" }, undefined)).landed).toBe("/consent");
+    });
+
+    it("asks nothing more of the provider when the app doesn't", async () => {
+      const plain = await stepUp({}, now() - 86_400);
+      expect(plain).toMatchObject({ asked: { prompt: null, maxAge: null }, landed: "/consent" });
+    });
   });
 
   it("tells apps when an admin ends the sessions a provider signed in", async () => {
