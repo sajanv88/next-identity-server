@@ -225,6 +225,8 @@ export type Organizations = {
   settings(id: string, settings: OrganizationSettings, options?: ActingAs): Promise<Organization>;
   /** A new link, valid for 24 hours. Send it to the organization's admin only. */
   setupLink(id: string, options?: ActingAs): Promise<SetupLink>;
+  /** Ends every setup link it was given and the setup sessions they started: how many were live. */
+  endSetupLinks(id: string, options?: ActingAs): Promise<number>;
   /**
    * Deletes it, with its company sign-in (and the accounts that came only through it).
    * False when there was none.
@@ -467,6 +469,16 @@ export function management(
 
     setupLink: (id, options) =>
       change<SetupLink>(ORGANIZATION_SCOPES.manage, at(id, "/setup-link"), {}, options),
+
+    endSetupLinks: async (id, options) =>
+      (
+        await change<{ ended: number }>(
+          ORGANIZATION_SCOPES.manage,
+          at(id, "/setup-link/end"),
+          {},
+          options,
+        )
+      ).ended,
 
     async delete(id, options) {
       try {

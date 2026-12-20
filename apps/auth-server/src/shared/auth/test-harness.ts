@@ -182,6 +182,9 @@ export async function createHarness(
     addedOrigins,
     platformClient,
     twoFactorDomains,
+    /** The server actions' endOrganizationPolicySessions, through this harness's auth. */
+    endPolicySessions: (organizationId: string) =>
+      auth.api.endOrganizationPolicySessions({ body: { organizationId } }),
   };
 }
 

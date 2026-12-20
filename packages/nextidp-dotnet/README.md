@@ -357,6 +357,7 @@ public sealed class Customers(INextIdpOrganizations organizations)
 | `VerifyDomainsAsync(id)` | `organizations:manage` | Looks for each record now: the organization, and the domains still `Missing`. |
 | `UpdateSettingsAsync(id, new OrganizationSettings { RequireSso = true, RequireTwoFactor = true })` | `organizations:manage` | The organization; with `RequireSso`, its managed accounts must use its company sign-in once that's on; with `RequireTwoFactor`, they must set up two-factor unless they sign in through it. |
 | `CreateSetupLinkAsync(id)` | `organizations:manage` | A `SetupLink` (`Url`, `ExpiresAt`): single use, valid 24 hours, for the organization's admin to set up its company sign-in. |
+| `EndSetupLinksAsync(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started. |
 | `DeleteAsync(id)` | `organizations:manage` | Deletes it, with its company sign-in; false when there was none. |
 | `ListAccountsAsync(id, page)` | `organizations:accounts` | The accounts it manages, 50 a page. |
 | `FindAccountByEmailAsync`, `FindAccountByIdAsync` | `organizations:accounts` | An account it manages; null when there's none such. |

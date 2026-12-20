@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `INextIdpOrganizations.EndSetupLinksAsync` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live. An implementation of `INextIdpOrganizations` outside nextidp needs it too.
 - `prompt=create` is passed on: sign-up first, for an invitation to someone who may have no account yet.
 - `GET /auth/login?organization=<id>` passes on the organization someone is signing in to (a UUID, lowercased; anything else and none), pushed with PAR too. Next-Identity Server shows the organization's name and its company sign-in first.
 - `INextIdpOrganizations.UpdateSettingsAsync` (`OrganizationSettings`, `RequireSso`, `RequireTwoFactor`) and `CreateSetupLinkAsync` (a `SetupLink`: a single-use link for the organization's own admin). `Organization` has `RequireSso` and `RequireTwoFactor`. An implementation of `INextIdpOrganizations` outside nextidp needs the two new members.

@@ -2,7 +2,7 @@
 
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
-import { getTwoFactorDomains } from "@/shared/auth/auth";
+import { endOrganizationPolicySessions, getTwoFactorDomains } from "@/shared/auth/auth";
 import { CAPTCHA_MESSAGE } from "@/shared/auth/auth-errors";
 import { callAuth } from "@/shared/auth/server-endpoint";
 import { requireAdmin } from "@/shared/auth/session";
@@ -42,7 +42,7 @@ import type { AddProviderState, ProviderFormState } from "../types";
 // function. Providers are shared by every admin, as clients are.
 
 function deps(): SsoAdminDeps {
-  return { call: callAuth, db, env: env() };
+  return { call: callAuth, db, env: env(), endPolicySessions: endOrganizationPolicySessions };
 }
 
 function metadataField(values: { metadataXml: string }) {
@@ -108,7 +108,10 @@ export async function verifyDomainsAction(
   if (!parsed.ok) return { attempt, formError: SSO_PROBLEMS["not-found"] };
 
   const result = await traceFlow("admin.sso_provider.verify_domains", () =>
-    verifyProviderDomains({ db, env: env() }, parsed.value.providerId),
+    verifyProviderDomains(
+      { db, env: env(), endPolicySessions: endOrganizationPolicySessions },
+      parsed.value.providerId,
+    ),
   );
   if (!result.ok) return { attempt, formError: SSO_PROBLEMS[result.problem] };
   getTwoFactorDomains().clear();
@@ -134,7 +137,15 @@ export async function saveSettingsAction(
   if (!(await formPassesTurnstile(form))) return { attempt, formError: CAPTCHA_MESSAGE };
 
   const result = await traceFlow("admin.sso_provider.update", () =>
-    updateProviderSettings({ db, call: callAuth, actorUserId: session.user.id }, parsed.value),
+    updateProviderSettings(
+      {
+        db,
+        call: callAuth,
+        endPolicySessions: endOrganizationPolicySessions,
+        actorUserId: session.user.id,
+      },
+      parsed.value,
+    ),
   );
   if (!result.ok) return { attempt, formError: SSO_PROBLEMS[result.problem] };
   getTwoFactorDomains().clear();

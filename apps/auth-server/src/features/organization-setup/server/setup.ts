@@ -41,6 +41,8 @@ export const SETUP_TEST_MINUTES = 15;
 export type SetupDeps = {
   db: Executor;
   env: Pick<ServerEnv, "betterAuthUrl" | "betterAuthSecret" | "isProduction">;
+  /** Ends the sessions the organization's policies no longer allow, once they've tightened. */
+  endPolicySessions: (organizationId: string) => Promise<unknown>;
   fetchIdp?: IdpFetch;
   resolveTxt?: (name: string) => Promise<string[][]>;
 };
@@ -189,8 +191,10 @@ export async function checkRecords(
   const newly = (before?.domains ?? [])
     .filter(({ domain, verified }) => !verified && !missing.includes(domain))
     .map(({ domain }) => domain);
-  if (newly.length > 0)
+  if (newly.length > 0) {
     await record(deps, target, "organization.domains_verified", newly.join(","));
+    await deps.endPolicySessions(target.organizationId);
+  }
   return { missing };
 }
 
@@ -286,6 +290,7 @@ export async function turnOn(
   }
   await turnOnSsoProvider(deps.db, providerId);
   await record(deps, target, "organization.provider_on", providerId);
+  await deps.endPolicySessions(target.organizationId);
   return { ok: true };
 }
 
@@ -303,6 +308,7 @@ export async function setRequireSso(
   if (organization.requireSso !== requireSso) {
     await setOrganizationRequireSso(deps.db, organization.id, requireSso);
     await record(deps, target, "organization.require_sso", requireSso ? "on" : "off");
+    if (requireSso) await deps.endPolicySessions(organization.id);
   }
   return { ok: true };
 }

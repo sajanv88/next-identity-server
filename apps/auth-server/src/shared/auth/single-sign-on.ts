@@ -6,6 +6,7 @@ import {
   type Executor,
   emailInSsoDomains,
   revokeUserOAuthTokens,
+  sessionsOutsideOrganizationPolicy,
   ssoDomains,
   ssoProviderSessions,
 } from "@repo/db";
@@ -59,6 +60,8 @@ export const END_SSO_SESSIONS_PATH = "/sso/admin/end-sessions";
 const EndSessionsSchema = v.object({
   providerId: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "must be a provider id")),
 });
+
+const PolicySessionsSchema = v.object({ organizationId: v.pipe(v.string(), v.uuid()) });
 
 type ProviderRow = {
   disabled?: boolean;
@@ -170,14 +173,35 @@ export async function endProviderSessions(
   return userIds;
 }
 
-/** The admins' way to end a provider's sessions, which only a Better Auth request can do. */
+/**
+ * Ends the sessions an organization's policies don't allow any more (once it requires SSO or
+ * two-factor, a provider of it is on, or a domain of it is proven), the same way, and those
+ * people's apps' tokens. Returns how many people it signed out.
+ */
+export async function endPolicySessions(
+  ctx: GenericEndpointContext,
+  database: Executor,
+  organizationId: string,
+): Promise<number> {
+  const outside = await sessionsOutsideOrganizationPolicy(database, organizationId);
+  for (const { token } of outside) await ctx.context.internalAdapter.deleteSession(token);
+  const userIds = [...new Set(outside.map((session) => session.userId))];
+  for (const userId of userIds) await revokeUserOAuthTokens(database, userId);
+  return userIds.length;
+}
+
+/**
+ * Ending sessions inside a Better Auth request, which only that can do: the admins' endpoint
+ * for a provider's, and a server-only one (`auth.api`, never on HTTP) for the sessions an
+ * organization's policies don't allow, which the server's own actions call.
+ */
 export function ssoProviderSessionEnding({
   database,
   isAdmin,
 }: {
   database: Executor;
   isAdmin: (user: unknown) => boolean;
-}): BetterAuthPlugin {
+}) {
   return {
     id: "sso-provider-session-ending",
     endpoints: {
@@ -193,8 +217,51 @@ export function ssoProviderSessionEnding({
           return ctx.json({ people: userIds.length });
         },
       ),
+      endOrganizationPolicySessions: createAuthEndpoint.serverOnly(
+        { method: "POST", body: PolicySessionsSchema },
+        async (ctx) => {
+          const { organizationId } = ctx.body;
+          return ctx.json({ people: await endPolicySessions(ctx, database, organizationId) });
+        },
+      ),
     },
-  };
+  } satisfies BetterAuthPlugin;
+}
+
+/**
+ * A session through a provider that's off, so in its organization's test window, ends with the
+ * window: the test proves the provider works, and gives nobody a lasting session.
+ */
+async function testWindowEnd(
+  ctx: GenericEndpointContext,
+  providerId: string,
+  session: Record<string, unknown>,
+): Promise<{ expiresAt?: Date }> {
+  const adapter = await getCurrentAdapter(ctx.context.adapter);
+  const provider = await adapter.findOne<ProviderRow>({
+    model: "ssoProvider",
+    where: [{ field: "providerId", value: providerId }],
+  });
+  if (!provider?.disabled || !(provider.testUntil instanceof Date)) return {};
+  const expiresAt = session.expiresAt instanceof Date ? session.expiresAt : undefined;
+  return !expiresAt || provider.testUntil < expiresAt ? { expiresAt: provider.testUntil } : {};
+}
+
+/**
+ * A session update never takes a test sign-in's session past its window. Better Auth extends a
+ * session on use once it's within a day of its usual end, and a test's always is, so its first
+ * use would make it last the usual week. It reads the session being refreshed, which Better
+ * Auth puts on the request's context first.
+ */
+export async function capTestSessionUpdate(
+  data: Record<string, unknown>,
+  ctx: GenericEndpointContext | null,
+) {
+  if (!ctx || !(data.expiresAt instanceof Date)) return undefined;
+  const current = ctx.context.session?.session as { ssoProviderId?: unknown } | undefined;
+  if (typeof current?.ssoProviderId !== "string") return undefined;
+  const capped = await testWindowEnd(ctx, current.ssoProviderId, data);
+  return capped.expiresAt ? { data: { ...data, ...capped } } : undefined;
 }
 
 /**
@@ -209,7 +276,15 @@ export async function ssoSessionPolicy(
   ctx: GenericEndpointContext | null,
 ) {
   const providerId = SSO_SESSION_PATH.test(ctx?.path ?? "") ? ctx?.params?.providerId : undefined;
-  if (typeof providerId === "string") return { data: { ...session, ssoProviderId: providerId } };
+  if (typeof providerId === "string" && ctx) {
+    return {
+      data: {
+        ...session,
+        ssoProviderId: providerId,
+        ...(await testWindowEnd(ctx, providerId, session)),
+      },
+    };
+  }
   if (!ctx) return undefined;
 
   const user = await ctx.context.internalAdapter.findUserById(session.userId);

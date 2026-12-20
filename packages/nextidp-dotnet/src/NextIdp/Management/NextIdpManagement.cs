@@ -83,6 +83,9 @@ public interface INextIdpOrganizations
     /// <summary>A new setup link, valid for 24 hours.</summary>
     Task<SetupLink> CreateSetupLinkAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
+    /// <summary>Ends every setup link it was given and the setup sessions they started; how many were live.</summary>
+    Task<int> EndSetupLinksAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
+
     /// <summary>Deletes it, with its company sign-in. False when there was none.</summary>
     Task<bool> DeleteAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
@@ -359,6 +362,12 @@ internal sealed class NextIdpManagement(
             Url = Uri.TryCreate(Text(data, "url"), UriKind.Absolute, out var url) ? url : throw Unread(answer.Status),
             ExpiresAt = Moment(data, "expiresAt") ?? throw Unread(answer.Status),
         };
+    }
+
+    async Task<int> INextIdpOrganizations.EndSetupLinksAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    {
+        var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/setup-link/end"), [], actingUser, cancellationToken).ConfigureAwait(false);
+        return Number(Record(answer.Data), "ended");
     }
 
     async Task<bool> INextIdpOrganizations.DeleteAsync(string id, string? actingUser, CancellationToken cancellationToken)

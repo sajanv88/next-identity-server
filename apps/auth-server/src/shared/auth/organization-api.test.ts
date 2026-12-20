@@ -279,6 +279,11 @@ describe("organization API", () => {
     expect((await call("GET", `/${acme}`, platform)).body.organization.requireTwoFactor).toBe(
       false,
     );
+    const sessionsOf = async (email: string) =>
+      (await h.sql("select count(*)::int as n from sessions where user_id = $1", [id(email)]))
+        .rows[0];
+    expect(await sessionsOf("ada@acme.example")).not.toEqual({ n: 0 });
+    const kept = [await sessionsOf("eu@eu.acme.example"), await sessionsOf("bo@elsewhere.example")];
     const on = await call(
       "POST",
       `/${acme}/settings`,
@@ -292,6 +297,12 @@ describe("organization API", () => {
       [acme],
     );
     expect(rows).toEqual([{ detail: "on", acting_user: "ops-4" }]);
+    // Ada has no two-factor, so her password session ends; an admin's and a guest's stay.
+    expect(await sessionsOf("ada@acme.example")).toEqual({ n: 0 });
+    expect([
+      await sessionsOf("eu@eu.acme.example"),
+      await sessionsOf("bo@elsewhere.example"),
+    ]).toEqual(kept);
     await call("POST", `/${acme}/settings`, platform, { requireTwoFactor: false });
   });
 

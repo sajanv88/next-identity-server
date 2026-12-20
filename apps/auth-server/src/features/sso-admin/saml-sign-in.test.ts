@@ -31,7 +31,12 @@ describe("signing in through a SAML identity provider", () => {
 
     const created = await createSamlIdp({ entityId: IDP, ssoUrl: `${IDP}/sso` });
     idp = created.idp;
-    const deps: SsoAdminDeps = { call: admin.caller(), db: h.database, env: h.env };
+    const deps: SsoAdminDeps = {
+      call: admin.caller(),
+      db: h.database,
+      env: h.env,
+      endPolicySessions: h.endPolicySessions,
+    };
     const added = await addSamlProvider(deps, {
       name: "Globex",
       metadataUrl: "",

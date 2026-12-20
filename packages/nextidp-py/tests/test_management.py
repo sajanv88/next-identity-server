@@ -139,6 +139,7 @@ class FakeManagement:
                 {"organization": {**acme(), "requireSso": True, "requireTwoFactor": True}},
             ),
             "/setup-link": (201, link),
+            "/setup-link/end": (200, {"ended": 2}),
             "/accounts": (200, {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}),
         }
         for ending, (status, body) in by_ending.items():
@@ -329,6 +330,7 @@ class TestOrganizations:
                 url="https://auth.example.test/setup?token=nsl_x",
                 expires_at=datetime(2026, 12, 21, 10, tzinfo=UTC),
             )
+            assert await organizations.end_setup_links(ORG_ID) == 2
             assert await organizations.delete(ORG_ID)
         base = f"/organizations/{ORG_ID}"
         assert [(call.method, call.path, call.body, call.acting_user) for call in api.calls] == [
@@ -344,6 +346,7 @@ class TestOrganizations:
             ("GET", base, None, None),
             ("POST", f"{base}/settings", {"requireSso": True, "requireTwoFactor": True}, None),
             ("POST", f"{base}/setup-link", {}, "platform-user-7"),
+            ("POST", f"{base}/setup-link/end", {}, None),
             ("POST", f"{base}/delete", {}, None),
         ]
         assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_MANAGE_SCOPE]
