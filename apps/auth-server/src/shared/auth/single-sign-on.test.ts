@@ -84,16 +84,24 @@ describe("single sign-on providers", () => {
     vi.restoreAllMocks();
   });
 
-  /** The login page's action, then the provider sending the browser back with a code. */
+  /**
+   * The login page's action, then the provider sending the browser back with a code. Started
+   * from the provider's id, the IdP may answer with any address: the attacker's way in.
+   */
   async function signInThroughAcme(
     who: Person,
     browser = h.browser(`198.51.100.${nextIp++}`),
     oauthQuery?: string,
+    startWith: "email" | "provider" = "email",
   ) {
     next = who;
     const start = await browser.caller()({
       path: "/sign-in/sso",
-      body: { email: who.email, callbackURL: "/account/security", errorCallbackURL: "/login" },
+      body: {
+        ...(startWith === "email" ? { email: who.email } : { providerId: "acme" }),
+        callbackURL: "/account/security",
+        errorCallbackURL: "/login",
+      },
       oauthQuery,
     });
     expect(start.ok).toBe(true);
@@ -380,5 +388,49 @@ describe("single sign-on providers", () => {
       body: { providerId: "acme" },
     });
     expect(refused.ok ? 200 : refused.error.status).toBe(403);
+  });
+
+  it("signs in only addresses at its verified domains, never an admin", async () => {
+    const refusal = async (who: Person) =>
+      new URL(
+        (await signInThroughAcme(who, undefined, undefined, "provider")).location,
+        "http://x",
+      ).searchParams.get("error");
+
+    expect(
+      await refusal({
+        sub: "outsider",
+        email: "someone@elsewhere.example",
+        email_verified: true,
+        name: "Someone",
+      }),
+    ).toBe(SSO_REFUSALS.outsideDomain);
+    expect(
+      await refusal({
+        sub: "two-ats",
+        email: "ceo@elsewhere.example@acme.example",
+        email_verified: true,
+        name: "Two ats",
+      }),
+    ).toBe(SSO_REFUSALS.outsideDomain);
+    const { rows } = await h.sql(
+      "select count(*)::int as n from users where email like '%elsewhere.example%'",
+    );
+    expect(rows[0]).toEqual({ n: 0 });
+
+    await h.auth.api.signUpEmail({
+      body: { email: "boss@acme.example", password, name: "Boss" },
+    });
+    await h.sql(
+      "update users set role = 'admin', email_verified = true where email = 'boss@acme.example'",
+    );
+    expect(
+      await refusal({
+        sub: "boss",
+        email: "boss@acme.example",
+        email_verified: true,
+        name: "Boss",
+      }),
+    ).toBe(SSO_REFUSALS.adminAccount);
   });
 });

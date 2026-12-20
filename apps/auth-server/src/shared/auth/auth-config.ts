@@ -148,7 +148,7 @@ const RATE_LIMIT_RULES = {
   "/oauth2/token": { window: 60, max: 30 },
   "/oauth2/par": { window: 60, max: 30 },
   // A service acting on accounts: its own calls, not a person's, but never a flood.
-  "/management/*": { window: 60, max: 60 },
+  "/management/**": { window: 60, max: 60 },
 };
 
 export type AuthDeps = {
@@ -257,7 +257,7 @@ export function createAuth({
         create: {
           before: async (session, context) => {
             const data = (await ssoSessionPolicy(session, context))?.data ?? session;
-            return { data: { ...data, authMethods: authMethodsOf(context) } };
+            return { data: { ...data, authMethods: authMethodsOf(context, session.userId) } };
           },
         },
       },
