@@ -8,7 +8,12 @@ import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
 import { isEmailDomain } from "@/shared/validation/email-domains";
-import { choosePlatform, ORGANIZATIONS_PATH, removeDomainClaim } from "../server/organizations";
+import {
+  choosePlatform,
+  endSetupLinks,
+  ORGANIZATIONS_PATH,
+  removeDomainClaim,
+} from "../server/organizations";
 import type { PlatformState } from "../types";
 
 const RemoveDomainSchema = v.object({
@@ -27,6 +32,19 @@ export async function removeDomainClaimAction(input: unknown): Promise<{ ok: boo
   getTwoFactorDomains().clear();
   refresh();
   return { ok: result.kind === "removed" };
+}
+
+const OrganizationSchema = v.object({ organizationId: v.pipe(v.string(), v.uuid()) });
+
+/** Ends an organization's setup links and the setup sessions they started, for an admin. */
+export async function endSetupLinksAction(input: unknown): Promise<{ ok: boolean; ended: number }> {
+  const session = await requireAdmin(ORGANIZATIONS_PATH);
+  const parsed = v.safeParse(OrganizationSchema, input);
+  if (!parsed.success) return { ok: false, ended: 0 };
+  const { ended } = await traceFlow("admin.organization.setup_links_end", () =>
+    endSetupLinks({ db, actorUserId: session.user.id }, parsed.output.organizationId),
+  );
+  return { ok: true, ended };
 }
 
 // Empty for none; otherwise a client id, which choosePlatform checks against the services.

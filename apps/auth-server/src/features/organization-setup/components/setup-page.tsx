@@ -16,7 +16,7 @@ import { CopyableValue } from "@/shared/ui/copyable-value/copyable-value";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageShell } from "@/shared/ui/page-shell/page-shell";
 import { finishSetupAction, startSetupAction } from "../actions/setup";
-import { currentSetup, setupDeps } from "../server/session";
+import { currentPlatform, currentSetup, setupDeps } from "../server/session";
 import { linkTarget, type SetupProvider, type SetupView, setupView } from "../server/setup";
 import {
   AddProviderForm,
@@ -45,7 +45,7 @@ function Notice({ title, children }: { title: string; children: string }) {
 
 /** A link opened: what it's for, and a button to start, so a link preview can't use it up. */
 async function Start({ token }: { token: string }) {
-  const target = await linkTarget(db, token);
+  const target = await linkTarget(db, token, await currentPlatform());
   if (!target) {
     return (
       <Notice title="This setup link can't be used">

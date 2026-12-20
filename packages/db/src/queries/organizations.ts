@@ -86,10 +86,11 @@ async function syncProviders(db: Executor, organizationId: string): Promise<void
     .update(ssoProviders)
     .set({
       enforced: organization?.requireSso ?? false,
-      // With no domains at all, a provider keeps its last ones (the plugin needs a value).
+      // With no domains at all, a provider keeps its last ones (the plugin needs a value), but
+      // they're no longer proven: nothing signs in through it.
       ...(rows.length > 0
         ? { domain: domains.join(","), domainVerified: verified.length > 0 }
-        : {}),
+        : { domainVerified: false }),
     })
     .where(eq(ssoProviders.organizationId, organizationId));
 }
@@ -352,6 +353,19 @@ export async function listOrganizations(
 export async function countOrganizations(db: Executor): Promise<number> {
   const [row] = await db.select({ total: count() }).from(organizations);
   return row?.total ?? 0;
+}
+
+/**
+ * Whether an organization ever had this id: its history outlives it. A deleted one's id isn't
+ * given out again, or a DNS record left from it would prove its domains for a new owner.
+ */
+export async function organizationIdUsedBefore(db: Executor, id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: organizationActions.id })
+    .from(organizationActions)
+    .where(eq(organizationActions.organizationId, id))
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function getOrganization(

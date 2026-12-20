@@ -6,6 +6,7 @@ import { users } from "../schema/users";
 import { createTestDb } from "../testing/pglite";
 import {
   createSetupLink,
+  endOrganizationSetupLinks,
   endSetupSession,
   redeemSetupLink,
   setupSession,
@@ -17,6 +18,7 @@ import {
   getOrganization,
   markOrganizationDomainsVerified,
   organizationForSignIn,
+  setOrganizationDomains,
   setOrganizationRequireSso,
   setOrganizationRequireTwoFactor,
   ssoProviderAwaitsSetup,
@@ -64,14 +66,44 @@ describe("setup links", () => {
     });
     expect(await usableSetupLink(db, "token-1")).toBeDefined();
 
-    expect(await redeemSetupLink(db, "token-1", "session-1")).toMatchObject({ organizationId });
-    expect(await redeemSetupLink(db, "token-1", "session-2")).toBeUndefined();
+    expect(await redeemSetupLink(db, "token-1", "session-1", "platform")).toMatchObject({
+      organizationId,
+    });
+    expect(await redeemSetupLink(db, "token-1", "session-2", "platform")).toBeUndefined();
     expect(await usableSetupLink(db, "token-1")).toBeUndefined();
-    expect(await setupSession(db, "session-1")).toMatchObject({ organizationId });
-    expect(await setupSession(db, "session-2")).toBeUndefined();
+    expect(await setupSession(db, "session-1", "platform")).toMatchObject({ organizationId });
+    expect(await setupSession(db, "session-2", "platform")).toBeUndefined();
 
     await endSetupSession(db, "session-1");
-    expect(await setupSession(db, "session-1")).toBeUndefined();
+    expect(await setupSession(db, "session-1", "platform")).toBeUndefined();
+  });
+
+  it("works only for the platform that made it", async () => {
+    await createSetupLink(db, {
+      organizationId,
+      tokenHash: "token-2",
+      expiresAt: later(),
+      createdByClient: "platform",
+    });
+    expect(await redeemSetupLink(db, "token-2", "session-3", "another")).toBeUndefined();
+    expect(await redeemSetupLink(db, "token-2", "session-3", "platform")).toBeDefined();
+    expect(await setupSession(db, "session-3", "another")).toBeUndefined();
+  });
+
+  it("ends every link of its organization, and the sessions they started", async () => {
+    for (const tokenHash of ["a", "b"]) {
+      await createSetupLink(db, {
+        organizationId,
+        tokenHash,
+        expiresAt: later(),
+        createdByClient: "platform",
+      });
+    }
+    await redeemSetupLink(db, "a", "session-a", "platform");
+    expect(await endOrganizationSetupLinks(db, organizationId)).toBe(2);
+    expect(await setupSession(db, "session-a", "platform")).toBeUndefined();
+    expect(await usableSetupLink(db, "b")).toBeUndefined();
+    expect(await endOrganizationSetupLinks(db, organizationId)).toBe(0);
   });
 
   it("is no use once expired, or once its organization is gone", async () => {
@@ -82,7 +114,7 @@ describe("setup links", () => {
       createdByClient: "platform",
     });
     expect(await usableSetupLink(db, "old")).toBeUndefined();
-    expect(await redeemSetupLink(db, "old", "s")).toBeUndefined();
+    expect(await redeemSetupLink(db, "old", "s", "platform")).toBeUndefined();
 
     await createSetupLink(db, {
       organizationId,
@@ -90,9 +122,9 @@ describe("setup links", () => {
       expiresAt: later(),
       createdByClient: "platform",
     });
-    await redeemSetupLink(db, "fresh", "fresh-session");
+    await redeemSetupLink(db, "fresh", "fresh-session", "platform");
     await db.execute(sql`delete from organizations`);
-    expect(await setupSession(db, "fresh-session")).toBeUndefined();
+    expect(await setupSession(db, "fresh-session", "platform")).toBeUndefined();
   });
 });
 
@@ -107,6 +139,46 @@ describe("a provider added from a setup link", () => {
     organizationId = made.id;
     await markOrganizationDomainsVerified(db, organizationId, ["acme.example"]);
     await setOrganizationRequireSso(db, organizationId, true);
+  });
+
+  const acmeProvider = {
+    providerId: "acme",
+    issuer: "https://login.acme.example",
+    name: "Acme",
+    oidcConfig: '{"clientId":"acme"}',
+    samlConfig: null,
+  };
+
+  async function testUntil(): Promise<Date | null | undefined> {
+    const [row] = await db
+      .select({ testUntil: ssoProviders.testUntil })
+      .from(ssoProviders)
+      .where(eq(ssoProviders.providerId, "acme"));
+    return row?.testUntil;
+  }
+
+  it("ends its test, and is the admins' from then on, when an admin turns it off during one", async () => {
+    await addOrganizationSsoProvider(db, organizationId, acmeProvider);
+    expect(await startSsoProviderTest(db, "acme", new Date(Date.now() + 60_000))).toBe(true);
+    expect(await updateSsoProvider(db, "acme", { disabled: true })).toBe(true);
+    expect(await testUntil()).toBeNull();
+    expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(false);
+  });
+
+  it("stays the setup's when an admin saves it off outside a test", async () => {
+    await addOrganizationSsoProvider(db, organizationId, acmeProvider);
+    expect(await updateSsoProvider(db, "acme", { name: "Acme Inc", disabled: true })).toBe(true);
+    expect(await ssoProviderAwaitsSetup(db, "acme")).toBe(true);
+  });
+
+  it("loses its proof when its organization has no domains left", async () => {
+    await addOrganizationSsoProvider(db, organizationId, acmeProvider);
+    expect(await setOrganizationDomains(db, organizationId, [])).toBe("updated");
+    const [row] = await db
+      .select({ domainVerified: ssoProviders.domainVerified })
+      .from(ssoProviders)
+      .where(eq(ssoProviders.providerId, "acme"));
+    expect(row).toEqual({ domainVerified: false });
   });
 
   it("starts off, with its organization's domains and setting, until it's tested and turned on", async () => {

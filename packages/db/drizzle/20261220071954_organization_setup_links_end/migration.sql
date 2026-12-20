@@ -1,0 +1,1 @@
+ALTER TYPE "organization_action_kind" ADD VALUE 'organization.setup_links_end' BEFORE 'organization.provider_add';

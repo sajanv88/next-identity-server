@@ -1,14 +1,15 @@
 // A deployment admin's side of organizations: choosing the platform's client, and the emergency
-// removal of a domain claim.
+// removal of a domain claim or of an organization's setup links.
 import {
   createOrganization,
+  createSetupLink,
   getOrganization,
   listOrganizationActions,
   markOrganizationDomainsVerified,
 } from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createHarness } from "@/shared/auth/test-harness";
-import { choosePlatform, removeDomainClaim } from "./server/organizations";
+import { choosePlatform, endSetupLinks, removeDomainClaim } from "./server/organizations";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 
@@ -50,6 +51,23 @@ describe("removing a domain claim", () => {
     expect(await listOrganizationActions(h.database, organizationId)).toMatchObject([
       { action: "organization.domain_remove", actorName: "Ops", detail: "acme.example" },
     ]);
+  });
+
+  it("ends the organization's setup links, and records how many were live", async () => {
+    await createSetupLink(h.database, {
+      organizationId,
+      tokenHash: "link-1",
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      createdByClient: "platform",
+    });
+    const deps = { db: h.database, actorUserId: adminId };
+    expect(await endSetupLinks(deps, organizationId)).toEqual({ ended: 1 });
+    expect(await endSetupLinks(deps, organizationId)).toEqual({ ended: 0 });
+    expect((await listOrganizationActions(h.database, organizationId))[0]).toMatchObject({
+      action: "organization.setup_links_end",
+      actorName: "Ops",
+      detail: "0",
+    });
   });
 });
 

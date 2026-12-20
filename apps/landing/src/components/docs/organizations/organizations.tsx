@@ -163,6 +163,7 @@ export function OrganizationsGuide() {
                 A setup link
               </a>,
             ],
+            [<C key="c">POST /:id/setup-link/end</C>, "Ends its setup links and setup sessions"],
             [
               <C key="c">POST /:id/delete</C>,
               "Deletes it, with its company sign-in and the accounts that came only through it",
@@ -230,7 +231,16 @@ export function OrganizationsGuide() {
           </Step>
         </Steps>
         <p className="article__text">
-          A link never turns back on a provider the server's admins turned off.
+          A link never turns back on a provider the server's admins turned off, and an admin who
+          turns one off during its test ends the test. To stop a setup, the platform calls{" "}
+          <C>POST /:id/setup-link/end</C>, or an admin presses <strong>End setup links</strong> on{" "}
+          <C>/admin/organizations</C>: every link and setup session of the organization stops
+          working. Links also stop when the platform's client changes, and a deleted organization's
+          id is never given out again.
+        </p>
+        <p className="article__text">
+          An organization's identity provider signs in only addresses at its proven domains, and
+          never a server admin, whose own second factor it would skip.
         </p>
       </Section>
 
@@ -340,7 +350,7 @@ export function OrganizationsGuide() {
             ],
             [
               <C key="c">POST /:id/accounts/disable</C>,
-              "Disables the account, until a date within a year or until enabled",
+              "Disables the account, until a date within a year or until enabled; not over someone else's disable (disabled_elsewhere)",
             ],
             [
               <C key="c">POST /:id/accounts/enable</C>,

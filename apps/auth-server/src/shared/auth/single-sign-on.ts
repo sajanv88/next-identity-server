@@ -32,6 +32,8 @@ export const SSO_PROVIDER_FIELDS = {
 export const SSO_REFUSALS = {
   disabled: "sso_provider_disabled",
   notProvisioned: "sso_account_not_provisioned",
+  outsideDomain: "sso_email_outside_domain",
+  adminAccount: "sso_admin_account",
 } as const;
 
 /**
@@ -58,7 +60,20 @@ const EndSessionsSchema = v.object({
   providerId: v.pipe(v.string(), v.regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "must be a provider id")),
 });
 
-type ProviderRow = { disabled?: boolean; allowSignUp?: boolean; testUntil?: Date | null };
+type ProviderRow = {
+  disabled?: boolean;
+  allowSignUp?: boolean;
+  testUntil?: Date | null;
+  domain?: string;
+  domainVerified?: boolean;
+};
+
+/** Whether the provider speaks for the address: one at a domain it proved, or below one. */
+export function providerVouchesFor(provider: ProviderRow, email: string): boolean {
+  return (
+    provider.domainVerified === true && emailInSsoDomains(email, ssoDomains(provider.domain ?? ""))
+  );
+}
 
 /**
  * Whether the provider may sign someone in now: when it's on, or while its organization's admin
@@ -70,9 +85,10 @@ export function providerSignsIn(provider: ProviderRow, now = new Date()): boolea
 }
 
 /**
- * Company identity providers, over SAML 2.0 or OpenID Connect, added by admins only. A provider
- * signs nobody in until its domain is verified, nor while it's disabled, and creates accounts
- * only when it's allowed to. SAML is stricter than the plugin's defaults: timestamps required,
+ * Company identity providers, over SAML 2.0 or OpenID Connect. A provider signs nobody in until
+ * its domain is verified, nor while it's disabled, signs in only addresses at its verified
+ * domains, never a server admin (whose second factor it would skip), and creates accounts only
+ * when it's allowed to. SAML is stricter than the plugin's defaults: timestamps required,
  * two minutes of clock skew, no SHA-1, and only sign-ins this server started.
  */
 export function singleSignOn({
@@ -101,21 +117,25 @@ export function singleSignOn({
       if (!provider || !providerSignsIn(provider)) {
         return { action: "reject", code: SSO_REFUSALS.disabled };
       }
-      if (provider.allowSignUp !== false) return { action: "continue" };
-      const account = await adapter.findOne({
+      const email = input.providerUser.email.trim().toLowerCase();
+      if (!providerVouchesFor(provider, email)) {
+        return { action: "reject", code: SSO_REFUSALS.outsideDomain };
+      }
+      const account = await adapter.findOne<{ userId: string }>({
         model: "account",
         where: [
           { field: "providerId", value: input.providerId },
           { field: "accountId", value: input.accountKey.accountId },
         ],
       });
-      const user =
-        account ??
-        (await adapter.findOne({
-          model: "user",
-          where: [{ field: "email", value: input.providerUser.email.toLowerCase() }],
-        }));
-      return user
+      const user = await adapter.findOne<{ role?: string | null }>({
+        model: "user",
+        where: account
+          ? [{ field: "id", value: account.userId }]
+          : [{ field: "email", value: email }],
+      });
+      if (user?.role === "admin") return { action: "reject", code: SSO_REFUSALS.adminAccount };
+      return user || provider.allowSignUp !== false
         ? { action: "continue" }
         : { action: "reject", code: SSO_REFUSALS.notProvisioned };
     },

@@ -314,6 +314,14 @@ describe("organization API", () => {
       { token_hash: expect.stringMatching(/^[0-9a-f]{64}$/), acting_user: "ops-3" },
     ]);
     expect((await call("POST", `/${randomUUID()}/setup-link`, platform)).status).toBe(404);
+
+    // Ended, the link and any session it started are no use.
+    expect((await call("POST", `/${acme}/setup-link/end`, platform)).body).toEqual({ ended: 1 });
+    const { rows: live } = await h.sql(
+      "select count(*)::int as n from organization_setup_links where organization_id = $1 and expires_at > now()",
+      [acme],
+    );
+    expect(live).toEqual([{ n: 0 }]);
   });
 
   it("sees only its own organizations", async () => {
@@ -326,11 +334,12 @@ describe("organization API", () => {
 
   it("lists and finds the accounts it manages, and no one else", async () => {
     const list = await call("GET", `/${acme}/accounts`, platform);
-    expect(list.body.accounts.map((a: { email: string }) => a.email).sort()).toEqual([
-      "ada@acme.example",
-      "eu@eu.acme.example",
-    ]);
-    expect(list.body).toMatchObject({ page: 1, pageCount: 1, total: 2 });
+    // Never an admin's, though eu@eu.acme.example is at its domain.
+    expect(list.body.accounts.map((a: { email: string }) => a.email)).toEqual(["ada@acme.example"]);
+    expect(list.body).toMatchObject({ page: 1, pageCount: 1, total: 1 });
+    expect(
+      (await call("GET", `/${acme}/accounts/lookup?email=eu%40eu.acme.example`, platform)).status,
+    ).toBe(404);
     expect(
       (await call("GET", `/${acme}/accounts/lookup?email=ADA%40acme.example`, platform)).body
         .account,
@@ -398,6 +407,13 @@ describe("organization API", () => {
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
     );
+    // Nor shorten it, or make it its own to lift.
+    expect(
+      await call("POST", `/${acme}/accounts/disable`, platform, {
+        userId: ada,
+        until: new Date(Date.now() + 60_000).toISOString(),
+      }),
+    ).toMatchObject({ status: 409, body: { error: "disabled_elsewhere" } });
     await h.sql("update users set banned = false where id = $1", [ada]);
 
     expect(
@@ -435,9 +451,14 @@ describe("organization API", () => {
       "organization.require_two_factor",
       "organization.require_two_factor",
       "organization.setup_link",
+      "organization.setup_links_end",
       "organization.domains",
       "organization.delete",
     ]);
+    // A deleted organization's id isn't given out again: an old DNS record would prove it.
+    expect(
+      await call("POST", "", platform, { id: acme, name: "Acme", domains: ["acme.example"] }),
+    ).toMatchObject({ status: 409, body: { error: "exists" } });
   });
 
   it("can't be asked for by a person's sign-in", async () => {

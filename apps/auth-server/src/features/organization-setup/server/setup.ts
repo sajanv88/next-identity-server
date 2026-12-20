@@ -48,23 +48,42 @@ export type SetupDeps = {
 export type { SetupTarget };
 
 /** Who the link is for, while it can still be used. Looking doesn't use it. */
-export function linkTarget(db: Executor, token: string): Promise<SetupTarget | undefined> {
-  return usableSetupLink(db, hashSetupSecret(token));
+export async function linkTarget(
+  db: Executor,
+  token: string,
+  platformClientId: string | null,
+): Promise<SetupTarget | undefined> {
+  const target = platformClientId ? await usableSetupLink(db, hashSetupSecret(token)) : undefined;
+  return target?.createdByClient === platformClientId ? target : undefined;
 }
 
 /** Uses the link: a new setup session's secret, for this browser's cookie, until it expires. */
 export async function useLink(
   db: Executor,
   token: string,
+  platformClientId: string | null,
 ): Promise<{ secret: string; expiresAt: Date } | undefined> {
+  if (!platformClientId) return undefined;
   const secret = newSetupSecret("nss");
-  const used = await redeemSetupLink(db, hashSetupSecret(token), hashSetupSecret(secret));
+  const used = await redeemSetupLink(
+    db,
+    hashSetupSecret(token),
+    hashSetupSecret(secret),
+    platformClientId,
+  );
   return used && { secret, expiresAt: used.expiresAt };
 }
 
-/** The organization a setup session's secret is for, while it lasts. */
-export function sessionTarget(db: Executor, secret: string): Promise<SetupTarget | undefined> {
-  return setupSession(db, hashSetupSecret(secret));
+/**
+ * The organization a setup session's secret is for, while it lasts and the platform that made
+ * its link is still the platform.
+ */
+export async function sessionTarget(
+  db: Executor,
+  secret: string,
+  platformClientId: string | null,
+): Promise<SetupTarget | undefined> {
+  return platformClientId ? setupSession(db, hashSetupSecret(secret), platformClientId) : undefined;
 }
 
 export type SetupProvider = {

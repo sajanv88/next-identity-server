@@ -24,12 +24,18 @@ const METHODS_BY_PATH: Record<string, string[]> = {
 };
 
 /**
- * The methods a new session gets from the request creating it. A session that replaces this
- * browser's own (a password change, two-factor turned on) keeps what that one had proven.
+ * The methods a new session for `userId` gets from the request creating it. A session that
+ * replaces this browser's own for the same person (a password change, two-factor turned on)
+ * keeps what that one had proven; another person's proves nothing for this one.
  */
-export function authMethodsOf(ctx: GenericEndpointContext | null): string | undefined {
-  const previous = (ctx?.context.session?.session as { authMethods?: unknown } | undefined)
-    ?.authMethods;
+export function authMethodsOf(
+  ctx: GenericEndpointContext | null,
+  userId: string,
+): string | undefined {
+  const current = ctx?.context.session?.session as
+    | { userId?: unknown; authMethods?: unknown }
+    | undefined;
+  const previous = current?.userId === userId ? current.authMethods : undefined;
   const methods = new Set([
     ...(typeof previous === "string" ? previous.split(" ").filter(Boolean) : []),
     ...(METHODS_BY_PATH[ctx?.path ?? ""] ?? []),

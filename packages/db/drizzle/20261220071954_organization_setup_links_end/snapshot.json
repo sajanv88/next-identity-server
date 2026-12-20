@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e856e450-8052-47c3-8633-801871121db3",
+  "prevIds": [
+    "f43371f3-4dd5-489f-9283-8bcb6412d111"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "organization_action_kind"
+      ],
+      "writes": [
+        "s|enum|public.organization_action_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"organization_action_kind\"]",
+      "set": {
+        "values": [
+          "organization.create",
+          "organization.rename",
+          "organization.domains",
+          "organization.domains_verified",
+          "organization.domain_remove",
+          "organization.delete",
+          "organization.platform_change",
+          "organization.require_sso",
+          "organization.require_two_factor",
+          "organization.setup_link",
+          "organization.setup_links_end",
+          "organization.provider_add",
+          "organization.provider_on"
+        ]
+      }
+    }
+  ]
+}

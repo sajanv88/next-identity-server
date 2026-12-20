@@ -36,11 +36,14 @@ export function ssoDomains(domain: string): string[] {
     .filter((item) => item !== "");
 }
 
-/** Whether an address is at one of the domains or below one, as the plugin matches them. */
+/**
+ * Whether an address is at one of the domains or below one, as the plugin matches them. One
+ * `@` only: the plugin reads the host after the first, so `a@x.com@y.com` is no one's.
+ */
 export function emailInSsoDomains(email: string, domains: readonly string[]): boolean {
-  const at = email.lastIndexOf("@");
-  if (at < 0) return false;
-  const host = email.slice(at + 1).toLowerCase();
+  const parts = email.split("@");
+  if (parts.length !== 2 || !parts[0]) return false;
+  const host = (parts[1] ?? "").toLowerCase();
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }
 
@@ -159,6 +162,14 @@ export async function updateSsoProvider(
       ...changes,
       ...(changes.disabled === false
         ? { enabledAt: sql`coalesce(${ssoProviders.enabledAt}, now())` }
+        : {}),
+      // Off by an admin ends a test sign-in window, and one that was under test is the admins'
+      // from then on: its setup link can't test it or turn it on again.
+      ...(changes.disabled === true
+        ? {
+            testUntil: null,
+            addedFromSetup: sql`${ssoProviders.addedFromSetup} and not coalesce(${ssoProviders.testUntil} > now(), false)`,
+          }
         : {}),
     })
     .where(eq(ssoProviders.providerId, providerId))
