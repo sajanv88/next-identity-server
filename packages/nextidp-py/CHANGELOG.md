@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - `Organizations.end_setup_links(organization_id)` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live.
 - `prompt=create` is passed on, and `sign_in_path(prompt="create")` adds it: sign-up first, for an invitation to someone who may have no account yet.

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - `organizations.endSetupLinks(id)` ends every setup link an organization was given, and the
   setup sessions they started (`POST /:id/setup-link/end`). It returns how many were live.
