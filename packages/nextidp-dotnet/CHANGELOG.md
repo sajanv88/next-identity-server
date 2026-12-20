@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `INextIdpOrganizations.EndSetupLinksAsync` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live. An implementation of `INextIdpOrganizations` outside nextidp needs it too.
 - `prompt=create` is passed on: sign-up first, for an invitation to someone who may have no account yet.
