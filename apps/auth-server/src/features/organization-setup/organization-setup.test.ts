@@ -211,6 +211,12 @@ describe("an organization's setup link", () => {
       "select s.expires_at <= p.test_until as within from sessions s join sso_providers p on p.provider_id = s.sso_provider_id where p.provider_id = 'acme'",
     );
     expect(rows).toEqual([{ within: true }]);
+    // Using it doesn't stretch it to the usual week: Better Auth would, as it's near its end.
+    expect((await browser.request("GET", "/api/auth/get-session")).status).toBe(200);
+    const { rows: used } = await h.sql(
+      "select s.expires_at <= p.test_until as within from sessions s join sso_providers p on p.provider_id = s.sso_provider_id where p.provider_id = 'acme'",
+    );
+    expect(used).toEqual([{ within: true }]);
 
     expect(await turnOn(deps, target, "acme")).toEqual({ ok: true });
     expect(await setRequireSso(deps, target, true)).toEqual({ ok: true });

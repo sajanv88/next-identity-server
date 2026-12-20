@@ -248,6 +248,23 @@ async function testWindowEnd(
 }
 
 /**
+ * A session update never takes a test sign-in's session past its window. Better Auth extends a
+ * session on use once it's within a day of its usual end, and a test's always is, so its first
+ * use would make it last the usual week. It reads the session being refreshed, which Better
+ * Auth puts on the request's context first.
+ */
+export async function capTestSessionUpdate(
+  data: Record<string, unknown>,
+  ctx: GenericEndpointContext | null,
+) {
+  if (!ctx || !(data.expiresAt instanceof Date)) return undefined;
+  const current = ctx.context.session?.session as { ssoProviderId?: unknown } | undefined;
+  if (typeof current?.ssoProviderId !== "string") return undefined;
+  const capped = await testWindowEnd(ctx, current.ssoProviderId, data);
+  return capped.expiresAt ? { data: { ...data, ...capped } } : undefined;
+}
+
+/**
  * Every new session: one that came through a provider records which, for the two-factor policy
  * and for ending its sessions; any other is refused for someone at an enforced provider's
  * domain, admins excepted, so an IdP outage can't lock out the people who'd fix it. It runs

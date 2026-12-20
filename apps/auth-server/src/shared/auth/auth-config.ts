@@ -41,6 +41,7 @@ import { organizationApi } from "./organization-api";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
 import {
+  capTestSessionUpdate,
   SSO_UNUSED_PATHS,
   singleSignOn,
   ssoProviderSessionEnding,
@@ -259,6 +260,9 @@ export function createAuth({
             const data = (await ssoSessionPolicy(session, context))?.data ?? session;
             return { data: { ...data, authMethods: authMethodsOf(context, session.userId) } };
           },
+        },
+        update: {
+          before: async (data, context) => capTestSessionUpdate(data, context),
         },
       },
       // Reads nothing: it runs inside the sign-up's transaction.
