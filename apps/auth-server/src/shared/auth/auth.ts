@@ -69,6 +69,14 @@ export function getTwoFactorPolicy(): Promise<TwoFactorPolicy> {
  * The app's Better Auth instance, created on first use. Not at import: `next build` loads route
  * modules, and must never need runtime secrets or a database.
  */
+/**
+ * Ends the sessions an organization's policies no longer allow, after a change that tightened
+ * them: through Better Auth, so apps get back-channel logout.
+ */
+export async function endOrganizationPolicySessions(organizationId: string): Promise<void> {
+  await getAuth().api.endOrganizationPolicySessions({ body: { organizationId } });
+}
+
 export function getAuth(): Auth {
   if (!instance) {
     const settings = env();

@@ -51,6 +51,8 @@ export function ssoProviderPath(providerId: string) {
 export type SsoAdminDeps = {
   call: AuthCaller;
   db: Executor;
+  /** Ends the sessions an organization's policies no longer allow, once they've tightened. */
+  endPolicySessions: (organizationId: string) => Promise<unknown>;
   env: Pick<ServerEnv, "betterAuthUrl" | "betterAuthSecret" | "isProduction">;
   fetchIdp?: IdpFetch;
   resolveTxt?: (name: string) => Promise<string[][]>;
@@ -449,7 +451,7 @@ function storedIdp(config: Record<string, unknown>): SamlIdp | undefined {
 
 /** Checks the records of the provider's organization's unverified domains, and marks those found. */
 export async function verifyProviderDomains(
-  deps: Pick<SsoAdminDeps, "db" | "env" | "resolveTxt">,
+  deps: Pick<SsoAdminDeps, "db" | "env" | "resolveTxt" | "endPolicySessions">,
   providerId: string,
 ): Promise<SsoResult<{ missing: string[] }>> {
   const organizationId = await organizationOfProvider(deps.db, providerId);
@@ -463,7 +465,9 @@ export async function verifyProviderDomains(
       },
       organizationId,
     ));
-  return checked ? { ok: true, missing: checked.missing } : { ok: false, problem: "not-found" };
+  if (!checked) return { ok: false, problem: "not-found" };
+  await deps.endPolicySessions(organizationId);
+  return { ok: true, missing: checked.missing };
 }
 
 /**
@@ -472,7 +476,7 @@ export async function verifyProviderDomains(
  * platform sets them, so they're left as they are.
  */
 export async function updateProviderSettings(
-  deps: Pick<SsoAdminDeps, "db" | "call"> & { actorUserId: string },
+  deps: Pick<SsoAdminDeps, "db" | "call" | "endPolicySessions"> & { actorUserId: string },
   input: ProviderSettingsInput,
 ): Promise<SsoResult> {
   const updated = await updateSsoProvider(deps.db, input.providerId, {
@@ -508,6 +512,7 @@ export async function updateProviderSettings(
   if (!input.enabled && !(await endProviderSessions(deps.call, input.providerId))) {
     return { ok: false, problem: "sessions-not-ended" };
   }
+  if (organizationId) await deps.endPolicySessions(organizationId);
   return { ok: true };
 }
 

@@ -100,6 +100,7 @@ describe("managing providers", () => {
       call: admin.caller(),
       db: h.database,
       env: h.env,
+      endPolicySessions: h.endPolicySessions,
       fetchIdp: discovery,
       resolveTxt: async (name) => txt.get(name) ?? [],
     };
@@ -246,8 +247,10 @@ describe("managing providers", () => {
         },
       ),
     ).toEqual({ ok: true });
+    // Its own session ends with the provider, and the other one with the organization now
+    // requiring two-factor, which Pat doesn't have.
     const { rows } = await h.sql("select token from sessions where user_id = $1", [userId]);
-    expect(rows).toEqual([{ token: "t2" }]);
+    expect(rows).toEqual([]);
     const { rows: provider } = await h.sql(
       "select name, disabled, enforced, allow_sign_up from sso_providers where provider_id = 'acme'",
     );
@@ -330,7 +333,12 @@ describe("SAML providers", () => {
     await h.sql("update users set role = 'admin', email_verified = true where email = $1", [email]);
     const admin = h.browser("203.0.113.91");
     await admin.request("POST", "/api/auth/sign-in/email", { json: { email, password } });
-    deps = { call: admin.caller(), db: h.database, env: h.env };
+    deps = {
+      call: admin.caller(),
+      db: h.database,
+      env: h.env,
+      endPolicySessions: h.endPolicySessions,
+    };
   });
 
   it("reads an identity provider's metadata, and refuses what isn't usable", async () => {
@@ -457,7 +465,13 @@ describe("a provider added from a setup link", () => {
     await h.sql("update users set role = 'admin', email_verified = true where email = $1", [email]);
     const admin = h.browser("203.0.113.91");
     await admin.request("POST", "/api/auth/sign-in/email", { json: { email, password } });
-    deps = { call: admin.caller(), db: h.database, env: h.env, fetchIdp: discovery };
+    deps = {
+      call: admin.caller(),
+      db: h.database,
+      env: h.env,
+      endPolicySessions: h.endPolicySessions,
+      fetchIdp: discovery,
+    };
     const made = await createOrganization(h.database, {
       name: "Setup",
       createdByClient: "platform",

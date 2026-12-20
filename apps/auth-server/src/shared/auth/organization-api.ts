@@ -58,7 +58,7 @@ import { organizationDomainRecord, verifyOrganizationDomains } from "./organizat
 import type { PlatformClient } from "./platform-client";
 import { type EndpointContext, parse, refuse, serviceCaller } from "./service-api";
 import { hashSetupSecret, newSetupSecret, SETUP_LINK_HOURS, setupLinkUrl } from "./setup-links";
-import { endProviderSessions } from "./single-sign-on";
+import { endPolicySessions, endProviderSessions } from "./single-sign-on";
 import type { TwoFactorDomains } from "./two-factor-domains";
 import { twoFactorRequired } from "./two-factor-policy";
 
@@ -351,6 +351,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             requireTwoFactor ? "on" : "off",
           );
         }
+        if (requireSso || requireTwoFactor) await endPolicySessions(ctx, database, organization.id);
         return ctx.json({ organization: await fresh(organization.id) });
       }),
 
@@ -413,6 +414,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
               who,
               newly.map((d) => d.domain).join(","),
             );
+            await endPolicySessions(ctx, database, organization.id);
           }
           return ctx.json({ organization: after, missing: checked?.missing ?? [] });
         },
