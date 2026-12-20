@@ -111,6 +111,7 @@ export {
   recordOrganizationAction,
   removeOrganizationDomain,
   renameOrganization,
+  sessionsOutsideOrganizationPolicy,
   setOrganizationDomains,
   setOrganizationRequireSso,
   setOrganizationRequireTwoFactor,

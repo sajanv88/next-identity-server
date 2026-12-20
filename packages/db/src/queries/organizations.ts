@@ -3,11 +3,15 @@ import {
   count,
   desc,
   eq,
+  ilike,
   inArray,
   isNotNull,
   isNull,
   ne,
   notInArray,
+  or,
+  type SQL,
+  sql,
   TransactionRollbackError,
 } from "drizzle-orm";
 import type { Executor } from "../executor";
@@ -18,6 +22,7 @@ import {
   organizationDomains,
   organizationSettings,
   organizations,
+  sessions,
   ssoProviders,
   users,
 } from "../schema";
@@ -366,6 +371,51 @@ export async function organizationIdUsedBefore(db: Executor, id: string): Promis
     .where(eq(organizationActions.organizationId, id))
     .limit(1);
   return row !== undefined;
+}
+
+/** A LIKE pattern for addresses that end with `suffix`, with LIKE's own wildcards taken literally. */
+function endingWith(suffix: string): string {
+  return `%${suffix.replace(/[\\%_]/g, (c) => `\\${c}`)}`;
+}
+
+/**
+ * The sessions of the organization's managed accounts (at its verified domains, never an
+ * admin's) that its policies don't allow any more: any but a company sign-in while it requires
+ * SSO and has a provider on, and any but a company sign-in for someone without two-factor while
+ * it requires two-factor. For ending them once a policy tightens; a new session is refused or
+ * held at sign-in already.
+ */
+export async function sessionsOutsideOrganizationPolicy(
+  db: Executor,
+  organizationId: string,
+): Promise<{ token: string; userId: string }[]> {
+  const organization = await getOrganization(db, organizationId);
+  if (!organization) return [];
+  const domains = organization.domains.filter((d) => d.verified).map((d) => d.domain);
+  const ssoRequired =
+    organization.requireSso && organization.providers.some((provider) => !provider.disabled);
+  const policies: SQL[] = [
+    ...(ssoRequired ? [sql`true`] : []),
+    ...(organization.requireTwoFactor ? [eq(users.twoFactorEnabled, false)] : []),
+  ];
+  if (domains.length === 0 || policies.length === 0) return [];
+  return db
+    .select({ token: sessions.token, userId: sessions.userId })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(
+      and(
+        isNull(sessions.ssoProviderId),
+        sql`${users.role} is distinct from 'admin'`,
+        or(
+          ...domains.flatMap((domain) => [
+            ilike(users.email, endingWith(`@${domain}`)),
+            ilike(users.email, endingWith(`.${domain}`)),
+          ]),
+        ),
+        or(...policies),
+      ),
+    );
 }
 
 export async function getOrganization(
