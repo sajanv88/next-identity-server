@@ -3,6 +3,7 @@
 // Better Auth or a plugin writes, these fail here instead of on the first request in the app.
 
 import { oauthProvider } from "@better-auth/oauth-provider";
+import { passkey } from "@better-auth/passkey";
 import { sso } from "@better-auth/sso";
 import { betterAuth } from "better-auth";
 import { admin, jwt, magicLink, twoFactor } from "better-auth/plugins";
@@ -14,6 +15,7 @@ import { getUserSecurityByEmail } from "./queries/users";
 import {
   jwks,
   oauthClients,
+  passkeys,
   rateLimits,
   ssoProviders,
   twoFactors,
@@ -73,6 +75,7 @@ function createAuth(db: TestDb, sentLinks: string[]) {
         // As in local dev: plain http redirects only for the *.localtest.me demo hosts.
         allowInsecureRedirectUri: (url) => url.hostname.endsWith(".localtest.me"),
       }),
+      passkey({ rpID: "localhost", origin: baseURL }),
       sso({
         providersLimit: (user) => ((user as { role?: string }).role === "admin" ? 100 : 0),
         domainVerification: { enabled: true },
@@ -154,6 +157,42 @@ describe("Better Auth on the @repo/db schema", () => {
     expect(result.totpURI).toMatch(/^otpauth:\/\/totp\//);
     expect(await db.select().from(twoFactors)).toHaveLength(1);
     expect(await getUserSecurityByEmail(db, email)).toMatchObject({ twoFactorEnabled: false });
+  });
+
+  it("keeps passkeys in passkeys: a registration challenge, then list, rename and delete", async () => {
+    const options = await auth.api.generatePasskeyRegistrationOptions({
+      headers: new Headers({ cookie }),
+    });
+    expect(options.challenge).toBeTruthy();
+    const challenges = await db.select({ value: verifications.value }).from(verifications);
+    expect(challenges.some(({ value }) => value.includes(options.challenge))).toBe(true);
+
+    const ada = await getUserSecurityByEmail(db, email);
+    await db.insert(passkeys).values({
+      userId: ada?.id ?? "",
+      publicKey: "cHVibGljLWtleQ",
+      credentialID: "credential-1",
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: true,
+      aaguid: "fbfc3007-154e-4ecc-8c0b-6e020557d7bd",
+    });
+    const [listed] = await auth.api.listPasskeys({ headers: new Headers({ cookie }) });
+    expect(listed).toMatchObject({ credentialID: "credential-1", backedUp: true });
+
+    await auth.api.updatePasskey({
+      body: { id: listed?.id ?? "", name: "Laptop" },
+      headers: new Headers({ cookie }),
+    });
+    expect((await db.select({ name: passkeys.name }).from(passkeys))[0]).toEqual({
+      name: "Laptop",
+    });
+
+    await auth.api.deletePasskey({
+      body: { id: listed?.id ?? "" },
+      headers: new Headers({ cookie }),
+    });
+    expect(await db.select().from(passkeys)).toHaveLength(0);
   });
 
   it("stores a magic-link token in verifications", async () => {
@@ -312,9 +351,18 @@ describe("Better Auth on the @repo/db schema", () => {
       expect((await signIn(graceEmail)).status).toBe(200);
     });
 
-    it("removes a user", async () => {
+    it("removes a user, and their passkeys with them", async () => {
+      await db.insert(passkeys).values({
+        userId: grace,
+        publicKey: "cHVibGljLWtleQ",
+        credentialID: "credential-grace",
+        counter: 0,
+        deviceType: "singleDevice",
+        backedUp: false,
+      });
       await auth.api.removeUser({ body: { userId: grace }, headers: asAdmin() });
       expect(await getUserSecurityByEmail(db, graceEmail)).toBeUndefined();
+      expect(await db.select().from(passkeys).where(eq(passkeys.userId, grace))).toHaveLength(0);
     });
   });
 });
