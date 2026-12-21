@@ -479,6 +479,34 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // Passkeys (shared/auth/passkeys.ts): "true" turns on signing in with one and adding them on
+  // My profile. Off by default.
+  PASSKEYS: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(["true", "false"], 'must be "true" or "false"'), "false"),
+      v.transform((value) => value === "true"),
+    ),
+  ),
+  // The domain passkeys are bound to. Empty for the auth server's own host. It can't change once
+  // people have passkeys: every one of them stops working.
+  PASSKEY_RP_ID: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(
+        v.pipe(
+          v.string(),
+          v.toLowerCase(),
+          v.check(
+            (value) => value === "localhost" || HOSTNAME.test(value),
+            "must be a bare hostname: no scheme, port or path",
+          ),
+        ),
+      ),
+    ),
+  ),
   // English only by default. The Languages screen's choice wins over these.
   LOCALES: v.optional(
     v.pipe(
@@ -594,6 +622,8 @@ export type ServerEnv = {
   tokenLifetimes: TokenLifetimes;
   /** TWO_FACTOR_REQUIRED_FOR_ADMINS: every admin must have two-factor on. */
   twoFactorRequiredForAdmins: boolean;
+  /** PASSKEYS: on, with the domain passkeys are bound to (PASSKEY_RP_ID, else the host). */
+  passkeys: { rpId: string } | undefined;
   /** The product's name: APP_NAME, or "Next-Identity Server". */
   appName: string;
   locales: LocaleSettings;
@@ -684,6 +714,14 @@ const EnvSchema = v.pipe(
       const domain = env.COOKIE_DOMAIN.replace(/^\./, "");
       if (host !== domain && !host.endsWith(`.${domain}`)) {
         issue("COOKIE_DOMAIN", `must be a parent domain of the auth server's host (${host})`);
+      }
+    }
+    if (env.PASSKEY_RP_ID) {
+      const host = new URL(env.BETTER_AUTH_URL).hostname;
+      if (!env.PASSKEYS) issue("PASSKEY_RP_ID", "is set, but PASSKEYS isn't true");
+      const hostname = env.PASSKEY_RP_ID === "localhost" || HOSTNAME.test(env.PASSKEY_RP_ID);
+      if (hostname && host !== env.PASSKEY_RP_ID && !host.endsWith(`.${env.PASSKEY_RP_ID}`)) {
+        issue("PASSKEY_RP_ID", `must be the auth server's host (${host}) or a parent domain of it`);
       }
     }
     // Half a configuration would show a widget nothing checks, or check tokens no page sends.
@@ -841,6 +879,9 @@ const EnvSchema = v.pipe(
         refreshToken: env.REFRESH_TOKEN_LIFETIME,
       },
       twoFactorRequiredForAdmins: env.TWO_FACTOR_REQUIRED_FOR_ADMINS ?? false,
+      passkeys: env.PASSKEYS
+        ? { rpId: env.PASSKEY_RP_ID ?? new URL(env.BETTER_AUTH_URL).hostname }
+        : undefined,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,
       locales: localeSettingsFrom(env.LOCALES, env.DEFAULT_LOCALE),
       logoUrl: env.LOGO_URL,
