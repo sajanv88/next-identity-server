@@ -15,6 +15,7 @@ const METHODS_BY_PATH: Record<string, string[]> = {
   "/two-factor/verify-totp": TWO_FACTOR,
   "/two-factor/verify-otp": TWO_FACTOR,
   "/two-factor/verify-backup-code": ["pwd", "mfa"],
+  "/passkey/verify-authentication": ["pop", "mfa"],
   "/magic-link/verify": ["email"],
   "/verify-email": ["email"],
   "/callback/:id": ["fed"],

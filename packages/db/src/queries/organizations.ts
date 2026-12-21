@@ -381,9 +381,9 @@ function endingWith(suffix: string): string {
 /**
  * The sessions of the organization's managed accounts (at its verified domains, never an
  * admin's) that its policies don't allow any more: any but a company sign-in while it requires
- * SSO and has a provider on, and any but a company sign-in for someone without two-factor while
- * it requires two-factor. For ending them once a policy tightens; a new session is refused or
- * held at sign-in already.
+ * SSO and has a provider on, and any but a company sign-in or a passkey's (`mfa`) for someone
+ * without two-factor while it requires two-factor. For ending them once a policy tightens; a new
+ * session is refused or held at sign-in already.
  */
 export async function sessionsOutsideOrganizationPolicy(
   db: Executor,
@@ -396,7 +396,11 @@ export async function sessionsOutsideOrganizationPolicy(
     organization.requireSso && organization.providers.some((provider) => !provider.disabled);
   const policies: SQL[] = [
     ...(ssoRequired ? [sql`true`] : []),
-    ...(organization.requireTwoFactor ? [eq(users.twoFactorEnabled, false)] : []),
+    ...(organization.requireTwoFactor
+      ? [
+          sql`(${users.twoFactorEnabled} = false and ' ' || coalesce(${sessions.authMethods}, '') || ' ' not like '% mfa %')`,
+        ]
+      : []),
   ];
   if (domains.length === 0 || policies.length === 0) return [];
   return db
