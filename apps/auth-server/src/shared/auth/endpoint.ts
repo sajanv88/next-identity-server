@@ -9,6 +9,8 @@ import type { Auth } from "./auth-config";
 export type EndpointCall = {
   /** The endpoint under /api/auth, e.g. "/sign-in/email". */
   path: `/${string}`;
+  /** POST unless the endpoint only answers GET; a GET sends no body. */
+  method?: "GET" | "POST" | undefined;
   body?: Record<string, unknown>;
   /** The signed OIDC query the page was opened with: lets Better Auth continue the flow. */
   oauthQuery?: string | undefined;
@@ -52,8 +54,9 @@ export async function callEndpoint(
   context: RequestContext,
   call: EndpointCall,
 ): Promise<EndpointResult> {
+  const get = call.method === "GET";
   const headers = new Headers({
-    "content-type": "application/json",
+    ...(get ? {} : { "content-type": "application/json" }),
     accept: "application/json",
     // The request comes from this server's own form: the auth server's own origin.
     origin: baseUrl,
@@ -70,9 +73,9 @@ export async function callEndpoint(
   };
   const response = await auth.handler(
     new Request(`${baseUrl}/api/auth${call.path}`, {
-      method: "POST",
+      method: get ? "GET" : "POST",
       headers,
-      body: JSON.stringify(body),
+      ...(get ? {} : { body: JSON.stringify(body) }),
       redirect: "manual",
     }),
   );
