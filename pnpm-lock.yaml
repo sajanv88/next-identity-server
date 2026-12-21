@@ -254,6 +254,9 @@ catalogs:
     '@react-email/ui':
       specifier: 6.11.16
       version: 6.11.16
+    '@simplewebauthn/browser':
+      specifier: 13.3.0
+      version: 13.3.0
     '@tanstack/react-table':
       specifier: 9.3.1
       version: 9.3.1
@@ -476,6 +479,9 @@ importers:
       '@repo/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@simplewebauthn/browser':
+        specifier: 'catalog:'
+        version: 13.3.0
       '@tanstack/react-table':
         specifier: 'catalog:'
         version: 9.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
