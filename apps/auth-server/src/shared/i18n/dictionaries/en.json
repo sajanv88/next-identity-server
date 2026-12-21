@@ -99,7 +99,9 @@
     "wrongCurrentPassword": "That isn't your current password.",
     "tryAgain": "That didn't work. Try again in a moment.",
     "consentFailed": "Your answer didn't go through. Try again in a moment.",
-    "consentRetry": "Your answer didn't go through. Try again."
+    "consentRetry": "Your answer didn't go through. Try again.",
+    "passkeyUnknown": "This passkey isn't registered here. Sign in another way, then add it on My profile.",
+    "passkeyFailed": "We couldn't check that passkey. Try again."
   },
   "legal": {
     "signIn": {
@@ -130,7 +132,9 @@
     "submit": "Sign in",
     "submitting": "Signing in…",
     "unverifiedTitle": "Confirm your email first",
-    "unverifiedBody": "We sent a new link to {email}. Open it, then sign in."
+    "unverifiedBody": "We sent a new link to {email}. Open it, then sign in.",
+    "passkey": "Sign in with a passkey",
+    "passkeyWaiting": "Waiting for your passkey…"
   },
   "signUp": {
     "pageTitle": "Create an account",

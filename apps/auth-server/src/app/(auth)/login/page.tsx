@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { LoginScreen, loginPageContext } from "@/features/login";
+import { PasskeySignIn } from "@/features/passkey-sign-in";
 import { SocialSignIn, socialSignInPageContext } from "@/features/social-sign-in";
 import {
   companySignInChoice,
@@ -7,6 +8,7 @@ import {
   OrganizationSignIn,
   organizationSignInContext,
 } from "@/features/sso-sign-in";
+import { env } from "@/shared/config/env";
 import { getI18n } from "@/shared/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -25,10 +27,25 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   // unless a sign-in that went wrong has something to say first, or they chose their password.
   if (!social?.problem) await companySignInRedirect(context.oidcQuery, { passwordChosen });
   const organization = await organizationSignInContext(context.oidcQuery);
+  const { t } = await getI18n();
   return (
     <LoginScreen
       {...context}
       social={social ? <SocialSignIn {...social} /> : null}
+      passkey={
+        env().passkeys ? (
+          <PasskeySignIn
+            oidcQuery={context.oidcQuery}
+            returnTo={context.returnTo}
+            restartUrl={context.restartUrl}
+            t={{
+              passkey: t.login.passkey,
+              passkeyWaiting: t.login.passkeyWaiting,
+              failed: t.errors.passkeyFailed,
+            }}
+          />
+        ) : null
+      }
       organization={
         organization && {
           name: organization.name,

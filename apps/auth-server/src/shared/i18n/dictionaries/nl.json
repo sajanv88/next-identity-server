@@ -99,7 +99,9 @@
     "wrongCurrentPassword": "Dat is niet je huidige wachtwoord.",
     "tryAgain": "Dat is niet gelukt. Probeer het zo opnieuw.",
     "consentFailed": "Je antwoord is niet aangekomen. Probeer het zo opnieuw.",
-    "consentRetry": "Je antwoord is niet aangekomen. Probeer het opnieuw."
+    "consentRetry": "Je antwoord is niet aangekomen. Probeer het opnieuw.",
+    "passkeyUnknown": "Deze passkey is hier niet geregistreerd. Meld je op een andere manier aan en voeg hem toe bij Mijn profiel.",
+    "passkeyFailed": "We konden die passkey niet controleren. Probeer het opnieuw."
   },
   "legal": {
     "signIn": {
@@ -130,7 +132,9 @@
     "submit": "Inloggen",
     "submitting": "Bezig met inloggen…",
     "unverifiedTitle": "Bevestig eerst je e-mailadres",
-    "unverifiedBody": "We hebben een nieuwe link gestuurd naar {email}. Open die en log daarna in."
+    "unverifiedBody": "We hebben een nieuwe link gestuurd naar {email}. Open die en log daarna in.",
+    "passkey": "Aanmelden met een passkey",
+    "passkeyWaiting": "Wachten op je passkey…"
   },
   "signUp": {
     "pageTitle": "Account aanmaken",
