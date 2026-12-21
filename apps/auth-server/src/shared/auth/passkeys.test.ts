@@ -33,6 +33,17 @@ describe("passkeys", () => {
     return browser;
   }
 
+  async function currentSession(browser: Browser) {
+    const response = await browser.request("GET", "/api/auth/get-session");
+    const body = (await response.json()) as { session: { id: string }; user: { id: string } };
+    return { sessionId: body.session.id, userId: body.user.id };
+  }
+
+  /** What My profile's action does once the password is right. */
+  async function allowEnrollment(browser: Browser) {
+    await h.auth.api.allowPasskeyEnrollment({ body: await currentSession(browser) });
+  }
+
   /** My profile's Add a passkey: the options, the device, then the answer. */
   async function addPasskey(browser: Browser, device: Authenticator) {
     const options = await browser.request("GET", "/api/auth/passkey/generate-register-options");
@@ -62,6 +73,7 @@ describe("passkeys", () => {
   async function personWithPasskey(email: string) {
     const device = createAuthenticator({ origin: BASE_URL, rpId: RP_ID });
     const browser = await signedIn(email);
+    await allowEnrollment(browser);
     expect((await addPasskey(browser, device)).status).toBe(200);
     return device;
   }
@@ -82,6 +94,37 @@ describe("passkeys", () => {
   it("adds none without a session", async () => {
     const options = await fresh().request("GET", "/api/auth/passkey/generate-register-options");
     expect(options.status).toBe(401);
+  });
+
+  it("adds none on a session alone, without the server's go-ahead", async () => {
+    const browser = await signedIn("stolen@localtest.me");
+    const options = await browser.request("GET", "/api/auth/passkey/generate-register-options");
+    expect(options.status).toBe(403);
+    expect(await options.json()).toMatchObject({ code: "PASSKEY_ENROLLMENT_NOT_ALLOWED" });
+  });
+
+  it("adds one passkey per go-ahead, for that session only, within minutes", async () => {
+    const device = createAuthenticator({ origin: BASE_URL, rpId: RP_ID });
+    const browser = await signedIn("once@localtest.me");
+    await allowEnrollment(browser);
+    expect((await addPasskey(browser, device)).status).toBe(200);
+    const again = await browser.request("GET", "/api/auth/passkey/generate-register-options");
+    expect(again.status).toBe(403);
+
+    const other = fresh();
+    await other.request("POST", "/api/auth/sign-in/email", {
+      json: { email: "once@localtest.me", password },
+    });
+    await allowEnrollment(browser);
+    const elsewhere = await other.request("GET", "/api/auth/passkey/generate-register-options");
+    expect(elsewhere.status).toBe(403);
+
+    await h.sql(
+      "update verifications set expires_at = now() - interval '1 second' where value = (select id::text from users where email = $1)",
+      ["once@localtest.me"],
+    );
+    const late = await browser.request("GET", "/api/auth/passkey/generate-register-options");
+    expect(late.status).toBe(403);
   });
 
   it("refuses a challenge used twice", async () => {
