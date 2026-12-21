@@ -18,6 +18,7 @@ export type AuthFlow =
   | "auth.password_reset.request"
   | "auth.password_reset.complete"
   | "auth.magic_link.request"
+  | "auth.passkey.sign_in"
   | "auth.two_factor.verify"
   | "auth.two_factor.continue"
   | "auth.social.start"
