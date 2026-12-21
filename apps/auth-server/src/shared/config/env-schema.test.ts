@@ -532,6 +532,31 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("turns passkeys on only with PASSKEYS=true, bound to the host unless PASSKEY_RP_ID says", () => {
+    for (const PASSKEYS of [undefined, "", "false"]) {
+      const result = parseEnv({ ...valid, PASSKEYS });
+      expect(result.ok && result.env.passkeys).toBeUndefined();
+    }
+    const on = parseEnv({ ...valid, PASSKEYS: "true" });
+    expect(on.ok && on.env.passkeys).toEqual({ rpId: "auth.localtest.me" });
+    const parent = parseEnv({ ...valid, PASSKEYS: "true", PASSKEY_RP_ID: "LocalTest.me" });
+    expect(parent.ok && parent.env.passkeys).toEqual({ rpId: "localtest.me" });
+
+    expect(errorsFor({ ...valid, PASSKEYS: "yes" })).toEqual([
+      'PASSKEYS must be "true" or "false"',
+    ]);
+    expect(errorsFor({ ...valid, PASSKEYS: "true", PASSKEY_RP_ID: "example.com" })).toEqual([
+      "PASSKEY_RP_ID must be the auth server's host (auth.localtest.me) or a parent domain of it",
+    ]);
+    expect(
+      errorsFor({ ...valid, PASSKEYS: "true", PASSKEY_RP_ID: "https://localtest.me" }),
+    ).toEqual(["PASSKEY_RP_ID must be a bare hostname: no scheme, port or path"]);
+    // A typo in the flag must not leave a binding nobody uses.
+    expect(errorsFor({ ...valid, PASSKEY_RP_ID: "localtest.me" })).toEqual([
+      "PASSKEY_RP_ID is set, but PASSKEYS isn't true",
+    ]);
+  });
+
   it("offers English only unless LOCALES names more, each a language it ships", () => {
     const plain = parseEnv(valid);
     expect(plain.ok && plain.env.locales).toEqual({ enabled: ["en"], defaultLocale: "en" });
