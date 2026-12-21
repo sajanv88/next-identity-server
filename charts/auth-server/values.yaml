@@ -180,6 +180,12 @@ config:
   # to set it up first, before any other page or app. Admins can also require it of anyone
   # on the Users screens.
   TWO_FACTOR_REQUIRED_FOR_ADMINS: "false"
+  # "true": people can add passkeys on My profile and sign in with them. A passkey sign-in counts
+  # as two factors.
+  PASSKEYS: "false"
+  # The domain passkeys are bound to: the host of BETTER_AUTH_URL or a parent domain of it, empty
+  # for the host itself. It can't change once people have passkeys: every passkey stops working.
+  PASSKEY_RP_ID: ""
   # The languages people may see, of those the server ships (en, nl, ta), comma-separated, and
   # the one they see when nothing else picks one (one of LOCALES; empty for the first). Admins
   # change both on /admin/languages, which then wins. The translations other than English are
