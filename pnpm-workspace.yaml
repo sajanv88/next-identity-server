@@ -40,6 +40,7 @@ catalog:
   "@better-auth/cimd": 1.7.29
   "@better-auth/core": 1.7.29
   "@better-auth/oauth-provider": 1.7.29
+  "@better-auth/passkey": 1.7.29
   "@better-auth/sso": 1.7.29
   "@formatjs/intl-localematcher": 0.10.4
   "@peculiar/x509": 3.1.0
@@ -95,6 +96,11 @@ overrides:
   "miniflare>undici": 7.30.2
   "miniflare>sharp": 0.35.5
   "miniflare>ws": 8.23.1
+  # @simplewebauthn/server (the passkey plugin's) brings @peculiar/x509 1.x beside our 3.x. Both
+  # register their algorithms in tsyringe's container, one per copy of tsyringe, so a shared copy
+  # hands 3.x the 1.x classes and SAML request signing fails. Its own copy keeps them apart. Drop
+  # this when @simplewebauthn/server moves to @peculiar/x509 3.
+  "@peculiar/x509@1>tsyringe": 4.9.1
 
 # Install scripts are denied unless listed here (strictDepBuilds is on by default).
 # Review a package's script before setting it to true.
