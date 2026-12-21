@@ -86,8 +86,11 @@ export function LoginForm({
   returnTo,
   restartUrl,
   forgotPasswordHref,
+  passkeyAutofill,
   t,
 }: Pick<LoginContext, "oidcQuery" | "returnTo" | "restartUrl" | "forgotPasswordHref"> & {
+  /** The browser offers saved passkeys in the email field. */
+  passkeyAutofill?: boolean;
   t: LoginStrings;
 }) {
   const [state, action, pending] = useActionState(signInAction, INITIAL);
@@ -110,7 +113,7 @@ export function LoginForm({
           <Input
             type="email"
             name="email"
-            autoComplete="username"
+            autoComplete={passkeyAutofill ? "username webauthn" : "username"}
             inputMode="email"
             defaultValue={state.email}
           />
