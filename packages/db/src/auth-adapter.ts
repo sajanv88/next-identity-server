@@ -11,6 +11,7 @@ import {
   oauthConsents,
   oauthRefreshTokens,
   oauthResources,
+  passkeys,
   rateLimits,
   sessions,
   ssoProviders,
@@ -37,6 +38,7 @@ const authSchema = {
   oauthConsent: oauthConsents,
   oauthClientAssertion: oauthClientAssertions,
   ssoProvider: ssoProviders,
+  passkey: passkeys,
 };
 
 export type AuthAdapter = ReturnType<typeof drizzleAdapter>;
