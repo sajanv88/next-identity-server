@@ -8,6 +8,7 @@ export const relations = defineRelations(schema, (r) => ({
     sessions: r.many.sessions(),
     accounts: r.many.accounts(),
     twoFactors: r.many.twoFactors(),
+    passkeys: r.many.passkeys(),
     oauthClients: r.many.oauthClients(),
   },
   sessions: {
@@ -18,6 +19,9 @@ export const relations = defineRelations(schema, (r) => ({
   },
   twoFactors: {
     user: r.one.users({ from: r.twoFactors.userId, to: r.users.id, optional: false }),
+  },
+  passkeys: {
+    user: r.one.users({ from: r.passkeys.userId, to: r.users.id, optional: false }),
   },
   oauthClients: {
     owner: r.one.users({ from: r.oauthClients.userId, to: r.users.id }),
