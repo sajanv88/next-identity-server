@@ -17,7 +17,7 @@ async function addPasskey(page: Page, person: Person): Promise<void> {
   await dialog.getByLabel("Your password").fill(person.password);
   await dialog.getByRole("button", { name: "Continue" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(PASSKEY_NAME, { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(PASSKEY_NAME)).toBeVisible();
 }
 
 async function signOut(page: Page): Promise<void> {
@@ -116,7 +116,7 @@ When("I reset their two-factor authentication", async ({ page, world }) => {
 
 Then("my passkey is listed on my security page", async ({ page }) => {
   await page.goto("/account/security/passkeys");
-  await expect(page.getByText(PASSKEY_NAME, { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText(PASSKEY_NAME)).toBeVisible();
   await expect(page.getByText("Password and Passkey").filter({ visible: true })).toBeVisible();
 });
 
