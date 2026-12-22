@@ -408,6 +408,7 @@
     "cancel": "Annuleren",
     "addedToast": "Passkey toegevoegd",
     "unsupported": "Deze browser kan geen passkeys maken.",
+    "notAdded": "De passkey is niet toegevoegd. Heb je niet geannuleerd, dan weigerde je browser hem: controleer of de pagina geen certificaatwaarschuwing toont.",
     "rename": "Naam wijzigen",
     "renameTitle": "Naam van deze passkey wijzigen",
     "save": "Opslaan",

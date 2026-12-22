@@ -408,6 +408,7 @@
     "cancel": "Cancel",
     "addedToast": "Passkey added",
     "unsupported": "This browser can't create passkeys.",
+    "notAdded": "The passkey wasn't added. If you didn't cancel, your browser refused it: check the page has no certificate warning.",
     "rename": "Rename",
     "renameTitle": "Rename this passkey",
     "save": "Save",

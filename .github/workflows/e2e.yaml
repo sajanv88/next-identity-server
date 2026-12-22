@@ -61,6 +61,8 @@ jobs:
       MANAGEMENT_API: "true"
       # The organization API, with the operator console as the platform (16-organizations.feature).
       ORGANIZATION_API: "true"
+      # Passkeys, with Chromium's virtual authenticator as the device (18-passkeys.feature).
+      PASSKEYS: "true"
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
       EXAMPLE_PY_URL: http://py.localtest.me:3005
       UV_VERSION: "0.13.9"

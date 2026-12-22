@@ -62,8 +62,11 @@ function AddPanel({
     startRegistration({ optionsJSON: state.options })
       .then((response) => finishAddPasskeyAction({ response, name: state.name }))
       .then((result) => (result.ok ? onAdded() : onFailed(result.message)))
-      .catch((error: unknown) => onFailed(cancelled(error) ? "" : t.unsupported));
-  }, [state, onAdded, onFailed, t.unsupported]);
+      .catch((error: unknown) => {
+        console.error("The browser didn't create the passkey:", error);
+        onFailed(cancelled(error) ? t.notAdded : t.unsupported);
+      });
+  }, [state, onAdded, onFailed, t.notAdded, t.unsupported]);
 
   if (state.step === "device") {
     return (

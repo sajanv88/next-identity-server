@@ -69,6 +69,15 @@ pnpm dev
 
 In development, emails are printed in the terminal, links included.
 
+To try passkeys locally, the server needs https: browsers allow them only on https pages and on `localhost`. Set `PASSKEYS=true` and `BETTER_AUTH_URL=https://auth.localtest.me:3000` in `.env`, make a certificate for that name with the mkcert that Next.js installs the first time you run it with `--experimental-https`, and start the server with it:
+
+```powershell
+& "$env:LOCALAPPDATA\mkcert\mkcert-v1.4.4-windows-amd64.exe" -key-file apps/auth-server/certificates/auth.localtest.me-key.pem -cert-file apps/auth-server/certificates/auth.localtest.me.pem auth.localtest.me localhost 127.0.0.1
+pnpm dev --filter=auth-server -- --experimental-https --experimental-https-key certificates/auth.localtest.me-key.pem --experimental-https-cert certificates/auth.localtest.me.pem
+```
+
+On macOS the same binary is `~/Library/Caches/mkcert/mkcert-v1.4.4-darwin-arm64` (or `-amd64`), on Linux `~/.cache/mkcert/mkcert-v1.4.4-linux-amd64`. Next's own `--experimental-https` certificate names only `localhost`, and browsers refuse passkeys on a page with a certificate warning.
+
 ## Connect an app
 
 Register the app on **/admin/clients** first. Then an SDK does the rest in one call: the code flow with PKCE, the session cookie, refreshing tokens and signing out.
@@ -187,6 +196,7 @@ charts/auth-server       the Helm chart
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | config | Port 465 is TLS from the first byte; any other port must offer STARTTLS. The certificate is always verified. |
 | `SMTP_PASSWORD` | **secret** | The SMTP password or API token. |
 | `TWO_FACTOR_REQUIRED_FOR_ADMINS` | config | `true` makes every admin set up two-factor before anything else. |
+| `PASSKEYS`, `PASSKEY_RP_ID` | config | `true` lets people add passkeys on My profile and sign in with them. Passkeys are tied to the host of `BETTER_AUTH_URL` (or `PASSKEY_RP_ID`, a parent domain of it), so changing it later stops every passkey working. |
 | `LOCALES`, `DEFAULT_LOCALE` | config | The languages people may see, of those shipped (`en`, `nl`, `ta`), and the default; English only by default. Admins change them on **/admin/languages**. |
 | `APP_NAME`, `LOGO_URL` | config | Your product's name and a square logo (https), on every page and in the emails. |
 | `EMAIL_LOGO_URL` | config | The logo in the emails when `LOGO_URL` is an SVG, which Gmail and Outlook don't show. |
