@@ -56,7 +56,16 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // WebAuthn needs a secure context: https, or this plain-http origin marked as one.
+        launchOptions: { args: [`--unsafely-treat-insecure-origin-as-secure=${AUTH_URL}`] },
+      },
+    },
+  ],
   webServer: [
     server("auth-server", AUTH_URL),
     server("example-client", APP_URL),
