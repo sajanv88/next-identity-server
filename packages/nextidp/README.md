@@ -784,7 +784,7 @@ if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the compan
 | `signOut(id, userId)` | `organizations:accounts` | The account, signed out everywhere |
 | `disable(id, userId, { until?, reason? })` | `organizations:accounts` | The account, disabled until a date within a year or until enabled |
 | `enable(id, userId)` | `organizations:accounts` | The account; only a disable this organization made |
-| `resetTwoFactor(id, userId)` | `organizations:accounts` | The account, two-factor off |
+| `resetTwoFactor(id, userId)` | `organizations:accounts` | The account, two-factor off and its passkeys removed |
 
 Every change takes `{ actingUser }`, the platform's user who asked, at most 200 characters; the
 server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with

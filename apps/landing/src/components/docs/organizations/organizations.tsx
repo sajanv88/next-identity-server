@@ -317,7 +317,11 @@ export function OrganizationsGuide() {
           rows={[
             [<C key="v">pwd</C>, "A password"],
             [<C key="v">otp</C>, "A code from an authenticator app"],
-            [<C key="v">mfa</C>, "Two factors"],
+            [<C key="v">mfa</C>, "Two factors: a password and a code, or a passkey"],
+            [
+              <C key="v">pop</C>,
+              "A passkey: a key held on their device, unlocked with a fingerprint, face or PIN",
+            ],
             [<C key="v">fed</C>, "A company's identity provider, or a social sign-in"],
             [<C key="v">email</C>, "An emailed link: a sign-in link or a confirmation"],
           ]}
@@ -365,7 +369,7 @@ export function OrganizationsGuide() {
             ],
             [
               <C key="c">POST /:id/accounts/reset-two-factor</C>,
-              "Turns two-factor off, so they set it up again",
+              "Turns two-factor off and removes their passkeys, so they set it up again",
             ],
           ]}
         />
