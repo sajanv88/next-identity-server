@@ -408,6 +408,24 @@ describe("organization API", () => {
     ]);
   });
 
+  it("resets two-factor and removes passkeys of a managed account, and tells them", async () => {
+    const ada = id("ada@acme.example");
+    await h.sql(
+      "insert into passkeys (user_id, credential_id, public_key, counter, device_type, backed_up) values ($1, 'ada-key', 'k', 0, 'multiDevice', true)",
+      [ada],
+    );
+    const reset = await call("POST", `/${acme}/accounts/reset-two-factor`, platform, {
+      userId: ada,
+    });
+    expect(reset.status).toBe(200);
+    expect(
+      (await h.sql("select count(*)::int as n from passkeys where user_id = $1", [ada])).rows,
+    ).toEqual([{ n: 0 }]);
+    await h.settled();
+    expect(h.emails.at(-1)?.to).toBe("ada@acme.example");
+    expect(h.emails.at(-1)?.text).toContain("Your passkeys were removed too.");
+  });
+
   it("can't lift a disable it didn't make, touch an admin, or a guest", async () => {
     const ada = id("ada@acme.example");
     await h.sql("update users set banned = true where id = $1", [ada]);

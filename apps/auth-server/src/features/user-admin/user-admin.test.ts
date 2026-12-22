@@ -215,6 +215,26 @@ describe("managing users", () => {
       "http://auth.localtest.me:3000/account/security/two-factor",
     );
     expect(await history(jo.id)).toEqual([["user.two_factor.reset", null]]);
+    expect(email?.text).not.toContain("passkeys were removed");
+  });
+
+  it("removes the passkeys of someone who lost their devices, even without two-factor", async () => {
+    const lee = await person("lee@example.com");
+    await h.sql(
+      "insert into passkeys (user_id, credential_id, public_key, counter, device_type, backed_up) values ($1, 'lee-key', 'k', 0, 'multiDevice', true)",
+      [lee.id],
+    );
+    const before = h.emails.length;
+
+    expect(await resetUserTwoFactor(deps, lee.id)).toEqual({ ok: true });
+
+    const { rows } = await h.sql("select count(*)::int as n from passkeys where user_id = $1", [
+      lee.id,
+    ]);
+    expect(rows).toEqual([{ n: 0 }]);
+    const [email] = await mailTo(lee.email, before);
+    expect(email?.text).toContain("Your passkeys were removed too.");
+    expect(await history(lee.id)).toEqual([["user.two_factor.reset", null]]);
   });
 
   it("deletes an account only when its email is typed, and keeps the history", async () => {

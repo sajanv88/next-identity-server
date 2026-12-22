@@ -1,6 +1,7 @@
 import "server-only";
 import {
   type AdminActor,
+  countPasskeys,
   type Executor,
   getUserDetail,
   recordAdminAction,
@@ -210,14 +211,15 @@ export async function requireTwoFactor(
 }
 
 /**
- * Turns two-factor off for someone who lost their authenticator, and tells them: if they
- * didn't ask, it's how they find out. If it's required of them, they set it up again at their
- * next sign-in.
+ * Turns two-factor off and removes the passkeys of someone who lost their devices, and tells
+ * them: if they didn't ask, it's how they find out. If it's required of them, they set it up
+ * again at their next sign-in.
  */
 export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promise<AdminResult> {
   const found = await target(deps, userId);
   if (!found.ok) return found;
-  if (!found.user.twoFactorEnabled) return OK;
+  const passkeys = await countPasskeys(deps.db, userId);
+  if (!found.user.twoFactorEnabled && passkeys === 0) return OK;
   if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
   await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
   const required = twoFactorRequired(found.user, {
@@ -232,6 +234,7 @@ export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promi
         locale,
         settingsUrl: `${deps.env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
         required,
+        passkeysRemoved: passkeys > 0,
       }),
     ),
   );

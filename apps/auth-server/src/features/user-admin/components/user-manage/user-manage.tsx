@@ -74,6 +74,11 @@ function twoFactorText(user: UserProfile): string {
   return user.twoFactor === "on" ? "On, by their choice." : "Off.";
 }
 
+function passkeysText(count: number): string {
+  if (count === 0) return "";
+  return count === 1 ? " They have a passkey." : ` They have ${count} passkeys.`;
+}
+
 /** Access, two-factor and role: what an admin changes most. Not shown on their own account. */
 export function UserManage({ user, name }: Props) {
   const disabled = user.status === "disabled";
@@ -149,9 +154,10 @@ export function UserManage({ user, name }: Props) {
             }
           >
             {twoFactorText(user)}
+            {passkeysText(user.passkeys)}
           </Row>
 
-          {user.twoFactor === "on" ? (
+          {user.twoFactor === "on" || user.passkeys > 0 ? (
             <Row
               icon={<RotateCcwIcon size={16} aria-hidden="true" />}
               title="Lost their phone?"
@@ -161,7 +167,7 @@ export function UserManage({ user, name }: Props) {
                   label="Reset two-factor"
                   intent="danger"
                   title={`Reset two-factor for ${name}?`}
-                  description="Their authenticator app and backup codes stop working, and they get an email saying so. Only do it once you know it's them asking."
+                  description="Their authenticator app, backup codes and passkeys stop working, and they get an email saying so. Only do it once you know it's them asking."
                   confirm="Reset two-factor"
                   working="Resetting…"
                   done="Two-factor was reset"
