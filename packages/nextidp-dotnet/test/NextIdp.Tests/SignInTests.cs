@@ -574,8 +574,10 @@ public sealed partial class SignInTests : IAsyncDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             authorizations.Add(request.Headers.Authorization?.ToString());
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            return Task.FromResult(Ok());
         }
+
+        private static HttpResponseMessage Ok() => new(HttpStatusCode.OK);
     }
 
     /// <summary>A browser for the test server: keeps cookies, follows no redirects.</summary>
