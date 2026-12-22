@@ -1,5 +1,6 @@
 import { and, count, desc, eq, ilike, max, not, or, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
+import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
 import { type User, users } from "../schema/users";
@@ -182,13 +183,14 @@ export async function setTwoFactorRequired(
 }
 
 /**
- * Turns two-factor off for a user who lost their authenticator: the secret and backup codes
- * go, and the flag Better Auth checks at sign-in is cleared. Better Auth has no endpoint for
- * an admin to do this. False if there's no such user.
+ * Turns two-factor off for a user who lost their authenticator: the secret, backup codes and
+ * passkeys go, and the flag Better Auth checks at sign-in is cleared. Better Auth has no
+ * endpoint for an admin to do this. False if there's no such user.
  */
 export async function resetTwoFactor(db: Executor, id: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
+    await tx.delete(passkeys).where(eq(passkeys.userId, id));
     const rows = await tx
       .update(users)
       .set({ twoFactorEnabled: false })

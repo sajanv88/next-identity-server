@@ -1,4 +1,5 @@
 import type { Executor } from "../executor";
+import { countPasskeys } from "./passkeys";
 
 // How a user signs in, for the account page. Never the password hash or a provider's tokens.
 
@@ -7,6 +8,7 @@ export type SignInMethods = {
   hasPassword: boolean;
   /** The other providers linked to the account ("google", "github", "sso"…), sorted. */
   providers: string[];
+  passkeys: number;
 };
 
 export async function getSignInMethods(db: Executor, userId: string): Promise<SignInMethods> {
@@ -18,5 +20,6 @@ export async function getSignInMethods(db: Executor, userId: string): Promise<Si
   return {
     hasPassword: ids.includes("credential"),
     providers: [...new Set(ids.filter((id) => id !== "credential"))].sort(),
+    passkeys: await countPasskeys(db, userId),
   };
 }

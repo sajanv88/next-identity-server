@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { accounts } from "../schema/accounts";
+import { passkeys } from "../schema/passkeys";
 import { users } from "../schema/users";
 import { createTestDb } from "../testing/pglite";
 import { getSignInMethods } from "./accounts";
@@ -34,10 +35,20 @@ describe("accounts queries", () => {
     expect(await getSignInMethods(db, ada)).toEqual({
       hasPassword: true,
       providers: ["github", "sso"],
+      passkeys: 0,
+    });
+    await db.insert(passkeys).values({
+      userId: grace,
+      credentialID: "grace-key",
+      publicKey: "k",
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
     });
     expect(await getSignInMethods(db, grace)).toEqual({
       hasPassword: false,
       providers: ["google"],
+      passkeys: 1,
     });
   });
 });
