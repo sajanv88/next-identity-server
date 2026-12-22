@@ -331,7 +331,8 @@ class TestOrganizations:
                 expires_at=datetime(2026, 12, 21, 10, tzinfo=UTC),
             )
             assert await organizations.end_setup_links(ORG_ID) == 2
-            assert await organizations.delete(ORG_ID)
+            deleted = await organizations.delete(ORG_ID)
+            assert deleted
         base = f"/organizations/{ORG_ID}"
         assert [(call.method, call.path, call.body, call.acting_user) for call in api.calls] == [
             (
@@ -362,7 +363,8 @@ class TestOrganizations:
         async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
             organizations = management.organizations
             assert await organizations.get(ORG_ID) is None
-            assert not await organizations.delete(ORG_ID)
+            deleted = await organizations.delete(ORG_ID)
+            assert not deleted
             assert await organizations.find_account(ORG_ID, email="bo@elsewhere.example") is None
             with pytest.raises(ManagementError) as gone:
                 await organizations.accounts(ORG_ID)
