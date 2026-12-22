@@ -14,6 +14,8 @@ export type TwoFactorResetProps = Brand & {
   settingsUrl: string;
   /** Whether it's required of them, so they set it up again at their next sign-in. */
   required: boolean;
+  /** Their passkeys went too. */
+  passkeysRemoved?: boolean | undefined;
   words?: EmailWords | undefined;
 };
 
@@ -28,6 +30,7 @@ export default function TwoFactorReset({
   words = ENGLISH_EMAIL_WORDS,
   settingsUrl,
   required,
+  passkeysRemoved = false,
 }: TwoFactorResetProps) {
   const t = words.twoFactorReset;
   return (
@@ -41,6 +44,7 @@ export default function TwoFactorReset({
       heading={t.subject}
     >
       <EmailText>{format(t.text, { appName })}</EmailText>
+      {passkeysRemoved ? <EmailText>{t.passkeysRemoved}</EmailText> : null}
       <EmailText>{required ? t.required : t.optional}</EmailText>
       <EmailAction href={settingsUrl}>{t.action}</EmailAction>
       <EmailNote>{t.note}</EmailNote>
