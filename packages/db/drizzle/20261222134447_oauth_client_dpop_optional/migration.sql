@@ -1,0 +1,1 @@
+ALTER TABLE "oauth_clients" ALTER COLUMN "dpop_bound_access_tokens" DROP NOT NULL;

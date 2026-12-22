@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "df51adbf-2cc0-4c3c-8797-bd5ef563143d",
+  "prevIds": [
+    "e856e450-8052-47c3-8633-801871121db3"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "oauth_clients",
+        "dpop_bound_access_tokens"
+      ],
+      "writes": [
+        "s|colprop|public.oauth_clients.dpop_bound_access_tokens.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.oauth_clients",
+        "n|sch|public",
+        "n|col|public.oauth_clients.dpop_bound_access_tokens"
+      ],
+      "sqlHash": "3339349808437487"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"oauth_clients\",\"dpop_bound_access_tokens\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}
