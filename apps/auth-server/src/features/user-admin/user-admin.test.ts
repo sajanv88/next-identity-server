@@ -227,6 +227,23 @@ describe("managing users", () => {
     expect(email?.text).toContain("signed out on every device");
   });
 
+  it("signs them out even once nothing is left to reset, as when a sign-out failed before", async () => {
+    const kim = await person("kim@example.com");
+    await h.sql(
+      "insert into sessions (token, user_id, expires_at) values ('kim-laptop', $1, now() + interval '1 day')",
+      [kim.id],
+    );
+    const before = h.emails.length;
+    expect(await resetUserTwoFactor(deps, kim.id)).toEqual({ ok: true });
+    const { rows } = await h.sql("select token from sessions where user_id = $1", [kim.id]);
+    expect(rows).toEqual([]);
+    await h.settled();
+    expect(h.emails.slice(before).filter((email) => email.to === kim.email)).toEqual([]);
+    expect((await history(kim.id)).map(([action]) => action)).not.toContain(
+      "user.two_factor.reset",
+    );
+  });
+
   it("removes the passkeys of someone who lost their devices, even without two-factor", async () => {
     const lee = await person("lee@example.com");
     await h.sql(
