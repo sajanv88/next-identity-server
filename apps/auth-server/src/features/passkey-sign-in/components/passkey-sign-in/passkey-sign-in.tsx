@@ -50,6 +50,7 @@ export function PasskeySignIn({ oidcQuery, returnTo, restartUrl, t }: Props) {
       });
       setState(await passkeySignInAction({ response, oidcQuery, returnTo }));
     } catch (error) {
+      if (!autofill) console.error("The browser didn't use the passkey:", error);
       if (!cancelled(error)) throw error;
     }
   }
