@@ -33,15 +33,11 @@ describe("passkeys", () => {
     return browser;
   }
 
-  async function currentSession(browser: Browser) {
-    const response = await browser.request("GET", "/api/auth/get-session");
-    const body = (await response.json()) as { session: { id: string }; user: { id: string } };
-    return { sessionId: body.session.id, userId: body.user.id };
-  }
-
-  /** What My profile's action does once the password is right. */
-  async function allowEnrollment(browser: Browser) {
-    await h.auth.api.allowPasskeyEnrollment({ body: await currentSession(browser) });
+  /** My profile's Add a passkey asks for the password first. */
+  async function allowEnrollment(browser: Browser, given = password) {
+    return browser.request("POST", "/api/auth/passkey/allow-enrollment", {
+      json: { password: given },
+    });
   }
 
   /** My profile's Add a passkey: the options, the device, then the answer. */
@@ -125,6 +121,48 @@ describe("passkeys", () => {
     );
     const late = await browser.request("GET", "/api/auth/passkey/generate-register-options");
     expect(late.status).toBe(403);
+  });
+
+  it("asks for the password before it lets a passkey be added", async () => {
+    const browser = await signedIn("checked@localtest.me");
+    const wrong = await allowEnrollment(browser, "not the password");
+    expect(wrong.status).toBe(400);
+    expect(await wrong.json()).toMatchObject({ code: "INVALID_PASSWORD" });
+    const options = await browser.request("GET", "/api/auth/passkey/generate-register-options");
+    expect(options.status).toBe(403);
+    expect((await allowEnrollment(fresh())).status).toBe(401);
+  });
+
+  it("emails the person when a passkey is added, and keeps names short", async () => {
+    const device = createAuthenticator({ origin: BASE_URL, rpId: RP_ID });
+    const browser = await signedIn("told@localtest.me");
+    await allowEnrollment(browser);
+    const options = await browser.request("GET", "/api/auth/passkey/generate-register-options");
+    const long = await browser.request("POST", "/api/auth/passkey/verify-registration", {
+      json: { response: device.create(await options.json()), name: "x".repeat(65) },
+    });
+    expect(long.status).toBe(400);
+    expect(await long.json()).toMatchObject({ code: "PASSKEY_NAME_TOO_LONG" });
+
+    expect((await addPasskey(browser, device)).status).toBe(200);
+    await h.settled();
+    const email = h.emails.at(-1);
+    expect(email?.to).toBe("told@localtest.me");
+    expect(email?.subject).toContain("A passkey was added to your account");
+    expect(email?.text).toContain("Laptop");
+  });
+
+  it("stops at ten passkeys", async () => {
+    const browser = await signedIn("full@localtest.me");
+    await h.sql(
+      `insert into passkeys (user_id, credential_id, public_key, counter, device_type, backed_up)
+       select id, 'full-' || n, 'k', 0, 'multiDevice', true from users, generate_series(1, 10) n
+       where email = $1`,
+      ["full@localtest.me"],
+    );
+    const refused = await allowEnrollment(browser);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: "PASSKEY_LIMIT_REACHED" });
   });
 
   it("refuses a challenge used twice", async () => {

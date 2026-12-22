@@ -3,6 +3,7 @@ import {
   type AdminActionEntry,
   countActiveSessions,
   countManagementRequests,
+  countPasskeys,
   countPendingManagementRequests,
   countUsers,
   db,
@@ -106,7 +107,10 @@ export async function userProfileForAdmin(id: string): Promise<UserProfile> {
   const user = await getUserDetail(db, id);
   if (!user) notFound();
   const now = new Date();
-  const activeSessions = await countActiveSessions(db, id, now);
+  const [activeSessions, passkeys] = await Promise.all([
+    countActiveSessions(db, id, now),
+    countPasskeys(db, id),
+  ]);
   const disabled = userStatus(user, now) === "disabled";
   const policy = await getTwoFactorPolicy();
   return {
@@ -116,6 +120,7 @@ export async function userProfileForAdmin(id: string): Promise<UserProfile> {
     twoFactorRequired: user.twoFactorRequired,
     twoFactorRequiredAsAdmin: user.role === "admin" && policy.requiredForAdmins,
     activeSessions,
+    passkeys,
     isSelf: session.user.id === id,
   };
 }

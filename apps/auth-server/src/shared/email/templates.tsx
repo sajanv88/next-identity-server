@@ -11,6 +11,7 @@ import ManagementRequest, {
   type ManagementRequestProps,
   managementRequestSubject,
 } from "./emails/management-request";
+import PasskeyAdded, { type PasskeyAddedProps } from "./emails/passkey-added";
 import ResetPassword, { type ResetPasswordProps } from "./emails/reset-password";
 import TwoFactorReset, { type TwoFactorResetProps } from "./emails/two-factor-reset";
 import VerifyEmail, { type VerifyEmailProps } from "./emails/verify-email";
@@ -88,6 +89,14 @@ export function accountEnabledTemplate(props: AccountEnabledProps): Promise<Emai
     props,
     (words) => words.accountEnabled.subject,
     (words) => <AccountEnabled {...props} words={words} />,
+  );
+}
+
+export function passkeyAddedTemplate(props: PasskeyAddedProps): Promise<EmailContent> {
+  return localized(
+    props,
+    (words) => words.passkeyAdded.subject,
+    (words) => <PasskeyAdded {...props} words={words} />,
   );
 }
 

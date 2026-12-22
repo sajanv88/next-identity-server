@@ -56,6 +56,7 @@ export type UserProfile = UserRow & {
   /** Required because they're an admin and the server requires it of every admin. */
   twoFactorRequiredAsAdmin: boolean;
   activeSessions: number;
+  passkeys: number;
   /** The admin looking at the page: they can't act on their own account here. */
   isSelf: boolean;
 };

@@ -72,7 +72,9 @@
     "totpDigits": "Vul alle 6 cijfers uit je authenticator-app in.",
     "backupCodeRequired": "Vul een van je back-upcodes in.",
     "backupCodeFormat": "Vul een back-upcode in zoals Ab3dE-f9Hk2, met het streepje.",
-    "consentDecision": "Kies Toestaan of Weigeren."
+    "consentDecision": "Kies Toestaan of Weigeren.",
+    "passkeyNameRequired": "Vul een naam in.",
+    "passkeyNameLength": "Gebruik hoogstens 64 tekens."
   },
   "errors": {
     "rateLimited": "Te veel pogingen. Wacht een minuut en probeer het dan opnieuw.",
@@ -101,7 +103,10 @@
     "consentFailed": "Je antwoord is niet aangekomen. Probeer het zo opnieuw.",
     "consentRetry": "Je antwoord is niet aangekomen. Probeer het opnieuw.",
     "passkeyUnknown": "Deze passkey is hier niet geregistreerd. Meld je op een andere manier aan en voeg hem toe bij Mijn profiel.",
-    "passkeyFailed": "We konden die passkey niet controleren. Probeer het opnieuw."
+    "passkeyFailed": "We konden die passkey niet controleren. Probeer het opnieuw.",
+    "passkeyLimit": "Een account kan 10 passkeys hebben. Verwijder er eerst een.",
+    "passkeyStartAgain": "Dat duurde te lang. Begin opnieuw.",
+    "passkeyNotAdded": "We konden die passkey niet toevoegen. Probeer het opnieuw."
   },
   "legal": {
     "signIn": {
@@ -384,6 +389,37 @@
     "continueToApp": "Verder naar de app",
     "continuing": "Bezig met doorgaan…"
   },
+  "passkeySettings": {
+    "title": "Passkeys",
+    "description": "Meld je aan met je vingerafdruk, gezicht of schermvergrendeling in plaats van je wachtwoord en een code.",
+    "empty": "Je hebt nog geen passkey toegevoegd.",
+    "unnamed": "Passkey",
+    "synced": "Gesynchroniseerd",
+    "oneDevice": "Op één apparaat",
+    "added": "Toegevoegd op {date}",
+    "add": "Een passkey toevoegen",
+    "addDescription": "Bevestig je wachtwoord en volg daarna de melding van je browser.",
+    "name": "Naam",
+    "nameHint": "Niet verplicht. Bijvoorbeeld het apparaat waarop hij staat.",
+    "yourPassword": "Je wachtwoord",
+    "continue": "Doorgaan",
+    "checking": "Controleren…",
+    "waiting": "Volg de melding van je browser…",
+    "cancel": "Annuleren",
+    "addedToast": "Passkey toegevoegd",
+    "unsupported": "Deze browser kan geen passkeys maken.",
+    "rename": "Naam wijzigen",
+    "renameTitle": "Naam van deze passkey wijzigen",
+    "save": "Opslaan",
+    "saving": "Opslaan…",
+    "renamed": "Naam gewijzigd",
+    "remove": "Verwijderen",
+    "removeTitle": "{name} verwijderen?",
+    "removeBody": "Je kunt er dan niet meer mee aanmelden. Met je wachtwoord nog wel.",
+    "removing": "Verwijderen…",
+    "removed": "Passkey verwijderd",
+    "full": "Je hebt 10 passkeys, het maximum voor een account."
+  },
   "consent": {
     "pageTitle": "Toegang toestaan",
     "invalidTitle": "Niets om goed te keuren",
@@ -446,7 +482,8 @@
     "tabs": {
       "password": "Wachtwoord",
       "twoFactor": "Tweestapsverificatie",
-      "sessions": "Sessies"
+      "sessions": "Sessies",
+      "passkeys": "Passkeys"
     },
     "memberSince": "Lid sinds",
     "twoFactor": "Tweestapsverificatie",
@@ -492,7 +529,10 @@
     "saving": "Bezig met opslaan…",
     "languageSaved": "Taal opgeslagen",
     "sessionsSummary": "{first}–{last} van {total} sessies",
-    "sessionsPages": "Pagina's met sessies"
+    "sessionsPages": "Pagina's met sessies",
+    "passkeysPageTitle": "Passkeys",
+    "passkeyMethod": "Passkey",
+    "passkeysNeedPassword": "Voor het toevoegen is je wachtwoord nodig, dus stel eerst een wachtwoord in."
   },
   "sessionList": {
     "thisDevice": "Dit apparaat",
@@ -569,7 +609,16 @@
       "required": "Het is verplicht voor je account, dus je stelt het opnieuw in de volgende keer dat je inlogt.",
       "optional": "Stel het opnieuw in om je account veilig te houden.",
       "action": "Tweestapsverificatie instellen",
-      "note": "Heb je hier niet om gevraagd? Laat het je beheerder dan meteen weten: iemand probeert misschien in je account te komen."
+      "note": "Heb je hier niet om gevraagd? Laat het je beheerder dan meteen weten: iemand probeert misschien in je account te komen.",
+      "passkeysRemoved": "Je passkeys zijn ook verwijderd."
+    },
+    "passkeyAdded": {
+      "subject": "Er is een passkey aan je account toegevoegd",
+      "preview": "Er is een passkey toegevoegd aan je {appName}-account.",
+      "text": "Er is een passkey toegevoegd aan je {appName}-account. Je kunt er nu mee aanmelden.",
+      "textNamed": "Er is een passkey met de naam “{name}” toegevoegd aan je {appName}-account. Je kunt er nu mee aanmelden.",
+      "action": "Je passkeys bekijken",
+      "note": "Heb jij hem niet toegevoegd? Verwijder hem daar en wijzig nu je wachtwoord."
     }
   }
 }

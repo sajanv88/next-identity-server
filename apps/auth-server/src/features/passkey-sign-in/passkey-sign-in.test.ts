@@ -46,13 +46,7 @@ describe("signing in with a passkey", () => {
   async function personWithPasskey(email: string): Promise<Authenticator> {
     await confirmed(email);
     const browser = await passwordSession(email);
-    const session = (await (await browser.request("GET", "/api/auth/get-session")).json()) as {
-      session: { id: string };
-      user: { id: string };
-    };
-    await h.auth.api.allowPasskeyEnrollment({
-      body: { sessionId: session.session.id, userId: session.user.id },
-    });
+    await browser.request("POST", "/api/auth/passkey/allow-enrollment", { json: { password } });
     const device = createAuthenticator({ origin: BASE_URL, rpId: RP_ID });
     const options = await browser.request("GET", "/api/auth/passkey/generate-register-options");
     const added = await browser.request("POST", "/api/auth/passkey/verify-registration", {

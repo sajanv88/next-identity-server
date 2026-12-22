@@ -120,6 +120,7 @@ export {
   twoFactorRequiredDomains,
   verifiedDomainsOf,
 } from "./queries/organizations";
+export { countPasskeys, listPasskeys, type PasskeySummary } from "./queries/passkeys";
 export {
   type ClientOrigin,
   clientOrigin,

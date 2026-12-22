@@ -72,7 +72,9 @@
     "totpDigits": "Enter all 6 digits from your authenticator app.",
     "backupCodeRequired": "Enter one of your backup codes.",
     "backupCodeFormat": "Enter a backup code like Ab3dE-f9Hk2, with the dash.",
-    "consentDecision": "Choose Allow or Deny."
+    "consentDecision": "Choose Allow or Deny.",
+    "passkeyNameRequired": "Enter a name.",
+    "passkeyNameLength": "Use at most 64 characters."
   },
   "errors": {
     "rateLimited": "Too many attempts. Wait a minute, then try again.",
@@ -101,7 +103,10 @@
     "consentFailed": "Your answer didn't go through. Try again in a moment.",
     "consentRetry": "Your answer didn't go through. Try again.",
     "passkeyUnknown": "This passkey isn't registered here. Sign in another way, then add it on My profile.",
-    "passkeyFailed": "We couldn't check that passkey. Try again."
+    "passkeyFailed": "We couldn't check that passkey. Try again.",
+    "passkeyLimit": "An account can have 10 passkeys. Remove one before adding another.",
+    "passkeyStartAgain": "That took too long. Start again.",
+    "passkeyNotAdded": "We couldn't add that passkey. Try again."
   },
   "legal": {
     "signIn": {
@@ -384,6 +389,37 @@
     "continueToApp": "Continue to the app",
     "continuing": "Continuing…"
   },
+  "passkeySettings": {
+    "title": "Passkeys",
+    "description": "Sign in with your fingerprint, face or screen lock instead of your password and a code.",
+    "empty": "You haven't added a passkey yet.",
+    "unnamed": "Passkey",
+    "synced": "Synced",
+    "oneDevice": "On one device",
+    "added": "Added {date}",
+    "add": "Add a passkey",
+    "addDescription": "Confirm your password, then follow your browser's prompt.",
+    "name": "Name",
+    "nameHint": "Optional. For example, the device it's on.",
+    "yourPassword": "Your password",
+    "continue": "Continue",
+    "checking": "Checking…",
+    "waiting": "Follow your browser's prompt…",
+    "cancel": "Cancel",
+    "addedToast": "Passkey added",
+    "unsupported": "This browser can't create passkeys.",
+    "rename": "Rename",
+    "renameTitle": "Rename this passkey",
+    "save": "Save",
+    "saving": "Saving…",
+    "renamed": "Passkey renamed",
+    "remove": "Remove",
+    "removeTitle": "Remove {name}?",
+    "removeBody": "It won't sign you in any more. Your password still will.",
+    "removing": "Removing…",
+    "removed": "Passkey removed",
+    "full": "You have 10 passkeys, the most an account can have."
+  },
   "consent": {
     "pageTitle": "Allow access",
     "invalidTitle": "Nothing to approve",
@@ -446,7 +482,8 @@
     "tabs": {
       "password": "Password",
       "twoFactor": "Two-factor",
-      "sessions": "Sessions"
+      "sessions": "Sessions",
+      "passkeys": "Passkeys"
     },
     "memberSince": "Member since",
     "twoFactor": "Two-factor",
@@ -492,7 +529,10 @@
     "saving": "Saving…",
     "languageSaved": "Language saved",
     "sessionsSummary": "{first}–{last} of {total} sessions",
-    "sessionsPages": "Pages of sessions"
+    "sessionsPages": "Pages of sessions",
+    "passkeysPageTitle": "Passkeys",
+    "passkeyMethod": "Passkey",
+    "passkeysNeedPassword": "Adding one asks for your password, so add a password first."
   },
   "sessionList": {
     "thisDevice": "This device",
@@ -569,7 +609,16 @@
       "required": "It's required for your account, so you'll set it up again the next time you sign in.",
       "optional": "Set it up again to keep your account safe.",
       "action": "Set up two-factor",
-      "note": "If you didn't ask for this, tell your administrator now: someone may be trying to get into your account."
+      "note": "If you didn't ask for this, tell your administrator now: someone may be trying to get into your account.",
+      "passkeysRemoved": "Your passkeys were removed too."
+    },
+    "passkeyAdded": {
+      "subject": "A passkey was added to your account",
+      "preview": "Someone added a passkey to your {appName} account.",
+      "text": "A passkey was added to your {appName} account. It can now be used to sign in.",
+      "textNamed": "A passkey named “{name}” was added to your {appName} account. It can now be used to sign in.",
+      "action": "Review your passkeys",
+      "note": "If you didn't add it, remove it there and change your password now."
     }
   }
 }
