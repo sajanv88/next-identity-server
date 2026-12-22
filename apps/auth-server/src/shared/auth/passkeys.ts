@@ -134,19 +134,25 @@ function passkeyEnrollmentGate(hooks: PasskeyHooks, rpId: string) {
             await ctx.context.internalAdapter.deleteVerificationByIdentifier(
               enrollmentIdentifier(session.session.id),
             );
-            const credentialId: unknown = ctx.body?.response?.id;
-            if (typeof credentialId === "string") {
-              await ctx.context.adapter.update({
-                model: "passkey",
-                where: [{ field: "credentialID", value: credentialId }],
-                update: { rpId },
-              });
-            }
             const name: unknown = ctx.body?.name;
             hooks.passkeyAdded?.(
               session.user,
               typeof name === "string" && name.trim() ? name.trim() : undefined,
             );
+            const created = ctx.context.returned as { id?: unknown } | undefined;
+            if (typeof created?.id !== "string") return;
+            await ctx.context.adapter
+              .update({
+                model: "passkey",
+                where: [
+                  { field: "id", value: created.id },
+                  { field: "userId", value: session.user.id },
+                ],
+                update: { rpId },
+              })
+              .catch((error: unknown) =>
+                ctx.context.logger.error("Recording a passkey's rp ID failed", error),
+              );
           }),
         },
       ],
