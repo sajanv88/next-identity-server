@@ -17,6 +17,7 @@ import {
   type EmailContent,
   existingAccountTemplate,
   magicLinkTemplate,
+  passkeyAddedTemplate,
   resetPasswordTemplate,
   verifyEmailTemplate,
 } from "@/shared/email";
@@ -422,7 +423,20 @@ export function createAuth({
       singleSignOn({ database, isAdmin }),
       ssoStepUp(database),
       ssoProviderSessionEnding({ database, isAdmin }),
-      ...passkeyPlugins(env),
+      ...passkeyPlugins(env, {
+        passkeyAdded: (user, name) =>
+          sendEmail(
+            user.email,
+            languageFor(localeOf(user)).then((locale) =>
+              passkeyAddedTemplate({
+                ...brand,
+                locale,
+                name,
+                settingsUrl: `${env.betterAuthUrl}${SECURITY_PAGES.passkeys}`,
+              }),
+            ),
+          ),
+      }),
 
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),

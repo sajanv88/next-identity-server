@@ -5,26 +5,33 @@ import {
   createAuthEndpoint,
   createAuthMiddleware,
   getSessionFromCtx,
+  sessionMiddleware,
 } from "better-auth/api";
 import * as v from "valibot";
 import type { ServerEnv } from "@/shared/config/env";
 
 const ENROLLMENT_MINUTES = 5;
 const ENROLLMENT_PATHS = ["/passkey/generate-register-options", "/passkey/verify-registration"];
+const NAMED_PATHS = ["/passkey/verify-registration", "/passkey/update-passkey"];
+export const MAX_PASSKEYS = 10;
+export const PASSKEY_NAME_MAX = 64;
 export const PASSKEY_ENROLLMENT_REFUSED = "PASSKEY_ENROLLMENT_NOT_ALLOWED";
+export const PASSKEY_LIMIT_REACHED = "PASSKEY_LIMIT_REACHED";
 
 const enrollmentIdentifier = (sessionId: string) => `passkey-enrollment:${sessionId}`;
 
-const EnrollmentSchema = v.object({
-  sessionId: v.pipe(v.string(), v.uuid()),
-  userId: v.pipe(v.string(), v.uuid()),
-});
+const EnrollmentSchema = v.object({ password: v.pipe(v.string(), v.maxLength(1024)) });
+
+export type PasskeyHooks = {
+  /** After a passkey is added: the person is told, in case it wasn't them. */
+  passkeyAdded?: (user: { email: string; locale?: unknown }, name: string | undefined) => void;
+};
 
 /**
  * Passkeys, when PASSKEYS is on: discoverable credentials with user verification, so one is two
  * factors and sign-in asks for no email first. Only this server's own origin may use them.
  */
-export function passkeyPlugins(env: ServerEnv) {
+export function passkeyPlugins(env: ServerEnv, hooks: PasskeyHooks = {}) {
   if (!env.passkeys) return [];
   return [
     passkey({
@@ -33,28 +40,52 @@ export function passkeyPlugins(env: ServerEnv) {
       origin: env.betterAuthUrl,
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
     }),
-    passkeyEnrollmentGate(),
+    passkeyEnrollmentGate(hooks),
   ];
 }
 
 /**
  * A session alone can't add a passkey, or a stolen cookie would leave its thief a lasting way in.
- * The server grants one session a few minutes to add one passkey, after checking the password
- * itself (`allowPasskeyEnrollment`, server only); the plugin's endpoints refuse anything else.
+ * The password grants this session a few minutes to add one passkey (`/passkey/allow-enrollment`,
+ * rate limited like a password change); the plugin's endpoints refuse anything else.
  */
-function passkeyEnrollmentGate() {
+function passkeyEnrollmentGate(hooks: PasskeyHooks) {
   return {
     id: "passkey-enrollment-gate",
     endpoints: {
-      allowPasskeyEnrollment: createAuthEndpoint.serverOnly(
-        { method: "POST", body: EnrollmentSchema },
+      allowPasskeyEnrollment: createAuthEndpoint(
+        "/passkey/allow-enrollment",
+        { method: "POST", body: EnrollmentSchema, use: [sessionMiddleware] },
         async (ctx) => {
-          const { sessionId, userId } = ctx.body;
-          const identifier = enrollmentIdentifier(sessionId);
+          const { session, user } = ctx.context.session;
+          const account = await ctx.context.internalAdapter.findCredentialAccount(user.id);
+          const right =
+            typeof account?.password === "string" &&
+            (await ctx.context.password.verify({
+              hash: account.password,
+              password: ctx.body.password,
+            }));
+          if (!right) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_PASSWORD",
+              message: "Invalid password",
+            });
+          }
+          const added = await ctx.context.adapter.count({
+            model: "passkey",
+            where: [{ field: "userId", value: user.id }],
+          });
+          if (added >= MAX_PASSKEYS) {
+            throw new APIError("BAD_REQUEST", {
+              code: PASSKEY_LIMIT_REACHED,
+              message: `An account can have ${MAX_PASSKEYS} passkeys.`,
+            });
+          }
+          const identifier = enrollmentIdentifier(session.id);
           await ctx.context.internalAdapter.deleteVerificationByIdentifier(identifier);
           await ctx.context.internalAdapter.createVerificationValue({
             identifier,
-            value: userId,
+            value: user.id,
             expiresAt: new Date(Date.now() + ENROLLMENT_MINUTES * 60_000),
           });
           return ctx.json({ expiresInMinutes: ENROLLMENT_MINUTES });
@@ -63,6 +94,18 @@ function passkeyEnrollmentGate() {
     },
     hooks: {
       before: [
+        {
+          matcher: (ctx) => NAMED_PATHS.includes(ctx.path ?? ""),
+          handler: createAuthMiddleware(async (ctx) => {
+            const name: unknown = ctx.body?.name;
+            if (typeof name === "string" && name.trim().length > PASSKEY_NAME_MAX) {
+              throw new APIError("BAD_REQUEST", {
+                code: "PASSKEY_NAME_TOO_LONG",
+                message: `A passkey's name is at most ${PASSKEY_NAME_MAX} characters.`,
+              });
+            }
+          }),
+        },
         {
           matcher: (ctx) => ENROLLMENT_PATHS.includes(ctx.path ?? ""),
           handler: createAuthMiddleware(async (ctx) => {
@@ -89,6 +132,11 @@ function passkeyEnrollmentGate() {
             await ctx.context.internalAdapter.deleteVerificationByIdentifier(
               enrollmentIdentifier(session.session.id),
             );
+            const name: unknown = ctx.body?.name;
+            hooks.passkeyAdded?.(
+              session.user,
+              typeof name === "string" && name.trim() ? name.trim() : undefined,
+            );
           }),
         },
       ],
@@ -102,4 +150,5 @@ export const PASSKEY_RATE_LIMITS = {
   "/passkey/verify-authentication": { window: 60, max: 10 },
   "/passkey/generate-register-options": { window: 5 * 60, max: 5 },
   "/passkey/verify-registration": { window: 5 * 60, max: 5 },
+  "/passkey/allow-enrollment": { window: 5 * 60, max: 5 },
 };
