@@ -364,7 +364,7 @@ public sealed class Customers(INextIdpOrganizations organizations)
 | `SignOutAsync(id, userId)` | `organizations:accounts` | Signs the account out everywhere. |
 | `DisableAsync(id, userId, until, reason)` | `organizations:accounts` | Disables it, until a date within a year or until enabled. |
 | `EnableAsync(id, userId)` | `organizations:accounts` | Enables it; only a disable this organization made (`disabled_elsewhere` otherwise). |
-| `ResetTwoFactorAsync(id, userId)` | `organizations:accounts` | Turns its two-factor off. |
+| `ResetTwoFactorAsync(id, userId)` | `organizations:accounts` | Turns its two-factor off and removes its passkeys. |
 
 Every change takes `actingUser`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `NextIdpManagementException`s as above, with `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere` among their codes (`ManagementRefusals`). The scopes are `OrganizationScopes.Manage` and `OrganizationScopes.Accounts`.
 
