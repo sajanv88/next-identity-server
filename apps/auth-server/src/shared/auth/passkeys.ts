@@ -1,4 +1,5 @@
 import { passkey } from "@better-auth/passkey";
+import { type Executor, passkeysForOtherRpIds } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
 import {
   APIError,
@@ -40,7 +41,7 @@ export function passkeyPlugins(env: ServerEnv, hooks: PasskeyHooks = {}) {
       origin: env.betterAuthUrl,
       authenticatorSelection: { residentKey: "required", userVerification: "required" },
     }),
-    passkeyEnrollmentGate(hooks),
+    passkeyEnrollmentGate(hooks, env.passkeys.rpId),
   ];
 }
 
@@ -49,9 +50,10 @@ export function passkeyPlugins(env: ServerEnv, hooks: PasskeyHooks = {}) {
  * The password grants this session a few minutes to add one passkey (`/passkey/allow-enrollment`,
  * rate limited like a password change); the plugin's endpoints refuse anything else.
  */
-function passkeyEnrollmentGate(hooks: PasskeyHooks) {
+function passkeyEnrollmentGate(hooks: PasskeyHooks, rpId: string) {
   return {
     id: "passkey-enrollment-gate",
+    schema: { passkey: { fields: { rpId: { type: "string", required: false, input: false } } } },
     endpoints: {
       allowPasskeyEnrollment: createAuthEndpoint(
         "/passkey/allow-enrollment",
@@ -132,6 +134,14 @@ function passkeyEnrollmentGate(hooks: PasskeyHooks) {
             await ctx.context.internalAdapter.deleteVerificationByIdentifier(
               enrollmentIdentifier(session.session.id),
             );
+            const credentialId: unknown = ctx.body?.response?.id;
+            if (typeof credentialId === "string") {
+              await ctx.context.adapter.update({
+                model: "passkey",
+                where: [{ field: "credentialID", value: credentialId }],
+                update: { rpId },
+              });
+            }
             const name: unknown = ctx.body?.name;
             hooks.passkeyAdded?.(
               session.user,
@@ -152,3 +162,15 @@ export const PASSKEY_RATE_LIMITS = {
   "/passkey/verify-registration": { window: 5 * 60, max: 5 },
   "/passkey/allow-enrollment": { window: 5 * 60, max: 5 },
 };
+
+/**
+ * At start: passkeys made for another domain can't sign anyone in, as the browser offers a
+ * passkey only to the domain it was made for. Says how many, and how to keep them working.
+ */
+export async function warnAboutPasskeysElsewhere(database: Executor, rpId: string): Promise<void> {
+  for (const other of await passkeysForOtherRpIds(database, rpId)) {
+    console.warn(
+      `auth: ${other.passkeys} passkey(s) were made for ${other.rpId}, not ${rpId}: they can't sign anyone in. Set PASSKEY_RP_ID=${other.rpId} to keep them working, or tell their owners to add new ones.`,
+    );
+  }
+}

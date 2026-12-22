@@ -1,7 +1,8 @@
 // Passkeys through the real createAuth() configuration, with a software authenticator that
 // plays the browser and the device: adding one while signed in, then signing in with it, and
 // every way a forged, replayed or weakened one is refused.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { warnAboutPasskeysElsewhere } from "./passkeys";
 import { createAuthenticator } from "./test-authenticator";
 import { BASE_URL, createHarness } from "./test-harness";
 
@@ -163,6 +164,25 @@ describe("passkeys", () => {
     const refused = await allowEnrollment(browser);
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ code: "PASSKEY_LIMIT_REACHED" });
+  });
+
+  it("records the domain a passkey was made for, and warns at start about others", async () => {
+    await personWithPasskey("domain@localtest.me");
+    const { rows } = await h.sql(
+      "select p.rp_id from passkeys p join users u on u.id = p.user_id where u.email = $1",
+      ["domain@localtest.me"],
+    );
+    expect(rows).toEqual([{ rp_id: RP_ID }]);
+
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await warnAboutPasskeysElsewhere(h.database, RP_ID);
+    expect(warn).not.toHaveBeenCalled();
+    await warnAboutPasskeysElsewhere(h.database, "id.localtest.me");
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`made for ${RP_ID}, not id.localtest.me`),
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`PASSKEY_RP_ID=${RP_ID}`));
+    warn.mockRestore();
   });
 
   it("refuses a challenge used twice", async () => {
