@@ -221,10 +221,11 @@ export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promi
   if (!found.ok) return found;
   const passkeys = await countPasskeys(deps.db, userId);
   if (!found.user.twoFactorEnabled && passkeys === 0) return OK;
-  if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
-  await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
+  // Sessions end first: if that fails, the factors are still there and trying again redoes it.
   const signedOut = await run(deps, "/admin/revoke-user-sessions", { userId });
   if (!signedOut.ok) return signedOut;
+  if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
+  await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
   const required = twoFactorRequired(found.user, {
     requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
     requiredDomains: await twoFactorRequiredDomains(deps.db),

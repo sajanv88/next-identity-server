@@ -613,10 +613,11 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const user = await managedAccount(organization.id, userId);
           const passkeys = await countPasskeys(database, userId);
           if (user.twoFactorEnabled || passkeys > 0) {
-            await resetTwoFactor(database, userId);
-            // A lost device may hold a session that proved two factors: it ends too.
+            // A lost device may hold a session that proved two factors: sessions end first, so
+            // if that fails the factors are still there and trying again redoes it.
             await ctx.context.internalAdapter.deleteUserSessions(userId);
             await revokeUserOAuthTokens(database, userId);
+            await resetTwoFactor(database, userId);
             await recordAdminAction(database, {
               action: "user.two_factor.reset",
               targetUserId: userId,
