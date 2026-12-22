@@ -13,6 +13,8 @@ import {
 
 const ci = Boolean(process.env.CI);
 
+const PASSKEY_FEATURES = /18-passkeys\.feature/;
+
 // `bddgen` turns the features into Playwright tests in .features-gen/ before every run.
 const testDir = defineBddConfig({
   features: "features/*.feature",
@@ -57,11 +59,15 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
+    { name: "chromium", testIgnore: PASSKEY_FEATURES, use: { ...devices["Desktop Chrome"] } },
     {
-      name: "chromium",
+      // WebAuthn needs a secure context: https, or this plain-http origin marked as one. Only full
+      // Chromium honours the flag; the headless shell the other project runs ignores it.
+      name: "passkeys",
+      testMatch: PASSKEY_FEATURES,
       use: {
         ...devices["Desktop Chrome"],
-        // WebAuthn needs a secure context: https, or this plain-http origin marked as one.
+        channel: "chromium",
         launchOptions: { args: [`--unsafely-treat-insecure-origin-as-secure=${AUTH_URL}`] },
       },
     },

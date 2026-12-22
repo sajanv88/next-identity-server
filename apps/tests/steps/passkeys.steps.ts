@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { PASSKEYS_READY } from "../support/env";
+import type { Mailbox } from "../support/mailbox";
 import { addDevice } from "../support/passkeys";
 import { createAccount, type Person } from "../support/people";
 import { expectSignedIn, expectSignedOut, field, openDialog, submitSignIn } from "../support/ui";
@@ -39,12 +40,23 @@ Given("passkeys are on", ({ $test }) => {
   $test.skip(!PASSKEYS_READY, "Set PASSKEYS=true for the auth server, as e2e.yaml does.");
 });
 
-Given("I am signed in on a device that can hold a passkey", async ({ page, world, mailbox }) => {
-  await addDevice(page);
+async function signedInOnDevice(page: Page, world: World, mailbox: Mailbox, autofill: boolean) {
+  await addDevice(page, { autofill });
   world.person = await createAccount(mailbox);
   await submitSignIn(page, world.person.email, world.person.password);
   await expectSignedIn(page, world.person.email);
+}
+
+Given("I am signed in on a device that can hold a passkey", async ({ page, world, mailbox }) => {
+  await signedInOnDevice(page, world, mailbox, false);
 });
+
+Given(
+  "I am signed in on a device that offers its passkeys in the email field",
+  async ({ page, world, mailbox }) => {
+    await signedInOnDevice(page, world, mailbox, true);
+  },
+);
 
 Given("I have added a passkey", async ({ page, world }) => {
   await addPasskey(page, me(world));
@@ -63,6 +75,11 @@ Given("someone has added a passkey on their device", async ({ world, mailbox, ne
 
 When("I add a passkey on my security page", async ({ page, world }) => {
   await addPasskey(page, me(world));
+});
+
+When("I sign out and pick my passkey from the email field", async ({ page }) => {
+  await page.goto("/account/security");
+  await page.getByRole("banner").getByRole("button", { name: "Sign out", exact: true }).click();
 });
 
 When("I sign out and sign in with my passkey", async ({ page }) => {

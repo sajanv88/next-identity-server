@@ -14,6 +14,12 @@ Feature: Passkeys
     When I sign out and sign in with my passkey
     Then I am signed in to the security page
 
+  Scenario: The browser offers my passkey in the email field
+    Given I am signed in on a device that offers its passkeys in the email field
+    And I have added a passkey
+    When I sign out and pick my passkey from the email field
+    Then I am signed in to the security page
+
   Scenario: Signing in to an app with a passkey
     Given I am signed in on a device that can hold a passkey
     And I have added a passkey
