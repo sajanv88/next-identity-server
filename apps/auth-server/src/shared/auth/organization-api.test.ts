@@ -414,10 +414,17 @@ describe("organization API", () => {
       "insert into passkeys (user_id, credential_id, public_key, counter, device_type, backed_up) values ($1, 'ada-key', 'k', 0, 'multiDevice', true)",
       [ada],
     );
+    await h.sql(
+      "insert into sessions (token, user_id, expires_at, auth_methods) values ('ada-phone', $1, now() + interval '1 day', 'pop mfa')",
+      [ada],
+    );
     const reset = await call("POST", `/${acme}/accounts/reset-two-factor`, platform, {
       userId: ada,
     });
     expect(reset.status).toBe(200);
+    expect(
+      (await h.sql("select count(*)::int as n from sessions where user_id = $1", [ada])).rows,
+    ).toEqual([{ n: 0 }]);
     expect(
       (await h.sql("select count(*)::int as n from passkeys where user_id = $1", [ada])).rows,
     ).toEqual([{ n: 0 }]);

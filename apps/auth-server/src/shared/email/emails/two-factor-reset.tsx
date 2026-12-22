@@ -44,6 +44,7 @@ export default function TwoFactorReset({
       heading={t.subject}
     >
       <EmailText>{format(t.text, { appName })}</EmailText>
+      <EmailText>{t.signedOut}</EmailText>
       {passkeysRemoved ? <EmailText>{t.passkeysRemoved}</EmailText> : null}
       <EmailText>{required ? t.required : t.optional}</EmailText>
       <EmailAction href={settingsUrl}>{t.action}</EmailAction>

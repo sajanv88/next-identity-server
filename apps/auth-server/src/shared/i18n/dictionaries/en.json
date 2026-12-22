@@ -607,6 +607,7 @@
       "subject": "Two-factor authentication was turned off",
       "preview": "An administrator turned off two-factor authentication for your {appName} account.",
       "text": "An administrator turned off two-factor authentication for your {appName} account. Your authenticator app and backup codes no longer work for it.",
+      "signedOut": "You've also been signed out on every device.",
       "required": "It's required for your account, so you'll set it up again the next time you sign in.",
       "optional": "Set it up again to keep your account safe.",
       "action": "Set up two-factor",

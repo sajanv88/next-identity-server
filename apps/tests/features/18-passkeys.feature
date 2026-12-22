@@ -41,4 +41,5 @@ Feature: Passkeys
     And I am signed in as an admin
     When I reset their two-factor authentication
     Then they are told by email that their passkeys were removed
+    And their device is signed out
     And their passkey no longer signs them in

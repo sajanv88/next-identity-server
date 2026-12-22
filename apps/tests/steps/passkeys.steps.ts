@@ -139,7 +139,7 @@ Then("they are told by email that their passkeys were removed", async ({ world, 
 
 Then("their passkey no longer signs them in", async ({ world }) => {
   const { device } = someone(world);
-  await signOut(device);
+  await device.goto("/login");
   await signInWithPasskey(device);
   await expect(
     device.getByText("This passkey isn't registered here.", { exact: false }),

@@ -237,7 +237,7 @@ async with Management() as management:
 | `sign_out(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, signed out everywhere |
 | `disable(organization_id, user_id, until=, reason=)` | `organizations:accounts` | `ManagedUser`, disabled until an aware `datetime` within a year or until enabled |
 | `enable(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`; only a disable this organization made |
-| `reset_two_factor(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, two-factor off and its passkeys removed |
+| `reset_two_factor(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, two-factor off, its passkeys removed, signed out everywhere |
 
 Every change takes `acting_user=`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with `not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the domain), `disabled_elsewhere` (an enable for a disable this organization didn't make), `not_disabled`, `admin_account` and `invalid_request` among their codes.
 

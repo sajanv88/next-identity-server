@@ -369,7 +369,7 @@ export function OrganizationsGuide() {
             ],
             [
               <C key="c">POST /:id/accounts/reset-two-factor</C>,
-              "Turns two-factor off and removes their passkeys, so they set it up again",
+              "Turns two-factor off, removes their passkeys and signs them out everywhere, so they set it up again",
             ],
           ]}
         />

@@ -199,9 +199,17 @@ describe("managing users", () => {
     await h.sql("insert into two_factors (user_id, secret, backup_codes) values ($1, 's', 'b')", [
       jo.id,
     ]);
+    await h.sql(
+      "insert into sessions (token, user_id, expires_at, auth_methods) values ('jo-laptop', $1, now() + interval '1 day', 'pwd otp mfa')",
+      [jo.id],
+    );
     const before = h.emails.length;
 
     expect(await resetUserTwoFactor(deps, jo.id)).toEqual({ ok: true });
+    const { rows: sessions } = await h.sql("select token from sessions where user_id = $1", [
+      jo.id,
+    ]);
+    expect(sessions).toEqual([]);
 
     const { rows } = await h.sql(
       "select two_factor_enabled, (select count(*)::int from two_factors where user_id = $1) as secrets from users where id = $1",
@@ -216,6 +224,7 @@ describe("managing users", () => {
     );
     expect(await history(jo.id)).toEqual([["user.two_factor.reset", null]]);
     expect(email?.text).not.toContain("passkeys were removed");
+    expect(email?.text).toContain("signed out on every device");
   });
 
   it("removes the passkeys of someone who lost their devices, even without two-factor", async () => {
