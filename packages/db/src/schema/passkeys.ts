@@ -3,7 +3,8 @@ import { createdAt } from "./_columns";
 import { users } from "./users";
 
 // Better Auth passkey plugin, model "passkey": one WebAuthn credential of a user. The public key
-// is base64; credential ids are unique across authenticators, so a lookup finds one row.
+// is base64; credential ids are unique across authenticators, so a lookup finds one row. `rpId`
+// is ours: the domain it was made for, so a server whose domain changed can say so at start.
 export const passkeys = snakeCase.table(
   "passkeys",
   {
@@ -19,6 +20,7 @@ export const passkeys = snakeCase.table(
     backedUp: boolean().notNull(),
     transports: text(),
     aaguid: text(),
+    rpId: text(),
     createdAt: createdAt(),
   },
   (t) => [
