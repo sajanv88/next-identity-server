@@ -24,6 +24,7 @@ export const KNOWN_ROUTES = [
   "/account/security",
   "/account/security/two-factor",
   "/account/security/sessions",
+  "/account/security/passkeys",
   "/admin",
   "/admin/clients",
   "/admin/languages",

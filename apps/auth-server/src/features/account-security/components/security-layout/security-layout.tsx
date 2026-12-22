@@ -1,4 +1,4 @@
-import { KeyIcon, MonitorIcon, ShieldCheckIcon } from "@nuvui/icons";
+import { KeyIcon, MonitorIcon, ScanLineIcon, ShieldCheckIcon } from "@nuvui/icons";
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -18,6 +18,7 @@ const TABS: { page: SecurityPage; Icon: typeof KeyIcon }[] = [
   { page: "password", Icon: KeyIcon },
   { page: "twoFactor", Icon: ShieldCheckIcon },
   { page: "sessions", Icon: MonitorIcon },
+  { page: "passkeys", Icon: ScanLineIcon },
 ];
 
 /**
@@ -37,8 +38,10 @@ export async function SecurityLayout({
   const [methods, { locale, t }] = await Promise.all([signInMethodsForAccount(active), getI18n()]);
   const signInWith = new Intl.ListFormat(locale, { type: "conjunction" }).format([
     ...(methods.hasPassword ? [t.profile.passwordMethod] : []),
+    ...(methods.passkeys > 0 ? [t.profile.passkeyMethod] : []),
     ...methods.providers,
   ]);
+  const tabs = TABS.filter(({ page }) => page !== "passkeys" || methods.passkeysOffered);
   return (
     <div className="security-layout">
       <ProfileHeader user={user} signInWith={signInWith} locale={locale} t={t.profile} />
@@ -49,7 +52,7 @@ export async function SecurityLayout({
           className="security-layout__nav"
         >
           <NavigationMenuList className="security-layout__tabs">
-            {TABS.map(({ page, Icon }) => (
+            {tabs.map(({ page, Icon }) => (
               <NavigationMenuItem key={page}>
                 <NavigationMenuLink asChild active={page === active}>
                   <Link href={SECURITY_PAGES[page]} className="security-layout__tab">
