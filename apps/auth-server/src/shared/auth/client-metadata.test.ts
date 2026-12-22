@@ -25,7 +25,8 @@ async function fakeHost(input: RequestInfo | URL): Promise<Response> {
   fetched.push(url);
   const document = documents.get(url);
   if (document === undefined) return new Response("not found", { status: 404 });
-  return Response.json(document, { headers: { "cache-control": "max-age=60" } });
+  const cacheControl = url.endsWith("/fresh.json") ? "no-store" : "max-age=60";
+  return Response.json(document, { headers: { "cache-control": cacheControl } });
 }
 
 function metadataDocument(overrides: Record<string, unknown> = {}) {
@@ -123,6 +124,21 @@ describe("MCP clients with a Client ID Metadata Document", () => {
       client_id?: string;
     };
     expect([claims.aud].flat()).toContain(mcp);
+  });
+
+  it("signs in again once its stored document is refreshed", async () => {
+    const fresh = `${clientHost}/oauth/fresh.json`;
+    documents.set(fresh, metadataDocument({ client_id: fresh }));
+    for (const round of [1, 2]) {
+      const verifier = randomBytes(32).toString("base64url");
+      const authorize = await person.request(
+        "GET",
+        `/api/auth/oauth2/authorize?${authorizeQuery({ client: fresh, verifier })}`,
+      );
+      expect({ round, status: authorize.status }).toEqual({ round, status: 302 });
+      expect(new URL(authorize.headers.get("location") ?? "", BASE_URL).pathname).toBe("/consent");
+    }
+    expect(fetched.filter((url) => url === fresh)).toHaveLength(2);
   });
 
   it("stores it as discovered, linked to the MCP servers only, never skipping consent", async () => {

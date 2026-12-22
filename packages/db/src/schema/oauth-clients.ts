@@ -41,7 +41,8 @@ export const oauthClients = snakeCase.table(
     responseTypes: text().array(),
     // Named explicitly: the automatic conversion would split the acronym letter by letter.
     requirePKCE: boolean("require_pkce"),
-    dpopBoundAccessTokens: boolean().notNull().default(false),
+    // Nullable, as the plugin declares it: a metadata document's refresh clears it to null.
+    dpopBoundAccessTokens: boolean().default(false),
     metadata: jsonb().$type<Record<string, unknown>>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
