@@ -1,0 +1,11 @@
+@use "abstracts" as a;
+
+.passkey-sign-in {
+  display: grid;
+  gap: a.space(3);
+  margin-block-start: a.space(3);
+
+  &__button {
+    inline-size: 100%;
+  }
+}

@@ -9,7 +9,7 @@ import sessions from "@/content/docs/sessions.png";
 import twoFactor from "@/content/docs/two-factor.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable } from "../content/content";
+import { C, DataTable, GuideLink } from "../content/content";
 import { Shot } from "../shot/shot";
 import { Step, Steps } from "../steps/steps";
 
@@ -76,6 +76,14 @@ export function Security() {
             <C key="2">TWO_FACTOR_REQUIRED_FOR_ADMINS</C>,
             "Optional: true makes every admin set up two-factor before anything else, apps included.",
           ],
+          [
+            <C key="k">PASSKEYS</C>,
+            "Optional: true lets people add passkeys and sign in with them. Needs https.",
+          ],
+          [
+            <C key="r">PASSKEY_RP_ID</C>,
+            "Optional: the domain passkeys belong to, the host of BETTER_AUTH_URL by default. Set it once: changing it stops every passkey working.",
+          ],
         ]}
       />
       <Code language="sh" title="Terminal" label="A secret" code="openssl rand -base64 32" />
@@ -109,7 +117,8 @@ export function Security() {
       <p className="article__text">
         Under <strong>My profile</strong>, everyone can change their password (which signs out their
         other devices), turn on two-factor authentication with any authenticator app and ten backup
-        codes, and see and end their sessions.
+        codes, add <GuideLink id="security-passkeys">passkeys</GuideLink> when they&apos;re on, and
+        see and end their sessions.
       </p>
       <Shot
         src={twoFactor}
@@ -122,6 +131,37 @@ export function Security() {
         alt="The Sessions page of My profile: where you're signed in, with this device marked and a Sign out everywhere button, beside tabs for Password, Two-factor and Sessions."
         caption="Every device the account is signed in on, ten to a page. Signing one out ends its session at once; apps with back-channel logout are told."
       />
+      <Subheading id="security-passkeys">Passkeys</Subheading>
+      <p className="article__text">
+        With <C>PASSKEYS=true</C>, people add a passkey under <strong>My profile</strong> and then
+        sign in with it instead of a password and a code: with the button under the sign-in form, or
+        by picking it where the browser offers it in the email field. It works inside an app&apos;s
+        sign-in too. The device checks a fingerprint, a face or a PIN first, so a passkey sign-in
+        counts as two factors: it meets required two-factor, and apps see <C>auth_methods</C>{" "}
+        <C>[&quot;pop&quot;, &quot;mfa&quot;]</C> in the ID token. Where a company requires single
+        sign-on, a passkey is refused, as a password is.
+      </p>
+      <ul className="article__list">
+        <li>
+          Adding one asks for the password again and allows one passkey within five minutes, so a
+          stolen session can&apos;t leave its thief a lasting way in. The person gets an email each
+          time one is added. An account can have ten.
+        </li>
+        <li>
+          A passkey belongs to this server&apos;s domain, the host of <C>BETTER_AUTH_URL</C> (or{" "}
+          <C>PASSKEY_RP_ID</C>), and only this server&apos;s own pages can use it: a look-alike site
+          can&apos;t. Changing the domain later stops every passkey working; people still have their
+          password.
+        </li>
+        <li>
+          A lost device: remove its passkey under <strong>My profile</strong>. An admin&apos;s
+          two-factor reset removes all of them.
+        </li>
+        <li>
+          Browsers allow passkeys only on https pages (and on <C>localhost</C>), with no certificate
+          warning.
+        </li>
+      </ul>
       <Subheading id="security-admins">Managing people</Subheading>
       <p className="article__text">
         Admins find anyone under <strong>Users</strong>, by name, email or status, and open them to:
@@ -138,7 +178,9 @@ export function Security() {
         </li>
         <li>
           <strong>Require two-factor</strong>: until it's on, every page and every app's sign-in
-          sends them to set it up first. <strong>Reset</strong> it for a lost phone.
+          sends them to set it up first. <strong>Reset</strong> it for a lost phone: their
+          authenticator app, backup codes and passkeys all stop working, and they&apos;re signed out
+          everywhere, so a lost device keeps no session.
         </li>
         <li>
           Make them an admin, or a user again, and <strong>delete</strong> the account once its

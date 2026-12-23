@@ -15,3 +15,5 @@ next-env.d.ts
 .features-gen/
 test-results/
 playwright-report/
+
+apps/auth-server/certificates

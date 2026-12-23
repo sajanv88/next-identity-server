@@ -1,4 +1,5 @@
 import {
+  countPasskeys,
   countUsers,
   createOrganization,
   createSetupLink,
@@ -610,7 +611,8 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const organization = await own(who.clientId, ctx.params.id);
           const { userId } = parse(AccountActionSchema, ctx.body);
           const user = await managedAccount(organization.id, userId);
-          if (user.twoFactorEnabled) {
+          const passkeys = await countPasskeys(database, userId);
+          if (user.twoFactorEnabled || passkeys > 0) {
             await resetTwoFactor(database, userId);
             await recordAdminAction(database, {
               action: "user.two_factor.reset",
@@ -631,10 +633,15 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
                   locale,
                   settingsUrl: `${env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
                   required,
+                  passkeysRemoved: passkeys > 0,
                 }),
               ),
             );
           }
+          // After the factors are gone, and every time: a lost device may hold a session that
+          // proved two factors, and trying again after a failure finishes it.
+          await ctx.context.internalAdapter.deleteUserSessions(userId);
+          await revokeUserOAuthTokens(database, userId);
           return ctx.json({ account: await accountView(userId) });
         },
       ),

@@ -30,14 +30,20 @@ export function twoFactorRequired(user: object, policy: TwoFactorPolicy): boolea
 
 /**
  * Whether they must and haven't yet: they're sent to set it up before anything else. Not in a
- * session that came through a company identity provider, which owns the second factor.
+ * session that came through a company identity provider, which owns the second factor, nor in
+ * one that proved two factors itself (a passkey).
  */
 export function mustSetUpTwoFactor(
   user: object,
   policy: TwoFactorPolicy,
   session?: object,
 ): boolean {
-  if (typeof (session as { ssoProviderId?: unknown } | undefined)?.ssoProviderId === "string") {
+  const evidence = session as { ssoProviderId?: unknown; authMethods?: unknown } | undefined;
+  if (typeof evidence?.ssoProviderId === "string") return false;
+  if (
+    typeof evidence?.authMethods === "string" &&
+    evidence.authMethods.split(" ").includes("mfa")
+  ) {
     return false;
   }
   return twoFactorRequired(user, policy) && (user as TwoFactorSubject).twoFactorEnabled !== true;

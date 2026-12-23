@@ -1,0 +1,17 @@
+@use "abstracts" as a;
+
+.passkey-settings {
+  &__empty {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  &__badge {
+    margin-inline-start: a.space(2);
+  }
+
+  &__form {
+    display: grid;
+    gap: a.space(4);
+  }
+}

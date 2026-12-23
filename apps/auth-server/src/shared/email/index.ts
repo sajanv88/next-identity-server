@@ -12,6 +12,7 @@ export {
   existingAccountTemplate,
   magicLinkTemplate,
   managementRequestTemplate,
+  passkeyAddedTemplate,
   resetPasswordTemplate,
   twoFactorResetTemplate,
   verifyEmailTemplate,

@@ -46,6 +46,9 @@ export const MANAGEMENT_READY = Boolean(
 export const ORGANIZATIONS_READY =
   MANAGEMENT_READY && process.env.ORGANIZATION_API?.trim() === "true";
 
+/** Whether the auth server signs people in with passkeys (PASSKEYS=true): 18-passkeys.feature. */
+export const PASSKEYS_READY = process.env.PASSKEYS?.trim() === "true";
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on

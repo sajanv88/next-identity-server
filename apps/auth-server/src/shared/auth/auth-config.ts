@@ -17,6 +17,7 @@ import {
   type EmailContent,
   existingAccountTemplate,
   magicLinkTemplate,
+  passkeyAddedTemplate,
   resetPasswordTemplate,
   verifyEmailTemplate,
 } from "@/shared/email";
@@ -38,6 +39,7 @@ import {
 } from "./constants";
 import { managementApi } from "./management-api";
 import { organizationApi } from "./organization-api";
+import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
 import {
@@ -151,6 +153,7 @@ const RATE_LIMIT_RULES = {
   "/oauth2/par": { window: 60, max: 30 },
   // A service acting on accounts: its own calls, not a person's, but never a flood.
   "/management/**": { window: 60, max: 60 },
+  ...PASSKEY_RATE_LIMITS,
 };
 
 export type AuthDeps = {
@@ -420,6 +423,20 @@ export function createAuth({
       singleSignOn({ database, isAdmin }),
       ssoStepUp(database),
       ssoProviderSessionEnding({ database, isAdmin }),
+      ...passkeyPlugins(env, {
+        passkeyAdded: (user, name) =>
+          sendEmail(
+            user.email,
+            languageFor(localeOf(user)).then((locale) =>
+              passkeyAddedTemplate({
+                ...brand,
+                locale,
+                name,
+                settingsUrl: `${env.betterAuthUrl}${SECURITY_PAGES.passkeys}`,
+              }),
+            ),
+          ),
+      }),
 
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),

@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
 import { users } from "../schema/users";
+import { verifications } from "../schema/verifications";
 import { createTestDb } from "../testing/pglite";
 import {
   countUsers,
@@ -11,6 +13,7 @@ import {
   setTwoFactorRequired,
   userStatus,
 } from "./admin-users";
+import { countPasskeys } from "./passkeys";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -135,14 +138,33 @@ describe("admin user queries", () => {
     expect(await setTwoFactorRequired(db, missing, true)).toBe(false);
   });
 
-  it("resets two-factor: the secret goes and the flag is cleared", async () => {
+  it("resets two-factor: the secret and passkeys go and the flag is cleared", async () => {
     const id = ids.ada ?? "";
     await db.update(users).set({ twoFactorEnabled: true });
     await db.insert(twoFactors).values({ userId: id, secret: "s", backupCodes: "b" });
+    const passkey = { publicKey: "k", counter: 0, deviceType: "multiDevice", backedUp: true };
+    await db.insert(verifications).values([
+      { identifier: "trusted-laptop", value: id, expiresAt: new Date(Date.now() + 86_400_000) },
+      {
+        identifier: "grace-device",
+        value: ids.grace ?? "",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    ]);
+    await db.insert(passkeys).values([
+      { ...passkey, userId: id, credentialID: "ada-key" },
+      { ...passkey, userId: ids.grace ?? "", credentialID: "grace-key" },
+    ]);
 
     expect(await resetTwoFactor(db, id)).toBe(true);
     expect(await getUserDetail(db, id)).toMatchObject({ twoFactorEnabled: false });
     expect(await db.query.twoFactors.findMany({ where: { userId: id } })).toEqual([]);
+    expect(await countPasskeys(db, id)).toBe(0);
+    expect(await countPasskeys(db, ids.grace ?? "")).toBe(1);
+    expect(await db.query.verifications.findMany({ where: { value: id } })).toEqual([]);
+    expect(
+      await db.query.verifications.findMany({ where: { value: ids.grace ?? "" } }),
+    ).toHaveLength(1);
     // Someone else's stays on.
     expect(await getUserDetail(db, ids.grace ?? "")).toMatchObject({ twoFactorEnabled: true });
     expect(await resetTwoFactor(db, missing)).toBe(false);

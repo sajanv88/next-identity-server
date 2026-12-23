@@ -36,6 +36,7 @@ export const testEnv: ServerEnv = {
   },
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,
+  passkeys: undefined,
   appName: "Next-Identity Server",
   locales: { enabled: ["en", "nl", "ta"], defaultLocale: "en" },
   logoUrl: undefined,

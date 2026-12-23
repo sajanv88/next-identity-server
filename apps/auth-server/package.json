@@ -19,6 +19,8 @@
     "@better-auth/cimd": "catalog:",
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
+    "@better-auth/passkey": "catalog:",
+    "@simplewebauthn/browser": "catalog:",
     "@better-auth/sso": "catalog:",
     "@formatjs/intl-localematcher": "catalog:",
     "@nuvui/backgrounds": "catalog:",

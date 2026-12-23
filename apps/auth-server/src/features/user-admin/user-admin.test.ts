@@ -199,9 +199,17 @@ describe("managing users", () => {
     await h.sql("insert into two_factors (user_id, secret, backup_codes) values ($1, 's', 'b')", [
       jo.id,
     ]);
+    await h.sql(
+      "insert into sessions (token, user_id, expires_at, auth_methods) values ('jo-laptop', $1, now() + interval '1 day', 'pwd otp mfa')",
+      [jo.id],
+    );
     const before = h.emails.length;
 
     expect(await resetUserTwoFactor(deps, jo.id)).toEqual({ ok: true });
+    const { rows: sessions } = await h.sql("select token from sessions where user_id = $1", [
+      jo.id,
+    ]);
+    expect(sessions).toEqual([]);
 
     const { rows } = await h.sql(
       "select two_factor_enabled, (select count(*)::int from two_factors where user_id = $1) as secrets from users where id = $1",
@@ -215,6 +223,44 @@ describe("managing users", () => {
       "http://auth.localtest.me:3000/account/security/two-factor",
     );
     expect(await history(jo.id)).toEqual([["user.two_factor.reset", null]]);
+    expect(email?.text).not.toContain("passkeys were removed");
+    expect(email?.text).toContain("signed out on every device");
+  });
+
+  it("signs them out even once nothing is left to reset, as when a sign-out failed before", async () => {
+    const kim = await person("kim@example.com");
+    await h.sql(
+      "insert into sessions (token, user_id, expires_at) values ('kim-laptop', $1, now() + interval '1 day')",
+      [kim.id],
+    );
+    const before = h.emails.length;
+    expect(await resetUserTwoFactor(deps, kim.id)).toEqual({ ok: true });
+    const { rows } = await h.sql("select token from sessions where user_id = $1", [kim.id]);
+    expect(rows).toEqual([]);
+    await h.settled();
+    expect(h.emails.slice(before).filter((email) => email.to === kim.email)).toEqual([]);
+    expect((await history(kim.id)).map(([action]) => action)).not.toContain(
+      "user.two_factor.reset",
+    );
+  });
+
+  it("removes the passkeys of someone who lost their devices, even without two-factor", async () => {
+    const lee = await person("lee@example.com");
+    await h.sql(
+      "insert into passkeys (user_id, credential_id, public_key, counter, device_type, backed_up) values ($1, 'lee-key', 'k', 0, 'multiDevice', true)",
+      [lee.id],
+    );
+    const before = h.emails.length;
+
+    expect(await resetUserTwoFactor(deps, lee.id)).toEqual({ ok: true });
+
+    const { rows } = await h.sql("select count(*)::int as n from passkeys where user_id = $1", [
+      lee.id,
+    ]);
+    expect(rows).toEqual([{ n: 0 }]);
+    const [email] = await mailTo(lee.email, before);
+    expect(email?.text).toContain("Your passkeys were removed too.");
+    expect(await history(lee.id)).toEqual([["user.two_factor.reset", null]]);
   });
 
   it("deletes an account only when its email is typed, and keeps the history", async () => {

@@ -121,6 +121,12 @@ export {
   verifiedDomainsOf,
 } from "./queries/organizations";
 export {
+  countPasskeys,
+  listPasskeys,
+  type PasskeySummary,
+  passkeysForOtherRpIds,
+} from "./queries/passkeys";
+export {
   type ClientOrigin,
   clientOrigin,
   deleteUnusedRegisteredClients,

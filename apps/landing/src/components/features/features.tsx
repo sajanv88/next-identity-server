@@ -51,8 +51,8 @@ const FEATURES = [
   },
   {
     Icon: SmartphoneIcon,
-    title: "Two-factor",
-    text: "Authenticator apps with backup codes. Turning it on or off, and new codes, each ask for the password first.",
+    title: "Two-factor and passkeys",
+    text: "Authenticator apps with backup codes, or a passkey: a fingerprint, face or PIN on the person's own device instead of a password and a code. Each change asks for the password first.",
   },
   {
     Icon: ShieldCheckIcon,
@@ -131,9 +131,9 @@ export function Features() {
             Everything between “Sign in” and a verified ID token, nothing sold separately
           </h2>
           <p className="section__lead">
-            Social sign-in, two-factor, company sign-in and organizations, API tokens, sign-in for
-            MCP servers, back-channel logout, bot protection and other languages aren't add-ons or
-            paid tiers: they're in the image, on when you set their keys.
+            Social sign-in, two-factor, passkeys, company sign-in and organizations, API tokens,
+            sign-in for MCP servers, back-channel logout, bot protection and other languages aren't
+            add-ons or paid tiers: they're in the image, on when you set their keys.
           </p>
         </div>
         <div className="features__spotlight">
