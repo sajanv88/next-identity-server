@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n/client";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 import { PasswordInput } from "@/shared/ui/localized/localized-inputs";
 import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { finishAddPasskeyAction, startAddPasskeyAction } from "../../actions/passkeys";
@@ -145,7 +146,7 @@ export function AddPasskeyDialog({ t }: { t: Strings }) {
       <DialogTrigger asChild>
         <Button>{t.add}</Button>
       </DialogTrigger>
-      <DialogContent size="sm" closeLabel={common.close}>
+      <DialogContent onInteractOutside={keepDialogOpen} size="sm" closeLabel={common.close}>
         <DialogTitle>{t.add}</DialogTitle>
         <DialogDescription>{t.addDescription}</DialogDescription>
         <AddPanel

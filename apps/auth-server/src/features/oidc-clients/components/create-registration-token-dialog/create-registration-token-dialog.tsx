@@ -42,6 +42,7 @@ import {
 } from "../../schemas/registration-token";
 import type { CreateRegistrationTokenState } from "../../types";
 import "./create-registration-token-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const FORM_ID = "create-registration-token-form";
 
@@ -217,7 +218,7 @@ export function CreateRegistrationTokenDialog() {
           New token
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <CreateRegistrationTokenPanel />
       </DialogContent>
     </Dialog>
