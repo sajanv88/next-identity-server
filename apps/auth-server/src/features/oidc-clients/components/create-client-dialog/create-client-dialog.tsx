@@ -37,6 +37,7 @@ import type { ApiChoices, ClientKind, CreateClientState } from "../../types";
 import { ApiAccessFields, firstCheckboxOf } from "../api-access-fields/api-access-fields";
 import { ClientCredentials } from "../client-credentials/client-credentials";
 import "./create-client-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const FORM_ID = "create-client-form";
 
@@ -223,7 +224,7 @@ export function CreateClientDialog({ choices }: { choices: ApiChoices }) {
           New client
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <CreateClientPanel choices={choices} />
       </DialogContent>
     </Dialog>

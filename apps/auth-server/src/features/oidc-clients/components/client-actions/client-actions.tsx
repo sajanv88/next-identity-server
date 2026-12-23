@@ -40,6 +40,7 @@ import type {
 import { ClientCredentials } from "../client-credentials/client-credentials";
 import { EditClientDialog } from "../edit-client-dialog/edit-client-dialog";
 import "./client-actions.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const PROBLEMS: Record<ClientProblem, string> = {
   "not-found": "That client no longer exists. Reload the page.",
@@ -111,7 +112,7 @@ function RotateSecret({ client, open, onOpenChange, onCloseAutoFocus }: MenuDial
 
       {/* The new secret, once. A Dialog: it reports, it doesn't ask. */}
       <Dialog open={rotated !== null} onOpenChange={(next) => (next ? null : setRotated(null))}>
-        <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+        <DialogContent onInteractOutside={keepDialogOpen} onCloseAutoFocus={onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>New secret for {client.name}</DialogTitle>
             <DialogDescription>Configure the app with it now.</DialogDescription>

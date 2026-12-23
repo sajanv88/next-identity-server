@@ -40,6 +40,7 @@ import {
 } from "../../schemas/sso-provider";
 import type { AddProviderState } from "../../types";
 import "./add-provider-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const FORM_ID = "add-sso-provider-form";
 
@@ -274,7 +275,7 @@ export function AddProviderDialog() {
           New provider
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <AddProviderPanel onLeave={() => setOpen(false)} />
       </DialogContent>
     </Dialog>

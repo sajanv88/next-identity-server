@@ -31,6 +31,7 @@ import { addTrustedOriginAction } from "../../actions/origins";
 import { ADD_ORIGIN_FIELDS } from "../../schemas/origin";
 import type { AddOriginState } from "../../types";
 import "./add-origin-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const FORM_ID = "add-origin-form";
 
@@ -146,7 +147,7 @@ export function AddOriginDialog() {
           Add origin
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <AddOriginPanel
           onAdded={(origin) => {
             setOpen(false);
