@@ -1,0 +1,48 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "7bf79fd2-5b47-4be8-a2ce-3d1be0478f12",
+  "prevIds": [
+    "df51adbf-2cc0-4c3c-8797-bd5ef563143d",
+    "ce1ea515-b0fc-42ae-a4f8-145e1c3c87bb"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "passkeys",
+        "rp_id"
+      ],
+      "writes": [
+        "s|col|public.passkeys.rp_id",
+        "n|col|public.passkeys.rp_id",
+        "e|col|public.passkeys.rp_id"
+      ],
+      "reads": [
+        "n|tbl|public.passkeys",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "passkeys",
+        "name": "rp_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

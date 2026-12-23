@@ -179,7 +179,8 @@ export function Security() {
         <li>
           <strong>Require two-factor</strong>: until it's on, every page and every app's sign-in
           sends them to set it up first. <strong>Reset</strong> it for a lost phone: their
-          authenticator app, backup codes and passkeys all stop working.
+          authenticator app, backup codes and passkeys all stop working, and they&apos;re signed out
+          everywhere, so a lost device keeps no session.
         </li>
         <li>
           Make them an admin, or a user again, and <strong>delete</strong> the account once its

@@ -211,34 +211,39 @@ export async function requireTwoFactor(
 }
 
 /**
- * Turns two-factor off and removes the passkeys of someone who lost their devices, and tells
- * them: if they didn't ask, it's how they find out. If it's required of them, they set it up
- * again at their next sign-in.
+ * Turns two-factor off and removes the passkeys of someone who lost their devices, signs them
+ * out everywhere (a lost device may hold a session that proved two factors), and tells them:
+ * if they didn't ask, it's how they find out. If it's required of them, they set it up again
+ * at their next sign-in.
  */
 export async function resetUserTwoFactor(deps: AdminDeps, userId: string): Promise<AdminResult> {
   const found = await target(deps, userId);
   if (!found.ok) return found;
   const passkeys = await countPasskeys(deps.db, userId);
-  if (!found.user.twoFactorEnabled && passkeys === 0) return OK;
-  if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
-  await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
-  const required = twoFactorRequired(found.user, {
-    requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
-    requiredDomains: await twoFactorRequiredDomains(deps.db),
-  });
-  deps.sendEmail(
-    found.user.email,
-    languageOf(deps, found.user.locale).then((locale) =>
-      twoFactorResetTemplate({
-        ...brand(deps.env),
-        locale,
-        settingsUrl: `${deps.env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
-        required,
-        passkeysRemoved: passkeys > 0,
-      }),
-    ),
-  );
-  return OK;
+  if (found.user.twoFactorEnabled || passkeys > 0) {
+    if (!(await resetTwoFactor(deps.db, userId))) return NOT_FOUND;
+    await record(deps, { action: "user.two_factor.reset", targetUserId: userId });
+    const required = twoFactorRequired(found.user, {
+      requiredForAdmins: deps.env.twoFactorRequiredForAdmins,
+      requiredDomains: await twoFactorRequiredDomains(deps.db),
+    });
+    deps.sendEmail(
+      found.user.email,
+      languageOf(deps, found.user.locale).then((locale) =>
+        twoFactorResetTemplate({
+          ...brand(deps.env),
+          locale,
+          settingsUrl: `${deps.env.betterAuthUrl}${SECURITY_PAGES.twoFactor}`,
+          required,
+          passkeysRemoved: passkeys > 0,
+        }),
+      ),
+    );
+  }
+  // After the factors are gone, and every time: no session proved with them survives, and
+  // trying again after a failed sign-out finishes it.
+  const signedOut = await run(deps, "/admin/revoke-user-sessions", { userId });
+  return signedOut.ok ? OK : signedOut;
 }
 
 export type DeleteResult = AdminResult | { ok: false; problem: "mismatch" };

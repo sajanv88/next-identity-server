@@ -638,6 +638,10 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
               ),
             );
           }
+          // After the factors are gone, and every time: a lost device may hold a session that
+          // proved two factors, and trying again after a failure finishes it.
+          await ctx.context.internalAdapter.deleteUserSessions(userId);
+          await revokeUserOAuthTokens(database, userId);
           return ctx.json({ account: await accountView(userId) });
         },
       ),

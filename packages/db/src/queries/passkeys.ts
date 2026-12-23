@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, ne } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { passkeys } from "../schema/passkeys";
 
@@ -29,4 +29,21 @@ export async function listPasskeys(db: Executor, userId: string): Promise<Passke
 export async function countPasskeys(db: Executor, userId: string): Promise<number> {
   const [row] = await db.select({ n: count() }).from(passkeys).where(eq(passkeys.userId, userId));
   return row?.n ?? 0;
+}
+
+/**
+ * Passkeys made for another domain than `rpId`, by domain: they can't sign anyone in here.
+ * Passkeys from before the domain was recorded get `rpId` first.
+ */
+export async function passkeysForOtherRpIds(
+  db: Executor,
+  rpId: string,
+): Promise<{ rpId: string; passkeys: number }[]> {
+  await db.update(passkeys).set({ rpId }).where(isNull(passkeys.rpId));
+  const rows = await db
+    .select({ rpId: passkeys.rpId, passkeys: count() })
+    .from(passkeys)
+    .where(and(isNotNull(passkeys.rpId), ne(passkeys.rpId, rpId)))
+    .groupBy(passkeys.rpId);
+  return rows.map((row) => ({ rpId: row.rpId ?? "", passkeys: row.passkeys }));
 }

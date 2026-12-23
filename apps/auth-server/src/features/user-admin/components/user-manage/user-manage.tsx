@@ -167,7 +167,7 @@ export function UserManage({ user, name }: Props) {
                   label="Reset two-factor"
                   intent="danger"
                   title={`Reset two-factor for ${name}?`}
-                  description="Their authenticator app, backup codes and passkeys stop working, and they get an email saying so. Only do it once you know it's them asking."
+                  description="Their authenticator app, backup codes and passkeys stop working, they're signed out everywhere, and they get an email saying so. Only do it once you know it's them asking."
                   confirm="Reset two-factor"
                   working="Resetting…"
                   done="Two-factor was reset"

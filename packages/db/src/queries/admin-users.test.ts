@@ -3,6 +3,7 @@ import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
 import { users } from "../schema/users";
+import { verifications } from "../schema/verifications";
 import { createTestDb } from "../testing/pglite";
 import {
   countUsers,
@@ -142,6 +143,14 @@ describe("admin user queries", () => {
     await db.update(users).set({ twoFactorEnabled: true });
     await db.insert(twoFactors).values({ userId: id, secret: "s", backupCodes: "b" });
     const passkey = { publicKey: "k", counter: 0, deviceType: "multiDevice", backedUp: true };
+    await db.insert(verifications).values([
+      { identifier: "trusted-laptop", value: id, expiresAt: new Date(Date.now() + 86_400_000) },
+      {
+        identifier: "grace-device",
+        value: ids.grace ?? "",
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    ]);
     await db.insert(passkeys).values([
       { ...passkey, userId: id, credentialID: "ada-key" },
       { ...passkey, userId: ids.grace ?? "", credentialID: "grace-key" },
@@ -152,6 +161,10 @@ describe("admin user queries", () => {
     expect(await db.query.twoFactors.findMany({ where: { userId: id } })).toEqual([]);
     expect(await countPasskeys(db, id)).toBe(0);
     expect(await countPasskeys(db, ids.grace ?? "")).toBe(1);
+    expect(await db.query.verifications.findMany({ where: { value: id } })).toEqual([]);
+    expect(
+      await db.query.verifications.findMany({ where: { value: ids.grace ?? "" } }),
+    ).toHaveLength(1);
     // Someone else's stays on.
     expect(await getUserDetail(db, ids.grace ?? "")).toMatchObject({ twoFactorEnabled: true });
     expect(await resetTwoFactor(db, missing)).toBe(false);

@@ -607,6 +607,7 @@
       "subject": "Tweestapsverificatie is uitgezet",
       "preview": "Een beheerder heeft tweestapsverificatie uitgezet voor je account bij {appName}.",
       "text": "Een beheerder heeft tweestapsverificatie uitgezet voor je account bij {appName}. Je authenticator-app en back-upcodes werken er niet meer voor.",
+      "signedOut": "Je bent ook op elk apparaat afgemeld.",
       "required": "Het is verplicht voor je account, dus je stelt het opnieuw in de volgende keer dat je inlogt.",
       "optional": "Stel het opnieuw in om je account veilig te houden.",
       "action": "Tweestapsverificatie instellen",

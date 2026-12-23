@@ -11,6 +11,7 @@ import { sendEmailInBackground } from "@/shared/email";
 import { getLocaleSettingsCache } from "@/shared/i18n/settings-cache";
 import { type Auth, createAuth } from "./auth-config";
 import { scheduleUnusedRegistrationCleanup } from "./client-registration";
+import { warnAboutPasskeysElsewhere } from "./passkeys";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { type AddedOrigins, createAddedOrigins } from "./trusted-origins";
 import {
@@ -97,6 +98,11 @@ export function getAuth(): Auth {
     );
     // Registered clients nobody used in a week go, now and hourly (client-registration.ts).
     scheduleUnusedRegistrationCleanup(db);
+    if (settings.passkeys) {
+      warnAboutPasskeysElsewhere(db, settings.passkeys.rpId).catch((error: unknown) =>
+        console.error("auth: checking the passkeys' domain failed", error),
+      );
+    }
   }
   return instance;
 }

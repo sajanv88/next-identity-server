@@ -4,6 +4,7 @@ import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
 import { type User, users } from "../schema/users";
+import { verifications } from "../schema/verifications";
 
 // Reads of the users table for the admin's Users screens, and the two changes the admin plugin
 // has no endpoint for: requiring two-factor, and resetting it. Disabling, enabling, roles,
@@ -184,13 +185,16 @@ export async function setTwoFactorRequired(
 
 /**
  * Turns two-factor off for a user who lost their authenticator: the secret, backup codes and
- * passkeys go, and the flag Better Auth checks at sign-in is cleared. Better Auth has no
+ * passkeys go, the flag Better Auth checks at sign-in is cleared, and so do the verification
+ * rows that name them (their value is the user id): trusted devices, which would otherwise skip
+ * the code on a lost laptop once two-factor is set up again, and any pending reset link. Better Auth has no
  * endpoint for an admin to do this. False if there's no such user.
  */
 export async function resetTwoFactor(db: Executor, id: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     await tx.delete(twoFactors).where(eq(twoFactors.userId, id));
     await tx.delete(passkeys).where(eq(passkeys.userId, id));
+    await tx.delete(verifications).where(eq(verifications.value, id));
     const rows = await tx
       .update(users)
       .set({ twoFactorEnabled: false })
