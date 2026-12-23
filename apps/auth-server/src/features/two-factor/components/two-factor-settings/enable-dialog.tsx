@@ -31,6 +31,7 @@ import { setupAction } from "../../actions/settings";
 import type { SetupStep } from "../../types";
 import { BackupCodesList } from "./backup-codes-list";
 import "./enable-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 import { PasswordForm } from "./password-form";
 import { setupKeyFrom } from "./setup-key";
 
@@ -188,7 +189,7 @@ export function EnableDialog({
           <Button>{t.setUp}</Button>
         </DialogTrigger>
       ) : null}
-      <DialogContent closeLabel={common.close}>
+      <DialogContent onInteractOutside={keepDialogOpen} closeLabel={common.close}>
         <SetupPanel
           appName={appName}
           onEnabled={() => {

@@ -32,6 +32,7 @@ import type { ApiChoices, ClientRow, UpdateClientState } from "../../types";
 import { ApiAccessFields, firstCheckboxOf } from "../api-access-fields/api-access-fields";
 import type { MenuDialogProps } from "../client-actions/client-actions";
 import "./edit-client-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 /**
  * The form, filled with the client as it is now. Rendered inside DialogContent, which unmounts
@@ -190,7 +191,7 @@ export function EditClientDialog({
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent onInteractOutside={keepDialogOpen} onCloseAutoFocus={onCloseAutoFocus}>
         <EditClientPanel client={client} choices={choices} onSaved={saved} />
       </DialogContent>
     </Dialog>
