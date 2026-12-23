@@ -27,6 +27,7 @@ import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { decideRequestAction } from "../../actions/requests";
 import type { DecideRequestState } from "../../types";
 import "./decide-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const INITIAL: DecideRequestState = { attempt: 0, values: { note: "" } };
 
@@ -131,7 +132,7 @@ export function DecideDialog({ requestId, decision, summary, consequence, approv
           {decision === "approve" ? "Approve" : "Deny"}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <DialogHeader>
           <DialogTitle>
             {decision === "approve" ? "Approve this request?" : "Deny this request?"}

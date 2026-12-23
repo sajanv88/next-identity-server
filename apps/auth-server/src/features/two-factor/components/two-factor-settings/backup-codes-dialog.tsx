@@ -13,6 +13,7 @@ import {
 import { useActionState } from "react";
 import { useI18n } from "@/shared/i18n/client";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 import { backupCodesAction } from "../../actions/settings";
 import type { BackupCodesState } from "../../types";
 import { BackupCodesList } from "./backup-codes-list";
@@ -63,7 +64,7 @@ export function BackupCodesDialog({ appName, t }: { appName: string; t: Settings
       <DialogTrigger asChild>
         <Button intent="secondary">{t.newBackupCodes}</Button>
       </DialogTrigger>
-      <DialogContent closeLabel={common.close}>
+      <DialogContent onInteractOutside={keepDialogOpen} closeLabel={common.close}>
         <BackupCodesPanel appName={appName} t={t} />
       </DialogContent>
     </Dialog>

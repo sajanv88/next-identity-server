@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/shared/i18n/client";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 import { disableAction } from "../../actions/settings";
 import type { DisableState } from "../../types";
 import { PasswordForm } from "./password-form";
@@ -64,7 +65,7 @@ export function DisableDialog({ available, t }: { available: boolean; t: Setting
           <Button intent="danger">{t.turnOff}</Button>
         </DialogTrigger>
       ) : null}
-      <DialogContent size="sm" closeLabel={common.close}>
+      <DialogContent onInteractOutside={keepDialogOpen} size="sm" closeLabel={common.close}>
         <DialogTitle>{t.disableTitle}</DialogTitle>
         <DialogDescription>{t.disableDescription}</DialogDescription>
         <DisablePanel

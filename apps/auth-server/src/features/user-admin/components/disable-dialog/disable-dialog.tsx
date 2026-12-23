@@ -28,6 +28,7 @@ import { Turnstile } from "@/shared/ui/turnstile/turnstile";
 import { disableUserAction } from "../../actions/users";
 import type { DisableUserState } from "../../types";
 import "./disable-dialog.scss";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 
 const FORM_ID = "disable-user-form";
 
@@ -125,7 +126,7 @@ export function DisableDialog({
           </Button>
         </DialogTrigger>
       ) : null}
-      <DialogContent>
+      <DialogContent onInteractOutside={keepDialogOpen}>
         <DialogHeader>
           <DialogTitle>Disable {name}?</DialogTitle>
           <DialogDescription>
