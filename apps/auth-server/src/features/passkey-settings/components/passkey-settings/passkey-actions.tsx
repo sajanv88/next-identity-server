@@ -31,6 +31,7 @@ import { type FormEvent, type MouseEvent, useState, useTransition } from "react"
 import { useI18n } from "@/shared/i18n/client";
 import type { Dictionary } from "@/shared/i18n/dictionaries";
 import { format } from "@/shared/i18n/format";
+import { keepDialogOpen } from "@/shared/ui/keep-dialog-open";
 import { removePasskeyAction, renamePasskeyAction } from "../../actions/passkeys";
 
 type Strings = Dictionary["passkeySettings"];
@@ -92,7 +93,7 @@ export function PasskeyActions({
             {t.rename}
           </Button>
         </DialogTrigger>
-        <DialogContent size="sm" closeLabel={common.close}>
+        <DialogContent onInteractOutside={keepDialogOpen} size="sm" closeLabel={common.close}>
           <DialogTitle>{t.renameTitle}</DialogTitle>
           <form onSubmit={rename} className="passkey-settings__form" noValidate>
             <Field required>
