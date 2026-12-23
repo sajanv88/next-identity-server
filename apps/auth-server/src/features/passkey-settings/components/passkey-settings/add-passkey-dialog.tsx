@@ -33,6 +33,9 @@ import type { AddPasskeyState } from "../../types";
 
 type Strings = Dictionary["passkeySettings"];
 
+/** A click or focus outside doesn't close it: what's typed, or a prompt under way, would be lost. */
+const keepOpen = (event: Event) => event.preventDefault();
+
 const INITIAL: AddPasskeyState = { step: "password", attempt: 0, name: "", errors: {} };
 
 function cancelled(error: unknown): boolean {
@@ -145,7 +148,7 @@ export function AddPasskeyDialog({ t }: { t: Strings }) {
       <DialogTrigger asChild>
         <Button>{t.add}</Button>
       </DialogTrigger>
-      <DialogContent size="sm" closeLabel={common.close}>
+      <DialogContent size="sm" closeLabel={common.close} onInteractOutside={keepOpen}>
         <DialogTitle>{t.add}</DialogTitle>
         <DialogDescription>{t.addDescription}</DialogDescription>
         <AddPanel

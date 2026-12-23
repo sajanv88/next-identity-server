@@ -35,6 +35,9 @@ import { removePasskeyAction, renamePasskeyAction } from "../../actions/passkeys
 
 type Strings = Dictionary["passkeySettings"];
 
+/** A click or focus outside doesn't close it: what's typed, or a prompt under way, would be lost. */
+const keepOpen = (event: Event) => event.preventDefault();
+
 /** A passkey's Rename and Remove. Removing asks first; the password still works after. */
 export function PasskeyActions({
   id,
@@ -92,7 +95,7 @@ export function PasskeyActions({
             {t.rename}
           </Button>
         </DialogTrigger>
-        <DialogContent size="sm" closeLabel={common.close}>
+        <DialogContent size="sm" closeLabel={common.close} onInteractOutside={keepOpen}>
           <DialogTitle>{t.renameTitle}</DialogTitle>
           <form onSubmit={rename} className="passkey-settings__form" noValidate>
             <Field required>
