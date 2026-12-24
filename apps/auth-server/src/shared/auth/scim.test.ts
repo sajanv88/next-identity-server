@@ -287,14 +287,15 @@ describe("directory sync (SCIM)", () => {
       [user?.id, acme],
     );
     const off = async () =>
-      (await h.sql("select directory_off from users where id = $1", [user?.id])).rows[0];
+      (await h.sql("select directory_off, directory_off_by from users where id = $1", [user?.id]))
+        .rows[0];
     expect((await scim(acme, "PATCH", `/Users/${max.body.id}`, deactivate)).status).toBe(200);
-    expect(await off()).toEqual({ directory_off: true });
+    expect(await off()).toEqual({ directory_off: true, directory_off_by: acme });
     expect((await scim(acme, "PATCH", `/Users/${max.body.id}`, entraReactivate)).status).toBe(200);
-    expect(await off()).toEqual({ directory_off: false });
-    // A DELETE without an externalId leaves no tombstone, and still counts.
+    expect(await off()).toEqual({ directory_off: false, directory_off_by: null });
+    // A DELETE without an externalId leaves no tombstone, and still counts, as Acme's.
     expect((await scim(acme, "DELETE", `/Users/${max.body.id}`)).status).toBe(204);
-    expect(await off()).toEqual({ directory_off: true });
+    expect(await off()).toEqual({ directory_off: true, directory_off_by: acme });
     expect(await userRow("max@acme.example")).toMatchObject({ banned: true });
   });
 
@@ -436,8 +437,11 @@ describe("directory sync (SCIM)", () => {
     expect((await userRow("lou@acme.example"))?.id).not.toBe(louBefore?.id);
     expect(await userRow("kai@acme.example")).toBeUndefined();
     // Its say over the account it deleted went with the domain.
-    const { rows } = await h.sql("select directory_off from users where id = $1", [louBefore?.id]);
-    expect(rows).toEqual([{ directory_off: false }]);
+    const { rows } = await h.sql(
+      "select directory_off, directory_off_by from users where id = $1",
+      [louBefore?.id],
+    );
+    expect(rows).toEqual([{ directory_off: false, directory_off_by: null }]);
   });
 
   it("links an account to one organization's directory only", async () => {
@@ -476,18 +480,20 @@ describe("directory sync (SCIM)", () => {
     expect(refused).toMatchObject({ status: 403, body: { status: "403" } });
     expect(await userRow("nia@eu.acme.example")).toMatchObject({ banned: true });
 
-    // Deleted without an externalId, nothing of Acme's is left to refuse on, but Initech's
-    // directory still can't lift the disable Acme's made.
+    // Deleted without an externalId, no link or tombstone is left, but Acme's off still is.
     const oli = await scim(acme, "POST", "/Users", newUser("oli@eu.acme.example"));
     expect((await scim(acme, "DELETE", `/Users/${oli.body.id}`)).status).toBe(204);
-    const linked = await scim(
+    const again = await scim(
       initech,
       "POST",
       "/Users",
       newUser("oli@eu.acme.example", { userName: "oli.initech" }),
     );
-    expect(linked.status).toBe(201);
-    expect(await userRow("oli@eu.acme.example")).toMatchObject({ banned: true });
+    expect(again.status).toBe(403);
+    const { rows } = await h.sql(
+      "select banned, directory_off, directory_off_by from users where email = 'oli@eu.acme.example'",
+    );
+    expect(rows).toEqual([{ banned: true, directory_off: true, directory_off_by: acme }]);
   });
 
   it("refuses a token it didn't issue", async () => {

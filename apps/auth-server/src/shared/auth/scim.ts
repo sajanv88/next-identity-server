@@ -1,4 +1,7 @@
-import { queueAfterTransactionHook } from "@better-auth/core/context";
+import {
+  queueAfterTransactionHook,
+  tryGetCurrentAuthEndpointContext,
+} from "@better-auth/core/context";
 import { type SCIMIdentityResolutionContext, scim } from "@better-auth/scim";
 import { deleteUnconfirmedUser, type Executor, emailInSsoDomains, userStatus } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
@@ -24,6 +27,7 @@ type UserRow = {
   banExpires?: Date | null;
   locale?: string | null;
   directoryOff?: boolean | null;
+  directoryOffBy?: string | null;
 };
 
 export type DirectorySyncDeps = {
@@ -58,6 +62,14 @@ async function assertManaged(
   if (!emailInSsoDomains(user.email, await verifiedDomains(database, organizationId))) {
     throw refuse("The email isn't at one of the organization's verified domains.");
   }
+}
+
+/** The organization of the SCIM connection this request came through. */
+function requestOrganization(): string | undefined {
+  const context = tryGetCurrentAuthEndpointContext()?.context as
+    | { scimConnection?: { provisioningDomainId?: string } }
+    | undefined;
+  return context?.scimConnection?.provisioningDomainId;
 }
 
 /** Whether another organization's directory has the account, or deleted it and keeps its say. */
@@ -104,6 +116,7 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
             input: false,
             returned: false,
           },
+          directoryOffBy: { type: "string", required: false, input: false, returned: false },
         },
       },
       organizationDomain: {
@@ -152,7 +165,10 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
         }
         if (!existing) return { action: "create" };
         // One directory per account: a parent domain and a subdomain can be two organizations'.
-        if (await inAnotherDirectory(database, existing.id, provisioningDomainId)) {
+        if (
+          (existing.directoryOffBy && existing.directoryOffBy !== provisioningDomainId) ||
+          (await inAnotherDirectory(database, existing.id, provisioningDomainId))
+        ) {
           throw refuse("Another organization's directory has this account.");
         }
         return { action: "link", userId: existing.id, profile: "manage" };
@@ -167,16 +183,35 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
         // Also when no source is left (a DELETE): a directory never acts on an admin's account.
         if (user.role === "admin") throw refuse("An admin's account isn't managed by a directory.");
         const organizations = [...new Set(sources.map((source) => source.provisioningDomainId))];
-        for (const organizationId of organizations) {
-          await assertManaged(database, organizationId, user);
+        // The request's own organization, also on a DELETE, which leaves no source.
+        const organizationId = requestOrganization() ?? organizations[0] ?? null;
+        for (const checked of new Set([
+          ...organizations,
+          ...(organizationId ? [organizationId] : []),
+        ])) {
+          await assertManaged(database, checked, user);
         }
         const now = new Date();
         // The directory's own say, whoever's disable is in force: the platform can't lift it.
-        if (!user.emailVerified || (user.directoryOff ?? false) === active) {
+        // Another organization's off stays where it is (it can't be linked here while that
+        // stands, so this is only ever a guard).
+        const offElsewhere = !!user.directoryOffBy && user.directoryOffBy !== organizationId;
+        const off = offElsewhere ? true : !active;
+        const offBy = offElsewhere ? user.directoryOffBy : off ? organizationId : null;
+        if (
+          !user.emailVerified ||
+          (user.directoryOff ?? false) !== off ||
+          (user.directoryOffBy ?? null) !== offBy
+        ) {
           await database.update({
             model: "user",
             where: [{ field: "id", value: userId }],
-            update: { emailVerified: true, directoryOff: !active, updatedAt: now },
+            update: {
+              emailVerified: true,
+              directoryOff: off,
+              directoryOffBy: offBy,
+              updatedAt: now,
+            },
           });
         }
 
@@ -187,7 +222,6 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
             emailVerified: true,
           }) === "disabled";
         const end = disabled ? (user.banExpires ?? null) : null;
-        const organizationId = organizations[0] ?? null;
 
         if (!active) {
           if (disabled && !end) return;
@@ -245,8 +279,9 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
         });
         // Only this organization's directory lifts its own disable, not another's.
         if (
+          offElsewhere ||
           !latestDisable?.byDirectory ||
-          !organizations.includes(latestDisable.organizationId ?? "")
+          latestDisable.organizationId !== organizationId
         ) {
           return;
         }
