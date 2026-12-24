@@ -60,6 +60,18 @@ async function assertManaged(
   }
 }
 
+/** Whether another organization's directory has the account, or deleted it and keeps its say. */
+async function inAnotherDirectory(database: Reader, userId: string, organizationId: string) {
+  for (const model of ["scimUser", "scimIdentityTombstone"]) {
+    const rows = await database.findMany<{ provisioningDomainId: string }>({
+      model,
+      where: [{ field: "userId", value: userId }],
+    });
+    if (rows.some((row) => row.provisioningDomainId !== organizationId)) return true;
+  }
+  return false;
+}
+
 /**
  * Directory sync (SCIM 2.0) for organizations, with SCIM=true. A connection's
  * `provisioningDomainId` is its organization's id, and it reaches only that organization's
@@ -138,9 +150,12 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
         ) {
           return { action: "create" };
         }
-        return existing
-          ? { action: "link", userId: existing.id, profile: "manage" }
-          : { action: "create" };
+        if (!existing) return { action: "create" };
+        // One directory per account: a parent domain and a subdomain can be two organizations'.
+        if (await inAnotherDirectory(database, existing.id, provisioningDomainId)) {
+          throw refuse("Another organization's directory has this account.");
+        }
+        return { action: "link", userId: existing.id, profile: "manage" };
       },
 
       async reconcileUser({ userId, active, sources }, { database }) {
@@ -217,6 +232,7 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
         if (!disabled || end) return;
         const [latestDisable] = await database.findMany<{
           byDirectory: boolean;
+          organizationId: string | null;
           detail: string | null;
         }>({
           model: "adminAction",
@@ -227,7 +243,13 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
           sortBy: { field: "createdAt", direction: "desc" },
           limit: 1,
         });
-        if (!latestDisable?.byDirectory) return;
+        // Only this organization's directory lifts its own disable, not another's.
+        if (
+          !latestDisable?.byDirectory ||
+          !organizations.includes(latestDisable.organizationId ?? "")
+        ) {
+          return;
+        }
         const earlierEnd = latestDisable.detail ? new Date(latestDisable.detail) : null;
         if (earlierEnd && earlierEnd > now) {
           await database.update({

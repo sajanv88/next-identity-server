@@ -440,6 +440,56 @@ describe("directory sync (SCIM)", () => {
     expect(rows).toEqual([{ directory_off: false }]);
   });
 
+  it("links an account to one organization's directory only", async () => {
+    // Initech claims a subdomain of Acme's, so both manage the people there.
+    const initech = randomUUID();
+    await h.sql("insert into organizations (id, name) values ($1, 'Initech')", [initech]);
+    await h.sql(
+      "insert into organization_domains (organization_id, domain, verified_at) values ($1, 'eu.acme.example', now())",
+      [initech],
+    );
+    const made = await h.auth.api.createSCIMManagedConnection({
+      body: {
+        creationRequestId: randomUUID(),
+        provisioningDomainId: initech,
+        actorId: "test",
+        scopes: ["scim.users.read", "scim.users.write"],
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+    tokens.set(initech, made.token);
+
+    // Acme's directory deleted her and keeps its say: Initech's can't take her over.
+    const nia = await scim(
+      acme,
+      "POST",
+      "/Users",
+      newUser("nia@eu.acme.example", { externalId: "nia-1" }),
+    );
+    expect((await scim(acme, "DELETE", `/Users/${nia.body.id}`)).status).toBe(204);
+    const refused = await scim(
+      initech,
+      "POST",
+      "/Users",
+      newUser("nia@eu.acme.example", { userName: "nia.initech" }),
+    );
+    expect(refused).toMatchObject({ status: 403, body: { status: "403" } });
+    expect(await userRow("nia@eu.acme.example")).toMatchObject({ banned: true });
+
+    // Deleted without an externalId, nothing of Acme's is left to refuse on, but Initech's
+    // directory still can't lift the disable Acme's made.
+    const oli = await scim(acme, "POST", "/Users", newUser("oli@eu.acme.example"));
+    expect((await scim(acme, "DELETE", `/Users/${oli.body.id}`)).status).toBe(204);
+    const linked = await scim(
+      initech,
+      "POST",
+      "/Users",
+      newUser("oli@eu.acme.example", { userName: "oli.initech" }),
+    );
+    expect(linked.status).toBe(201);
+    expect(await userRow("oli@eu.acme.example")).toMatchObject({ banned: true });
+  });
+
   it("refuses a token it didn't issue", async () => {
     tokens.set("forged", "scim_not-a-real-token");
     expect((await scim("forged", "GET", "/Users")).status).toBe(401);
