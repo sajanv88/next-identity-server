@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { organizationDomains } from "../schema/organizations";
 import {
@@ -48,10 +48,35 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
         ),
       );
   }
-  // Its say over them goes with the link.
+  // Its say over them goes with the link. Another organization's directory may still have one
+  // (a parent domain and a subdomain are claimed apart), so the flag is worked out again from
+  // what's left, as reconcileUser does: off while some directory knows them and none has them on.
   const released = [...new Set([...removed, ...forgotten].map((row) => row.userId))];
   if (released.length > 0) {
-    await db.update(users).set({ directoryOff: false }).where(inArray(users.id, released));
+    const left = (active: boolean | undefined) =>
+      exists(
+        db
+          .select({ id: scimUsers.id })
+          .from(scimUsers)
+          .where(
+            and(
+              eq(scimUsers.userId, users.id),
+              active === undefined ? undefined : eq(scimUsers.active, active),
+            ),
+          ),
+      );
+    const tombstoned = exists(
+      db
+        .select({ id: scimIdentityTombstones.id })
+        .from(scimIdentityTombstones)
+        .where(eq(scimIdentityTombstones.userId, users.id)),
+    );
+    await db
+      .update(users)
+      .set({
+        directoryOff: sql`(not ${left(true)} and (${left(undefined)} or ${tombstoned}))`,
+      })
+      .where(inArray(users.id, released));
   }
   return removed.length;
 }

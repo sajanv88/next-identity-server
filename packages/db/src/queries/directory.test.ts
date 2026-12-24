@@ -69,6 +69,12 @@ describe("an organization's directory", () => {
     });
   }
 
+  async function rowOf(key: string) {
+    const [row] = await db.select().from(scimUsers).where(eq(scimUsers.userName, key));
+    if (!row) throw new Error(`no SCIM user ${key}`);
+    return row;
+  }
+
   async function linkedUsers() {
     const rows = await db.select({ userId: scimUsers.userId }).from(scimUsers);
     const gone = await db
@@ -140,5 +146,29 @@ describe("an organization's directory", () => {
     expect(await directoryHasAccountOff(db, ivy)).toBe(true);
     await removeOrganizationDomain(db, acme, "acme.test");
     expect(await directoryHasAccountOff(db, ivy)).toBe(false);
+  });
+
+  it("keeps the say of another organization's directory that has the account off", async () => {
+    // Globex claims a subdomain of one of Acme's, so both manage people there.
+    const globex = randomUUID();
+    await createOrganization(db, { id: globex, name: "Globex", domains: ["eu.acme.test"] });
+    await markOrganizationDomainsVerified(db, globex, ["eu.acme.test"]);
+    const max = await account("max@eu.acme.test");
+    await link(max, "max-acme");
+    const { id: _, ...fromAcme } = await rowOf("max-acme");
+    await db.insert(scimUsers).values({
+      ...fromAcme,
+      provisioningDomainId: globex,
+      connectionUserKey: "c:max-globex",
+      userNameKey: "u:max-globex",
+      orderKey: "o:max-globex",
+      active: false,
+    });
+    await db.update(users).set({ directoryOff: true }).where(eq(users.id, max));
+
+    await removeOrganizationDomain(db, acme, "acme.test");
+    expect(await directoryHasAccountOff(db, max)).toBe(true);
+    await removeOrganizationDomain(db, globex, "eu.acme.test");
+    expect(await directoryHasAccountOff(db, max)).toBe(false);
   });
 });
