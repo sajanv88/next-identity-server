@@ -589,13 +589,17 @@
       "preview": "Een beheerder heeft je account bij {appName} uitgeschakeld.",
       "text": "Een beheerder heeft je account bij {appName} uitgeschakeld. Je bent overal uitgelogd, en apps waarbij je met dit account bent ingelogd, kunnen niet langer namens jou handelen.",
       "until": "Je kunt vanaf {until} weer inloggen.",
-      "untilEnabled": "Je kunt pas weer inloggen als een beheerder je account weer inschakelt."
+      "untilEnabled": "Je kunt pas weer inloggen als een beheerder je account weer inschakelt.",
+      "directoryPreview": "Je bedrijf heeft je account bij {appName} uitgeschakeld.",
+      "directoryText": "Het gebruikersbeheer van je bedrijf heeft je account bij {appName} uitgeschakeld. Je bent overal uitgelogd, en apps waarbij je met dit account bent ingelogd, kunnen niet langer namens jou handelen.",
+      "directoryUntil": "Je kunt weer inloggen zodra je bedrijf je account weer inschakelt."
     },
     "accountEnabled": {
       "subject": "Je account is weer ingeschakeld",
       "preview": "Je kunt weer inloggen bij {appName}.",
       "text": "Een beheerder heeft je account bij {appName} weer ingeschakeld. Je kunt inloggen zoals voorheen.",
-      "action": "Inloggen"
+      "action": "Inloggen",
+      "directoryText": "Het gebruikersbeheer van je bedrijf heeft je account bij {appName} weer ingeschakeld. Je kunt inloggen zoals voorheen."
     },
     "accountDeleted": {
       "subject": "Je account is verwijderd",
