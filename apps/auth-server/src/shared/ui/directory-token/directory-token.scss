@@ -1,0 +1,14 @@
+@use "abstracts" as a;
+
+.directory-token {
+  &__made {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}

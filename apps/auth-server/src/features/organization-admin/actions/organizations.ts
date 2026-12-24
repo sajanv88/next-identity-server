@@ -3,16 +3,19 @@
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
 import * as v from "valibot";
-import { getPlatformClient, getTwoFactorDomains } from "@/shared/auth/auth";
+import { getAuth, getPlatformClient, getTwoFactorDomains } from "@/shared/auth/auth";
 import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
+import type { MadeDirectoryToken } from "@/shared/ui/directory-token/directory-token";
 import { isEmailDomain } from "@/shared/validation/email-domains";
 import {
   choosePlatform,
   endSetupLinks,
+  makeDirectoryToken,
   ORGANIZATIONS_PATH,
   removeDomainClaim,
+  revokeOrganizationDirectoryToken,
 } from "../server/organizations";
 import type { PlatformState } from "../types";
 
@@ -74,4 +77,40 @@ export async function choosePlatformAction(
   }
   refresh();
   return { attempt, saved: true, moved: result.moved };
+}
+
+const IdSchema = v.pipe(v.string(), v.uuid());
+
+/** A directory sync token for an organization, for an admin: shown once. */
+export async function makeDirectoryTokenAction(
+  organizationId: unknown,
+): Promise<MadeDirectoryToken> {
+  const session = await requireAdmin(ORGANIZATIONS_PATH);
+  const parsed = v.safeParse(IdSchema, organizationId);
+  if (!parsed.success || !env().scim) return { ok: false, problem: "Reload the page." };
+  const result = await traceFlow("admin.organization.scim_token_create", () =>
+    makeDirectoryToken({ db, api: getAuth().api, actorUserId: session.user.id }, parsed.output),
+  );
+  if (result.kind === "not-found") {
+    return { ok: false, problem: "That organization is gone. Reload the page." };
+  }
+  refresh();
+  return { ok: true, token: result.token, expiresAt: result.expiresAt.toISOString() };
+}
+
+/** Stops an organization's directory sync token, for an admin. */
+export async function revokeDirectoryTokenAction(
+  organizationId: unknown,
+): Promise<{ ok: boolean }> {
+  const session = await requireAdmin(ORGANIZATIONS_PATH);
+  const parsed = v.safeParse(IdSchema, organizationId);
+  if (!parsed.success || !env().scim) return { ok: false };
+  await traceFlow("admin.organization.scim_token_revoke", () =>
+    revokeOrganizationDirectoryToken(
+      { db, api: getAuth().api, actorUserId: session.user.id },
+      parsed.output,
+    ),
+  );
+  refresh();
+  return { ok: true };
 }
