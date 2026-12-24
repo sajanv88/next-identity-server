@@ -531,4 +531,16 @@ describe("organization API", () => {
     const location = response.headers.get("location") ?? "";
     expect(response.status === 400 || location.includes("error=")).toBe(true);
   });
+
+  it("has no directory sync endpoints without SCIM", async () => {
+    // Not there at all: an unknown route, not the API's own not_found.
+    for (const [method, path] of [
+      ["GET", `/${globex}/scim`],
+      ["POST", `/${globex}/scim/token`],
+    ] as const) {
+      const response = await call(method, path, platform);
+      expect(response.status).toBe(404);
+      expect(response.body.error).toBeUndefined();
+    }
+  });
 });

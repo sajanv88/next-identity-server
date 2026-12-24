@@ -44,6 +44,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./constants";
+import type { DirectoryApi } from "./directory-tokens";
 import { managementApi } from "./management-api";
 import { organizationApi } from "./organization-api";
 import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
@@ -238,7 +239,15 @@ export function createAuth({
   const languageFor = async (account: string | null | undefined, request?: Request) =>
     emailLocale(account, request, await localeSettings.get());
 
-  return betterAuth({
+  // The SCIM plugin's server calls, for the organization API's directory token endpoints: filled
+  // once auth is built, and used only inside a request.
+  const directoryApi: { current?: DirectoryApi } = {};
+  const directory = () => {
+    if (!directoryApi.current) throw new Error("directory sync isn't ready");
+    return directoryApi.current;
+  };
+
+  const auth = betterAuth({
     appName: env.appName,
     baseURL: env.betterAuthUrl,
     secret: env.betterAuthSecret,
@@ -543,6 +552,7 @@ export function createAuth({
               twoFactorDomains,
               localeSettings,
               resolveTxt,
+              directory: env.scim ? directory : undefined,
             }),
           ]
         : []),
@@ -570,6 +580,8 @@ export function createAuth({
       nextCookies(),
     ],
   });
+  if (env.scim) directoryApi.current = auth.api;
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;
