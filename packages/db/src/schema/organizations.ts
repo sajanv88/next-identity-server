@@ -123,6 +123,8 @@ export const organizationSetupLinks = snakeCase.table(
     createdByClient: text(),
     // The platform's user who asked for it, as the platform said.
     actingUser: text(),
+    // Whether the platform's token could manage directory sync: only then can the link.
+    directorySync: boolean().notNull().default(false),
     expiresAt: timestamptz().notNull(),
     usedAt: timestamptz(),
     createdAt: createdAt(),
