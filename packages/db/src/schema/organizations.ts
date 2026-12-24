@@ -80,6 +80,9 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.setup_links_end",
   "organization.provider_add",
   "organization.provider_on",
+  "organization.scim_token_create",
+  "organization.scim_token_rotate",
+  "organization.scim_token_revoke",
 ]);
 
 // The audit log of changes to organizations: the platform's, through the organization API, and
