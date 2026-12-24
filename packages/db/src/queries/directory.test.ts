@@ -142,7 +142,10 @@ describe("an organization's directory", () => {
     const ivy = await account("ivy@acme.test");
     expect(await directoryHasAccountOff(db, ivy)).toBe(false);
     await tombstone(ivy, "ivy");
-    await db.update(users).set({ directoryOff: true }).where(eq(users.id, ivy));
+    await db
+      .update(users)
+      .set({ directoryOff: true, directoryOffBy: acme })
+      .where(eq(users.id, ivy));
     expect(await directoryHasAccountOff(db, ivy)).toBe(true);
     await removeOrganizationDomain(db, acme, "acme.test");
     expect(await directoryHasAccountOff(db, ivy)).toBe(false);
@@ -164,12 +167,25 @@ describe("an organization's directory", () => {
       orderKey: "o:max-globex",
       active: false,
     });
-    await db.update(users).set({ directoryOff: true }).where(eq(users.id, max));
+    await db
+      .update(users)
+      .set({ directoryOff: true, directoryOffBy: globex })
+      .where(eq(users.id, max));
 
     await removeOrganizationDomain(db, acme, "acme.test");
     expect(await directoryHasAccountOff(db, max)).toBe(true);
     await removeOrganizationDomain(db, globex, "eu.acme.test");
     expect(await directoryHasAccountOff(db, max)).toBe(false);
+  });
+
+  it("lets go of its off even with no link or tombstone left", async () => {
+    const pia = await account("pia@acme.test");
+    await db
+      .update(users)
+      .set({ directoryOff: true, directoryOffBy: acme })
+      .where(eq(users.id, pia));
+    await removeOrganizationDomain(db, acme, "acme.test");
+    expect(await directoryHasAccountOff(db, pia)).toBe(false);
   });
 
   it("never turns the flag on as it lets an account go", async () => {

@@ -34,6 +34,9 @@ export const users = snakeCase.table(
     // Kept apart from `banned`, which someone else's disable may own: the platform can't lift a
     // disable while this is true. Only directory sync writes it.
     directoryOff: boolean().notNull().default(false),
+    // Whose directory that is (an organization id): no other directory may take the account over
+    // while it stands, and only that organization's lifts it.
+    directoryOffBy: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

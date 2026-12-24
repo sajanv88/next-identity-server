@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { organizationDomains } from "../schema/organizations";
 import {
@@ -16,7 +16,7 @@ import { managedAt } from "./admin-users";
 // The directory's checks look at an account as a write leaves it, so an organization's
 // directory must hold only accounts it manages: once it loses a domain, the links to accounts
 // there go, its deleted users' tombstones with them (a POST with the same externalId would
-// link the account again), and so does its `directoryOff` on them. Callers run these in the
+// link the account again), and so does the off it set on them. Callers run these in the
 // transaction that changes the domains or deletes the organization.
 
 /** Removes the organization's directory links to the accounts `accounts` (a filter on users) picks. */
@@ -27,16 +27,15 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
     .where(
       and(eq(scimUsers.provisioningDomainId, organizationId), inArray(scimUsers.userId, picked)),
     )
-    .returning({ id: scimUsers.id, userId: scimUsers.userId });
-  const forgotten = await db
+    .returning({ id: scimUsers.id });
+  await db
     .delete(scimIdentityTombstones)
     .where(
       and(
         eq(scimIdentityTombstones.provisioningDomainId, organizationId),
         inArray(scimIdentityTombstones.userId, picked),
       ),
-    )
-    .returning({ userId: scimIdentityTombstones.userId });
+    );
   if (removed.length > 0) {
     await db
       .update(scimSubjects)
@@ -48,36 +47,12 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
         ),
       );
   }
-  // Its say over them goes with the link. Directory sync links an account to one organization's
-  // directory only, so nothing is left and the flag clears; should another's link remain anyway,
-  // its off stays (never turned on here: turning someone off is reconcileUser's, with its effects).
-  const released = [...new Set([...removed, ...forgotten].map((row) => row.userId))];
-  if (released.length > 0) {
-    const left = (active: boolean | undefined) =>
-      exists(
-        db
-          .select({ id: scimUsers.id })
-          .from(scimUsers)
-          .where(
-            and(
-              eq(scimUsers.userId, users.id),
-              active === undefined ? undefined : eq(scimUsers.active, active),
-            ),
-          ),
-      );
-    const tombstoned = exists(
-      db
-        .select({ id: scimIdentityTombstones.id })
-        .from(scimIdentityTombstones)
-        .where(eq(scimIdentityTombstones.userId, users.id)),
-    );
-    await db
-      .update(users)
-      .set({
-        directoryOff: sql`(${users.directoryOff} and not ${left(true)} and (${left(undefined)} or ${tombstoned}))`,
-      })
-      .where(inArray(users.id, released));
-  }
+  // Its say over them goes with the link: the off it set, whether or not a link was left (a
+  // DELETE without an externalId leaves none). Another organization's off stays.
+  await db
+    .update(users)
+    .set({ directoryOff: false, directoryOffBy: null })
+    .where(and(eq(users.directoryOffBy, organizationId), inArray(users.id, picked)));
   return removed.length;
 }
 
