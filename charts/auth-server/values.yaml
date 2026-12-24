@@ -170,6 +170,9 @@ config:
   # platform manages organizations, their domains and their managed accounts. Off by default.
   # Which service is the platform, an admin chooses on /admin/organizations.
   ORGANIZATION_API: ""
+  # "true" serves directory sync (SCIM 2.0) for organizations' identity providers (needs
+  # ORGANIZATION_API), with SCIM_TOKEN_SECRET in the Secret. Off by default.
+  SCIM: ""
   # How long tokens last, as a duration (90s, 15m, 8h, 30d). Access tokens (a service's too)
   # and ID tokens: 1 minute to 24 hours. Refresh tokens: 1 hour to 365 days, and longer than
   # access tokens.
@@ -222,6 +225,9 @@ config:
 #   BETTER_AUTH_SECRET  at least 32 random characters (openssl rand -base64 32)
 #   DATABASE_URL        postgres://… (TLS settings in the URL: sslmode=verify-full&…)
 #   SMTP_PASSWORD       the SMTP password or API token
+# and, only with config.SCIM set to "true":
+#   SCIM_TOKEN_SECRET   at least 32 random characters, not BETTER_AUTH_SECRET (keys the stored
+#                       digests of directory tokens; changing it ends every company's token)
 # and, only with config.TURNSTILE_SITE_KEY set:
 #   TURNSTILE_SECRET_KEY  Cloudflare Turnstile's secret key
 # and, for each sign-in provider whose client ID is set in config:

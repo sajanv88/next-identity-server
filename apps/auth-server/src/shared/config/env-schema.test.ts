@@ -557,6 +557,35 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("serves directory sync only with SCIM=true, on the organization API, with its own secret", () => {
+    const secret = "scim-token-secret-0123456789abcdefghij";
+    const apis = { MANAGEMENT_API: "true", ORGANIZATION_API: "true" };
+    for (const SCIM of [undefined, "", "false"]) {
+      const result = parseEnv({ ...valid, ...apis, SCIM, SCIM_TOKEN_SECRET: secret });
+      expect(result.ok && result.env.scim).toBeUndefined();
+    }
+    const on = parseEnv({ ...valid, ...apis, SCIM: "true", SCIM_TOKEN_SECRET: secret });
+    expect(on.ok && on.env.scim).toEqual({ tokenSecret: secret });
+
+    expect(errorsFor({ ...valid, SCIM: "true", SCIM_TOKEN_SECRET: secret })).toEqual([
+      "SCIM needs ORGANIZATION_API=true: directory sync belongs to organizations",
+    ]);
+    expect(errorsFor({ ...valid, ...apis, SCIM: "true" })).toEqual([
+      "SCIM_TOKEN_SECRET is required when SCIM is true",
+    ]);
+    expect(errorsFor({ ...valid, ...apis, SCIM: "true", SCIM_TOKEN_SECRET: "abcdefgh12" })).toEqual(
+      ["SCIM_TOKEN_SECRET must be at least 32 characters (openssl rand -base64 32)"],
+    );
+    expect(
+      errorsFor({
+        ...valid,
+        ...apis,
+        SCIM: "true",
+        SCIM_TOKEN_SECRET: valid.BETTER_AUTH_SECRET,
+      }),
+    ).toEqual(["SCIM_TOKEN_SECRET must not be BETTER_AUTH_SECRET"]);
+  });
+
   it("offers English only unless LOCALES names more, each a language it ships", () => {
     const plain = parseEnv(valid);
     expect(plain.ok && plain.env.locales).toEqual({ enabled: ["en"], defaultLocale: "en" });
