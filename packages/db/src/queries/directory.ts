@@ -48,9 +48,9 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
         ),
       );
   }
-  // Its say over them goes with the link. Another organization's directory may still have one
-  // (a parent domain and a subdomain are claimed apart), so the flag is worked out again from
-  // what's left, as reconcileUser does: off while some directory knows them and none has them on.
+  // Its say over them goes with the link. Directory sync links an account to one organization's
+  // directory only, so nothing is left and the flag clears; should another's link remain anyway,
+  // its off stays (never turned on here: turning someone off is reconcileUser's, with its effects).
   const released = [...new Set([...removed, ...forgotten].map((row) => row.userId))];
   if (released.length > 0) {
     const left = (active: boolean | undefined) =>
@@ -74,7 +74,7 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
     await db
       .update(users)
       .set({
-        directoryOff: sql`(not ${left(true)} and (${left(undefined)} or ${tombstoned}))`,
+        directoryOff: sql`(${users.directoryOff} and not ${left(true)} and (${left(undefined)} or ${tombstoned}))`,
       })
       .where(inArray(users.id, released));
   }

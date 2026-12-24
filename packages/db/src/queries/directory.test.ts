@@ -171,4 +171,24 @@ describe("an organization's directory", () => {
     await removeOrganizationDomain(db, globex, "eu.acme.test");
     expect(await directoryHasAccountOff(db, max)).toBe(false);
   });
+
+  it("never turns the flag on as it lets an account go", async () => {
+    const globex = randomUUID();
+    await createOrganization(db, { id: globex, name: "Globex", domains: ["eu.acme.test"] });
+    await markOrganizationDomainsVerified(db, globex, ["eu.acme.test"]);
+    const nia = await account("nia@eu.acme.test");
+    await link(nia, "nia-acme");
+    const { id: _, ...fromAcme } = await rowOf("nia-acme");
+    await db.insert(scimUsers).values({
+      ...fromAcme,
+      provisioningDomainId: globex,
+      connectionUserKey: "c:nia-globex",
+      userNameKey: "u:nia-globex",
+      orderKey: "o:nia-globex",
+      active: false,
+    });
+
+    await removeOrganizationDomain(db, acme, "acme.test");
+    expect(await directoryHasAccountOff(db, nia)).toBe(false);
+  });
 });
