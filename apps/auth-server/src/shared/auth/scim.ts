@@ -23,6 +23,7 @@ type UserRow = {
   banned?: boolean | null;
   banExpires?: Date | null;
   locale?: string | null;
+  directoryOff?: boolean | null;
 };
 
 export type DirectorySyncDeps = {
@@ -82,6 +83,17 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
   const tables: BetterAuthPlugin = {
     id: "scim-directory-tables",
     schema: {
+      user: {
+        fields: {
+          directoryOff: {
+            type: "boolean",
+            required: false,
+            defaultValue: false,
+            input: false,
+            returned: false,
+          },
+        },
+      },
       organizationDomain: {
         fields: {
           organizationId: { type: "string", required: true },
@@ -144,11 +156,12 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
           await assertManaged(database, organizationId, user);
         }
         const now = new Date();
-        if (!user.emailVerified) {
+        // The directory's own say, whoever's disable is in force: the platform can't lift it.
+        if (!user.emailVerified || (user.directoryOff ?? false) === active) {
           await database.update({
             model: "user",
             where: [{ field: "id", value: userId }],
-            update: { emailVerified: true, updatedAt: now },
+            update: { emailVerified: true, directoryOff: !active, updatedAt: now },
           });
         }
 

@@ -458,19 +458,19 @@ describe("organization API", () => {
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
     );
-    // Nor one of its own while the directory has the account off (here, deleted it).
+    // Nor one of its own while the company's directory has the account off.
     await h.sql(
       "insert into admin_actions (action, target_user_id, organization_id, actor_client_id) values ('user.disable', $1, $2, 'platform')",
       [ada, acme],
     );
-    await h.sql(
-      "insert into scim_identity_tombstones (connection_id, provisioning_domain_id, external_id, external_id_key, user_id, profile, deleted_at) values ('c', $2, 'ada', 'c:ada', $1, '{}', now())",
-      [ada, acme],
-    );
+    await h.sql("update users set directory_off = true where id = $1", [ada]);
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
     );
-    await h.sql("delete from scim_identity_tombstones where user_id = $1", [ada]);
+    await h.sql("update users set directory_off = false where id = $1", [ada]);
+    expect((await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).status).toBe(
+      200,
+    );
     await h.sql("update users set banned = false where id = $1", [ada]);
 
     expect(

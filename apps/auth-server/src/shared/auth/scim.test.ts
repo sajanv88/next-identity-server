@@ -278,6 +278,26 @@ describe("directory sync (SCIM)", () => {
     expect((await signIn("cy@acme.example")).response.status).toBe(200);
   });
 
+  it("remembers the directory has someone off, even under another's disable", async () => {
+    const max = await scim(acme, "POST", "/Users", newUser("max@acme.example"));
+    const user = await userRow("max@acme.example");
+    await h.sql("update users set banned = true where id = $1", [user?.id]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, actor_client_id) values ('user.disable', $1, $2, 'platform')",
+      [user?.id, acme],
+    );
+    const off = async () =>
+      (await h.sql("select directory_off from users where id = $1", [user?.id])).rows[0];
+    expect((await scim(acme, "PATCH", `/Users/${max.body.id}`, deactivate)).status).toBe(200);
+    expect(await off()).toEqual({ directory_off: true });
+    expect((await scim(acme, "PATCH", `/Users/${max.body.id}`, entraReactivate)).status).toBe(200);
+    expect(await off()).toEqual({ directory_off: false });
+    // A DELETE without an externalId leaves no tombstone, and still counts.
+    expect((await scim(acme, "DELETE", `/Users/${max.body.id}`)).status).toBe(204);
+    expect(await off()).toEqual({ directory_off: true });
+    expect(await userRow("max@acme.example")).toMatchObject({ banned: true });
+  });
+
   it("leaves a disable it didn't make where it is", async () => {
     const ed = await scim(acme, "POST", "/Users", newUser("ed@acme.example"));
     const user = await userRow("ed@acme.example");
@@ -415,6 +435,9 @@ describe("directory sync (SCIM)", () => {
     expect(await userRow("lou@acme.test")).toMatchObject({ id: louBefore?.id });
     expect((await userRow("lou@acme.example"))?.id).not.toBe(louBefore?.id);
     expect(await userRow("kai@acme.example")).toBeUndefined();
+    // Its say over the account it deleted went with the domain.
+    const { rows } = await h.sql("select directory_off from users where id = $1", [louBefore?.id]);
+    expect(rows).toEqual([{ directory_off: false }]);
   });
 
   it("refuses a token it didn't issue", async () => {
