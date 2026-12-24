@@ -67,21 +67,23 @@ function endingWith(suffix: string): string {
   return `%${suffix.replace(/[\\%_]/g, (c) => `\\${c}`)}`;
 }
 
+/** Accounts an organization with these verified domains manages: at one or below, not an admin. */
+export function managedAt(domains: readonly string[]): SQL {
+  const atDomains =
+    domains.length === 0
+      ? sql`false`
+      : or(
+          ...domains.flatMap((domain) => [
+            ilike(users.email, endingWith(`@${domain}`)),
+            ilike(users.email, endingWith(`.${domain}`)),
+          ]),
+        );
+  return sql`(${atDomains} and ${users.role} is distinct from 'admin')`;
+}
+
 function whereFor({ search, status, domains, now = new Date() }: UserFilter): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
-  if (domains) {
-    conditions.push(
-      domains.length === 0
-        ? sql`false`
-        : or(
-            ...domains.flatMap((domain) => [
-              ilike(users.email, endingWith(`@${domain}`)),
-              ilike(users.email, endingWith(`.${domain}`)),
-            ]),
-          ),
-      sql`${users.role} is distinct from 'admin'`,
-    );
-  }
+  if (domains) conditions.push(managedAt(domains));
   const text = search?.trim();
   if (text) {
     const pattern = containing(text);

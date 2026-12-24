@@ -26,6 +26,7 @@ import {
   ssoProviders,
   users,
 } from "../schema";
+import { deleteOrganizationDirectory, unlinkUnmanagedDirectoryAccounts } from "./directory";
 
 // Organizations: a customer company's identity side (its name, the email domains it proved it
 // owns, its SSO providers). Members and roles are the platform's, never here. A provider's own
@@ -475,6 +476,7 @@ export async function setOrganizationDomains(
         if ((mine?.total ?? 0) < wanted.length) tx.rollback();
       }
       await syncProviders(tx, organizationId);
+      await unlinkUnmanagedDirectoryAccounts(tx, organizationId);
       return "updated" as const;
     })
     .catch((error: unknown) => {
@@ -520,7 +522,9 @@ export async function deleteOrphanOrganization(db: Executor, id: string): Promis
     .delete(organizations)
     .where(and(eq(organizations.id, id), isNull(organizations.createdByClient)))
     .returning({ id: organizations.id });
-  return deleted.length > 0;
+  if (deleted.length === 0) return false;
+  await deleteOrganizationDirectory(db, id);
+  return true;
 }
 
 /** The domains it has proven, sorted: what makes an account one it manages. */
@@ -566,7 +570,9 @@ export async function deleteOrganization(
     .delete(organizations)
     .where(eq(organizations.id, id))
     .returning({ id: organizations.id });
-  return deleted.length > 0 ? "deleted" : "not-found";
+  if (deleted.length === 0) return "not-found";
+  await deleteOrganizationDirectory(db, id);
+  return "deleted";
 }
 
 /** Takes one domain off the organization, verified or not, and off its providers' copy. */
@@ -598,6 +604,7 @@ export async function removeOrganizationDomain(
       .set({ domainVerified: false })
       .where(eq(ssoProviders.organizationId, organizationId));
   }
+  await unlinkUnmanagedDirectoryAccounts(db, organizationId);
   return true;
 }
 
