@@ -44,7 +44,7 @@ export async function recordAdminAction(
 /** An entry of a user's history, with the acting admin's name if they still exist. */
 export type AdminActionEntry = Pick<
   AdminAction,
-  "id" | "action" | "detail" | "createdAt" | "actorUserId" | "actorClientId"
+  "id" | "action" | "detail" | "createdAt" | "actorUserId" | "actorClientId" | "byDirectory"
 > & { actorName: string | null };
 
 /** What admins did to this user, newest first (at most 100). */
@@ -61,6 +61,7 @@ export async function listAdminActions(
       createdAt: adminActions.createdAt,
       actorUserId: adminActions.actorUserId,
       actorClientId: adminActions.actorClientId,
+      byDirectory: adminActions.byDirectory,
       actorName: users.name,
     })
     .from(adminActions)
@@ -76,13 +77,18 @@ export async function latestAdminAction(
   targetUserId: string,
   action: AdminActionKind,
 ): Promise<
-  Pick<AdminAction, "actorUserId" | "actorClientId" | "organizationId" | "createdAt"> | undefined
+  | Pick<
+      AdminAction,
+      "actorUserId" | "actorClientId" | "organizationId" | "byDirectory" | "createdAt"
+    >
+  | undefined
 > {
   const [row] = await db
     .select({
       actorUserId: adminActions.actorUserId,
       actorClientId: adminActions.actorClientId,
       organizationId: adminActions.organizationId,
+      byDirectory: adminActions.byDirectory,
       createdAt: adminActions.createdAt,
     })
     .from(adminActions)

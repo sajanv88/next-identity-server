@@ -16,6 +16,7 @@ export {
 } from "./queries/admin-actions";
 export {
   countUsers,
+  deleteUnconfirmedUser,
   getUserDetail,
   listUsers,
   resetTwoFactor,

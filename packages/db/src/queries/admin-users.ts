@@ -1,5 +1,6 @@
 import { and, count, desc, eq, ilike, max, not, or, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
+import { adminActions } from "../schema/admin-actions";
 import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
@@ -201,5 +202,29 @@ export async function resetTwoFactor(db: Executor, id: string): Promise<boolean>
       .where(eq(users.id, id))
       .returning({ id: users.id });
     return rows.length > 0;
+  });
+}
+
+/**
+ * Deletes an account nobody ever confirmed, for an organization's directory taking its address,
+ * and records it. Nothing happens once it's confirmed: false then.
+ */
+export async function deleteUnconfirmedUser(
+  db: Executor,
+  { userId, organizationId }: { userId: string; organizationId: string },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(users)
+      .where(and(eq(users.id, userId), eq(users.emailVerified, false)))
+      .returning({ id: users.id });
+    if (deleted.length === 0) return false;
+    await tx.insert(adminActions).values({
+      action: "user.delete",
+      targetUserId: userId,
+      organizationId,
+      byDirectory: true,
+    });
+    return true;
   });
 }

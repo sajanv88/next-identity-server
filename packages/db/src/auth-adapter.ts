@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Executor } from "./executor";
 import {
   accounts,
+  adminActions,
   jwks,
   oauthAccessTokens,
   oauthClientAssertions,
@@ -11,8 +12,19 @@ import {
   oauthConsents,
   oauthRefreshTokens,
   oauthResources,
+  organizationDomains,
   passkeys,
   rateLimits,
+  scimConnectionBindings,
+  scimGroupMembers,
+  scimGroups,
+  scimIdentityTombstones,
+  scimManagedConnectionEvents,
+  scimManagedConnections,
+  scimManagedCredentials,
+  scimProjectionGrants,
+  scimSubjects,
+  scimUsers,
   sessions,
   ssoProviders,
   twoFactors,
@@ -39,6 +51,20 @@ const authSchema = {
   oauthClientAssertion: oauthClientAssertions,
   ssoProvider: ssoProviders,
   passkey: passkeys,
+  scimManagedConnection: scimManagedConnections,
+  scimManagedCredential: scimManagedCredentials,
+  scimManagedConnectionEvent: scimManagedConnectionEvents,
+  scimConnectionBinding: scimConnectionBindings,
+  scimIdentityTombstone: scimIdentityTombstones,
+  scimSubject: scimSubjects,
+  scimUser: scimUsers,
+  scimProjectionGrant: scimProjectionGrants,
+  scimGroup: scimGroups,
+  scimGroupMember: scimGroupMembers,
+  // Ours, not Better Auth's: the app's directory sync declares them, so its hooks read an
+  // organization's domains and record what they do inside the SCIM request's transaction.
+  organizationDomain: organizationDomains,
+  adminAction: adminActions,
 };
 
 export type AuthAdapter = ReturnType<typeof drizzleAdapter>;
