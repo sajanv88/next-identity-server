@@ -450,6 +450,14 @@ describe("organization API", () => {
         until: new Date(Date.now() + 60_000).toISOString(),
       }),
     ).toMatchObject({ status: 409, body: { error: "disabled_elsewhere" } });
+    // Its own directory's disable is the directory's to lift, though it's the same organization.
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
+      [ada, acme],
+    );
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
     await h.sql("update users set banned = false where id = $1", [ada]);
 
     expect(

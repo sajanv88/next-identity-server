@@ -42,6 +42,7 @@ import { organizationApi } from "./organization-api";
 import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
+import { directorySync } from "./scim";
 import {
   capTestSessionUpdate,
   SSO_UNUSED_PATHS,
@@ -153,6 +154,8 @@ const RATE_LIMIT_RULES = {
   "/oauth2/par": { window: 60, max: 30 },
   // A service acting on accounts: its own calls, not a person's, but never a flood.
   "/management/**": { window: 60, max: 60 },
+  // A company's directory: a first sync pushes everyone at once, and Okta and Entra ID retry.
+  "/scim/v2/**": { window: 60, max: 600 },
   ...PASSKEY_RATE_LIMITS,
 };
 
@@ -528,6 +531,8 @@ export function createAuth({
             }),
           ]
         : []),
+      // Directory sync over SCIM, for organizations' identity providers (SCIM=true).
+      ...directorySync({ env, database, sendEmail, localeSettings }),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before
