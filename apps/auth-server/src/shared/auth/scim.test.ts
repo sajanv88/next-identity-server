@@ -1,6 +1,7 @@
 // Directory sync through the real createAuth() configuration: an organization's identity
 // provider, played by fetch, provisions its managed accounts over SCIM 2.0 with its own token.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { removeOrganizationDomain } from "@repo/db";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { oidcClientDefaults } from "./oidc-client-defaults";
 import { APP_ORIGIN, BASE_URL, createHarness } from "./test-harness";
@@ -373,6 +374,47 @@ describe("directory sync (SCIM)", () => {
     expect(await records(user?.id ?? "")).toEqual([
       expect.objectContaining({ action: "user.disable", by_directory: true }),
     ]);
+  });
+
+  it("never disables an admin's account when the directory deletes it", async () => {
+    const jo = await scim(acme, "POST", "/Users", newUser("jo@acme.example"));
+    await h.sql("update users set role = 'admin' where email = 'jo@acme.example'");
+    expect((await scim(acme, "DELETE", `/Users/${jo.body.id}`)).status).toBe(403);
+    expect(await userRow("jo@acme.example")).toMatchObject({ banned: false });
+  });
+
+  it("lets go of its accounts once the organization loses their domain", async () => {
+    await h.sql(
+      "insert into organization_domains (organization_id, domain, verified_at) values ($1, 'acme.test', now())",
+      [acme],
+    );
+    const kai = await scim(acme, "POST", "/Users", newUser("kai@acme.test"));
+    const lou = await scim(
+      acme,
+      "POST",
+      "/Users",
+      newUser("lou@acme.test", { externalId: "lou-1" }),
+    );
+    expect((await scim(acme, "DELETE", `/Users/${lou.body.id}`)).status).toBe(204);
+    const kaiBefore = await userRow("kai@acme.test");
+    const louBefore = await userRow("lou@acme.test");
+
+    expect(await removeOrganizationDomain(h.database, acme, "acme.test")).toBe(true);
+
+    // Neither a PUT nor a POST with the deleted user's externalId can move them to its domains.
+    const moved = await scim(acme, "PUT", `/Users/${kai.body.id}`, newUser("kai@acme.example"));
+    expect(moved.status).toBe(404);
+    const again = await scim(
+      acme,
+      "POST",
+      "/Users",
+      newUser("lou@acme.example", { externalId: "lou-1" }),
+    );
+    expect(again.status).toBe(201);
+    expect(await userRow("kai@acme.test")).toMatchObject({ id: kaiBefore?.id, banned: false });
+    expect(await userRow("lou@acme.test")).toMatchObject({ id: louBefore?.id });
+    expect((await userRow("lou@acme.example"))?.id).not.toBe(louBefore?.id);
+    expect(await userRow("kai@acme.example")).toBeUndefined();
   });
 
   it("refuses a token it didn't issue", async () => {

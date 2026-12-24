@@ -5,6 +5,7 @@ import {
   createSetupLink,
   deleteOrganization,
   deleteSsoProvider,
+  directoryHasAccountOff,
   type Executor,
   emailInSsoDomains,
   endOrganizationSetupLinks,
@@ -198,7 +199,9 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
    */
   async function disabledBy(organizationId: string, userId: string): Promise<boolean> {
     const disabled = await latestAdminAction(database, userId, "user.disable");
-    return disabled?.organizationId === organizationId && !disabled.byDirectory;
+    if (disabled?.organizationId !== organizationId || disabled.byDirectory) return false;
+    // The company's directory turned it off too, while the platform's disable was in force.
+    return !(await directoryHasAccountOff(database, userId));
   }
 
   /** One of the platform's organizations; any other is as good as none. */

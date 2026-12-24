@@ -137,6 +137,8 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
           where: [{ field: "id", value: userId }],
         });
         if (!user) return;
+        // Also when no source is left (a DELETE): a directory never acts on an admin's account.
+        if (user.role === "admin") throw refuse("An admin's account isn't managed by a directory.");
         const organizations = [...new Set(sources.map((source) => source.provisioningDomainId))];
         for (const organizationId of organizations) {
           await assertManaged(database, organizationId, user);
