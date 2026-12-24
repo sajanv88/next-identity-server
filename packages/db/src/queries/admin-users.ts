@@ -1,5 +1,6 @@
 import { and, count, desc, eq, ilike, max, not, or, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
+import { adminActions } from "../schema/admin-actions";
 import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
@@ -66,21 +67,23 @@ function endingWith(suffix: string): string {
   return `%${suffix.replace(/[\\%_]/g, (c) => `\\${c}`)}`;
 }
 
+/** Accounts an organization with these verified domains manages: at one or below, not an admin. */
+export function managedAt(domains: readonly string[]): SQL {
+  const atDomains =
+    domains.length === 0
+      ? sql`false`
+      : or(
+          ...domains.flatMap((domain) => [
+            ilike(users.email, endingWith(`@${domain}`)),
+            ilike(users.email, endingWith(`.${domain}`)),
+          ]),
+        );
+  return sql`(${atDomains} and ${users.role} is distinct from 'admin')`;
+}
+
 function whereFor({ search, status, domains, now = new Date() }: UserFilter): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
-  if (domains) {
-    conditions.push(
-      domains.length === 0
-        ? sql`false`
-        : or(
-            ...domains.flatMap((domain) => [
-              ilike(users.email, endingWith(`@${domain}`)),
-              ilike(users.email, endingWith(`.${domain}`)),
-            ]),
-          ),
-      sql`${users.role} is distinct from 'admin'`,
-    );
-  }
+  if (domains) conditions.push(managedAt(domains));
   const text = search?.trim();
   if (text) {
     const pattern = containing(text);
@@ -201,5 +204,29 @@ export async function resetTwoFactor(db: Executor, id: string): Promise<boolean>
       .where(eq(users.id, id))
       .returning({ id: users.id });
     return rows.length > 0;
+  });
+}
+
+/**
+ * Deletes an account nobody ever confirmed, for an organization's directory taking its address,
+ * and records it. Nothing happens once it's confirmed: false then.
+ */
+export async function deleteUnconfirmedUser(
+  db: Executor,
+  { userId, organizationId }: { userId: string; organizationId: string },
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(users)
+      .where(and(eq(users.id, userId), eq(users.emailVerified, false)))
+      .returning({ id: users.id });
+    if (deleted.length === 0) return false;
+    await tx.insert(adminActions).values({
+      action: "user.delete",
+      targetUserId: userId,
+      organizationId,
+      byDirectory: true,
+    });
+    return true;
   });
 }

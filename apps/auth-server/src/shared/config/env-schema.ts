@@ -507,6 +507,31 @@ const RawEnvSchema = v.object({
       ),
     ),
   ),
+  // Directory sync (shared/auth/scim.ts): "true" serves SCIM 2.0 for organizations' identity
+  // providers. Needs the organization API. Off by default.
+  SCIM: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(["true", "false"], 'must be "true" or "false"'), "false"),
+      v.transform((value) => value === "true"),
+    ),
+  ),
+  // Keys the stored digests of SCIM tokens. Apart from BETTER_AUTH_SECRET, so rotating that one
+  // leaves every company's directory connected.
+  SCIM_TOKEN_SECRET: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(
+        v.pipe(
+          v.string(),
+          v.minLength(32, "must be at least 32 characters (openssl rand -base64 32)"),
+          v.check((value) => new Set(value).size >= 8, "must be random, not a repeated pattern"),
+        ),
+      ),
+    ),
+  ),
   // English only by default. The Languages screen's choice wins over these.
   LOCALES: v.optional(
     v.pipe(
@@ -624,6 +649,8 @@ export type ServerEnv = {
   twoFactorRequiredForAdmins: boolean;
   /** PASSKEYS: on, with the domain passkeys are bound to (PASSKEY_RP_ID, else the host). */
   passkeys: { rpId: string } | undefined;
+  /** SCIM: directory sync is on, with the key for its tokens' digests (SCIM_TOKEN_SECRET). */
+  scim: { tokenSecret: string } | undefined;
   /** The product's name: APP_NAME, or "Next-Identity Server". */
   appName: string;
   locales: LocaleSettings;
@@ -780,6 +807,15 @@ const EnvSchema = v.pipe(
     if (env.OAUTH_API_SCOPES.some(isServiceOnlyScope)) {
       issue("OAUTH_API_SCOPES", "must not use management: or organizations:, the server's own");
     }
+    if (env.SCIM && !(env.ORGANIZATION_API && env.MANAGEMENT_API)) {
+      issue("SCIM", "needs ORGANIZATION_API=true: directory sync belongs to organizations");
+    }
+    if (env.SCIM && !env.SCIM_TOKEN_SECRET) {
+      issue("SCIM_TOKEN_SECRET", "is required when SCIM is true");
+    }
+    if (env.SCIM_TOKEN_SECRET && env.SCIM_TOKEN_SECRET === env.BETTER_AUTH_SECRET) {
+      issue("SCIM_TOKEN_SECRET", "must not be BETTER_AUTH_SECRET");
+    }
     if (env.ORGANIZATION_API && !env.MANAGEMENT_API) {
       issue("ORGANIZATION_API", "needs MANAGEMENT_API=true: it's served on the management API");
     }
@@ -882,6 +918,7 @@ const EnvSchema = v.pipe(
       passkeys: env.PASSKEYS
         ? { rpId: env.PASSKEY_RP_ID ?? new URL(env.BETTER_AUTH_URL).hostname }
         : undefined,
+      scim: env.SCIM && env.SCIM_TOKEN_SECRET ? { tokenSecret: env.SCIM_TOKEN_SECRET } : undefined,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,
       locales: localeSettingsFrom(env.LOCALES, env.DEFAULT_LOCALE),
       logoUrl: env.LOGO_URL,

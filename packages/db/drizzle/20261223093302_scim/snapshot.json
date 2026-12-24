@@ -1,0 +1,4296 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "83f5c544-f392-47cb-b78f-78e1a6bd4276",
+  "prevIds": [
+    "7bf79fd2-5b47-4be8-a2ce-3d1be0478f12"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_connection_bindings"
+      ],
+      "writes": [
+        "s|tbl|public.scim_connection_bindings",
+        "n|tbl|public.scim_connection_bindings",
+        "e|tbl|public.scim_connection_bindings",
+        "n|rel|public.scim_connection_bindings",
+        "n|type|public.scim_connection_bindings",
+        "n|rel|public.scim_connection_bindings_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_group_members"
+      ],
+      "writes": [
+        "s|tbl|public.scim_group_members",
+        "n|tbl|public.scim_group_members",
+        "e|tbl|public.scim_group_members",
+        "n|rel|public.scim_group_members",
+        "n|type|public.scim_group_members",
+        "n|rel|public.scim_group_members_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_groups"
+      ],
+      "writes": [
+        "s|tbl|public.scim_groups",
+        "n|tbl|public.scim_groups",
+        "e|tbl|public.scim_groups",
+        "n|rel|public.scim_groups",
+        "n|type|public.scim_groups",
+        "n|rel|public.scim_groups_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_identity_tombstones"
+      ],
+      "writes": [
+        "s|tbl|public.scim_identity_tombstones",
+        "n|tbl|public.scim_identity_tombstones",
+        "e|tbl|public.scim_identity_tombstones",
+        "n|rel|public.scim_identity_tombstones",
+        "n|type|public.scim_identity_tombstones",
+        "n|rel|public.scim_identity_tombstones_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_managed_connection_events"
+      ],
+      "writes": [
+        "s|tbl|public.scim_managed_connection_events",
+        "n|tbl|public.scim_managed_connection_events",
+        "e|tbl|public.scim_managed_connection_events",
+        "n|rel|public.scim_managed_connection_events",
+        "n|type|public.scim_managed_connection_events",
+        "n|rel|public.scim_managed_connection_events_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_managed_connections"
+      ],
+      "writes": [
+        "s|tbl|public.scim_managed_connections",
+        "n|tbl|public.scim_managed_connections",
+        "e|tbl|public.scim_managed_connections",
+        "n|rel|public.scim_managed_connections",
+        "n|type|public.scim_managed_connections",
+        "n|rel|public.scim_managed_connections_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_managed_credentials"
+      ],
+      "writes": [
+        "s|tbl|public.scim_managed_credentials",
+        "n|tbl|public.scim_managed_credentials",
+        "e|tbl|public.scim_managed_credentials",
+        "n|rel|public.scim_managed_credentials",
+        "n|type|public.scim_managed_credentials",
+        "n|rel|public.scim_managed_credentials_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_projection_grants"
+      ],
+      "writes": [
+        "s|tbl|public.scim_projection_grants",
+        "n|tbl|public.scim_projection_grants",
+        "e|tbl|public.scim_projection_grants",
+        "n|rel|public.scim_projection_grants",
+        "n|type|public.scim_projection_grants",
+        "n|rel|public.scim_projection_grants_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_subjects"
+      ],
+      "writes": [
+        "s|tbl|public.scim_subjects",
+        "n|tbl|public.scim_subjects",
+        "e|tbl|public.scim_subjects",
+        "n|rel|public.scim_subjects",
+        "n|type|public.scim_subjects",
+        "n|rel|public.scim_subjects_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_users"
+      ],
+      "writes": [
+        "s|tbl|public.scim_users",
+        "n|tbl|public.scim_users",
+        "e|tbl|public.scim_users",
+        "n|rel|public.scim_users",
+        "n|type|public.scim_users",
+        "n|rel|public.scim_users_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "admin_actions",
+        "by_directory"
+      ],
+      "writes": [
+        "s|col|public.admin_actions.by_directory",
+        "n|col|public.admin_actions.by_directory",
+        "e|col|public.admin_actions.by_directory"
+      ],
+      "reads": [
+        "n|tbl|public.admin_actions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_connection_bindings",
+        "scim_connection_bindings_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_connection_bindings_connection_id_idx",
+        "n|idx|public.scim_connection_bindings_connection_id_idx",
+        "e|idx|public.scim_connection_bindings_connection_id_idx",
+        "n|rel|public.scim_connection_bindings_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_connection_bindings",
+        "n|sch|public",
+        "n|col|public.scim_connection_bindings.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_connection_bindings",
+        "scim_connection_bindings_connection_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_connection_bindings_connection_key_key",
+        "n|idx|public.scim_connection_bindings_connection_key_key",
+        "e|idx|public.scim_connection_bindings_connection_key_key",
+        "n|rel|public.scim_connection_bindings_connection_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_connection_bindings",
+        "n|sch|public",
+        "n|col|public.scim_connection_bindings.connection_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_group_members",
+        "scim_group_members_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_group_members_connection_id_idx",
+        "n|idx|public.scim_group_members_connection_id_idx",
+        "e|idx|public.scim_group_members_connection_id_idx",
+        "n|rel|public.scim_group_members_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|col|public.scim_group_members.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_group_members",
+        "scim_group_members_group_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_group_members_group_id_idx",
+        "n|idx|public.scim_group_members_group_id_idx",
+        "e|idx|public.scim_group_members_group_id_idx",
+        "n|rel|public.scim_group_members_group_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|col|public.scim_group_members.group_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_group_members",
+        "scim_group_members_scim_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_group_members_scim_user_id_idx",
+        "n|idx|public.scim_group_members_scim_user_id_idx",
+        "e|idx|public.scim_group_members_scim_user_id_idx",
+        "n|rel|public.scim_group_members_scim_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|col|public.scim_group_members.scim_user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_group_members",
+        "scim_group_members_membership_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_group_members_membership_key_key",
+        "n|idx|public.scim_group_members_membership_key_key",
+        "e|idx|public.scim_group_members_membership_key_key",
+        "n|rel|public.scim_group_members_membership_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|col|public.scim_group_members.membership_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_groups",
+        "scim_groups_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_groups_connection_id_idx",
+        "n|idx|public.scim_groups_connection_id_idx",
+        "e|idx|public.scim_groups_connection_id_idx",
+        "n|rel|public.scim_groups_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_groups.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_groups",
+        "scim_groups_provisioning_domain_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_groups_provisioning_domain_id_idx",
+        "n|idx|public.scim_groups_provisioning_domain_id_idx",
+        "e|idx|public.scim_groups_provisioning_domain_id_idx",
+        "n|rel|public.scim_groups_provisioning_domain_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_groups.provisioning_domain_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_groups",
+        "scim_groups_display_name_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_groups_display_name_key_key",
+        "n|idx|public.scim_groups_display_name_key_key",
+        "e|idx|public.scim_groups_display_name_key_key",
+        "n|rel|public.scim_groups_display_name_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_groups.display_name_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_groups",
+        "scim_groups_external_id_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_groups_external_id_key_key",
+        "n|idx|public.scim_groups_external_id_key_key",
+        "e|idx|public.scim_groups_external_id_key_key",
+        "n|rel|public.scim_groups_external_id_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_groups.external_id_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_groups",
+        "scim_groups_order_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_groups_order_key_key",
+        "n|idx|public.scim_groups_order_key_key",
+        "e|idx|public.scim_groups_order_key_key",
+        "n|rel|public.scim_groups_order_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_groups.order_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_identity_tombstones",
+        "scim_identity_tombstones_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_identity_tombstones_connection_id_idx",
+        "n|idx|public.scim_identity_tombstones_connection_id_idx",
+        "e|idx|public.scim_identity_tombstones_connection_id_idx",
+        "n|rel|public.scim_identity_tombstones_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_identity_tombstones",
+        "n|sch|public",
+        "n|col|public.scim_identity_tombstones.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_identity_tombstones",
+        "scim_identity_tombstones_provisioning_domain_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_identity_tombstones_provisioning_domain_id_idx",
+        "n|idx|public.scim_identity_tombstones_provisioning_domain_id_idx",
+        "e|idx|public.scim_identity_tombstones_provisioning_domain_id_idx",
+        "n|rel|public.scim_identity_tombstones_provisioning_domain_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_identity_tombstones",
+        "n|sch|public",
+        "n|col|public.scim_identity_tombstones.provisioning_domain_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_identity_tombstones",
+        "scim_identity_tombstones_external_id_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_identity_tombstones_external_id_key_key",
+        "n|idx|public.scim_identity_tombstones_external_id_key_key",
+        "e|idx|public.scim_identity_tombstones_external_id_key_key",
+        "n|rel|public.scim_identity_tombstones_external_id_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_identity_tombstones",
+        "n|sch|public",
+        "n|col|public.scim_identity_tombstones.external_id_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_identity_tombstones",
+        "scim_identity_tombstones_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_identity_tombstones_user_id_idx",
+        "n|idx|public.scim_identity_tombstones_user_id_idx",
+        "e|idx|public.scim_identity_tombstones_user_id_idx",
+        "n|rel|public.scim_identity_tombstones_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_identity_tombstones",
+        "n|sch|public",
+        "n|col|public.scim_identity_tombstones.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_connection_events",
+        "scim_managed_connection_events_connection_record_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_connection_events_connection_record_id_idx",
+        "n|idx|public.scim_managed_connection_events_connection_record_id_idx",
+        "e|idx|public.scim_managed_connection_events_connection_record_id_idx",
+        "n|rel|public.scim_managed_connection_events_connection_record_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connection_events",
+        "n|sch|public",
+        "n|col|public.scim_managed_connection_events.connection_record_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_connection_events",
+        "scim_managed_connection_events_event_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_connection_events_event_key_key",
+        "n|idx|public.scim_managed_connection_events_event_key_key",
+        "e|idx|public.scim_managed_connection_events_event_key_key",
+        "n|rel|public.scim_managed_connection_events_event_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connection_events",
+        "n|sch|public",
+        "n|col|public.scim_managed_connection_events.event_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_connections",
+        "scim_managed_connections_creation_request_id_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_connections_creation_request_id_key",
+        "n|idx|public.scim_managed_connections_creation_request_id_key",
+        "e|idx|public.scim_managed_connections_creation_request_id_key",
+        "n|rel|public.scim_managed_connections_creation_request_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connections",
+        "n|sch|public",
+        "n|col|public.scim_managed_connections.creation_request_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_connections",
+        "scim_managed_connections_connection_id_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_connections_connection_id_key",
+        "n|idx|public.scim_managed_connections_connection_id_key",
+        "e|idx|public.scim_managed_connections_connection_id_key",
+        "n|rel|public.scim_managed_connections_connection_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connections",
+        "n|sch|public",
+        "n|col|public.scim_managed_connections.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_connections",
+        "scim_managed_connections_provisioning_domain_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_connections_provisioning_domain_id_idx",
+        "n|idx|public.scim_managed_connections_provisioning_domain_id_idx",
+        "e|idx|public.scim_managed_connections_provisioning_domain_id_idx",
+        "n|rel|public.scim_managed_connections_provisioning_domain_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connections",
+        "n|sch|public",
+        "n|col|public.scim_managed_connections.provisioning_domain_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_credentials",
+        "scim_managed_credentials_connection_record_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_credentials_connection_record_id_idx",
+        "n|idx|public.scim_managed_credentials_connection_record_id_idx",
+        "e|idx|public.scim_managed_credentials_connection_record_id_idx",
+        "n|rel|public.scim_managed_credentials_connection_record_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_credentials",
+        "n|sch|public",
+        "n|col|public.scim_managed_credentials.connection_record_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_credentials",
+        "scim_managed_credentials_credential_id_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_credentials_credential_id_key",
+        "n|idx|public.scim_managed_credentials_credential_id_key",
+        "e|idx|public.scim_managed_credentials_credential_id_key",
+        "n|rel|public.scim_managed_credentials_credential_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_credentials",
+        "n|sch|public",
+        "n|col|public.scim_managed_credentials.credential_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_managed_credentials",
+        "scim_managed_credentials_active_slot_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_managed_credentials_active_slot_key_key",
+        "n|idx|public.scim_managed_credentials_active_slot_key_key",
+        "e|idx|public.scim_managed_credentials_active_slot_key_key",
+        "n|rel|public.scim_managed_credentials_active_slot_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_credentials",
+        "n|sch|public",
+        "n|col|public.scim_managed_credentials.active_slot_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_projection_grants",
+        "scim_projection_grants_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_projection_grants_connection_id_idx",
+        "n|idx|public.scim_projection_grants_connection_id_idx",
+        "e|idx|public.scim_projection_grants_connection_id_idx",
+        "n|rel|public.scim_projection_grants_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_projection_grants",
+        "scim_projection_grants_provisioning_domain_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_projection_grants_provisioning_domain_id_idx",
+        "n|idx|public.scim_projection_grants_provisioning_domain_id_idx",
+        "e|idx|public.scim_projection_grants_provisioning_domain_id_idx",
+        "n|rel|public.scim_projection_grants_provisioning_domain_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.provisioning_domain_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_projection_grants",
+        "scim_projection_grants_scim_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_projection_grants_scim_user_id_idx",
+        "n|idx|public.scim_projection_grants_scim_user_id_idx",
+        "e|idx|public.scim_projection_grants_scim_user_id_idx",
+        "n|rel|public.scim_projection_grants_scim_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.scim_user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_projection_grants",
+        "scim_projection_grants_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_projection_grants_user_id_idx",
+        "n|idx|public.scim_projection_grants_user_id_idx",
+        "e|idx|public.scim_projection_grants_user_id_idx",
+        "n|rel|public.scim_projection_grants_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_projection_grants",
+        "scim_projection_grants_grant_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_projection_grants_grant_key_key",
+        "n|idx|public.scim_projection_grants_grant_key_key",
+        "e|idx|public.scim_projection_grants_grant_key_key",
+        "n|rel|public.scim_projection_grants_grant_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.grant_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_subjects",
+        "scim_subjects_user_id_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_subjects_user_id_key",
+        "n|idx|public.scim_subjects_user_id_key",
+        "e|idx|public.scim_subjects_user_id_key",
+        "n|rel|public.scim_subjects_user_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_subjects",
+        "n|sch|public",
+        "n|col|public.scim_subjects.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_subjects",
+        "scim_subjects_profile_source_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_subjects_profile_source_id_idx",
+        "n|idx|public.scim_subjects_profile_source_id_idx",
+        "e|idx|public.scim_subjects_profile_source_id_idx",
+        "n|rel|public.scim_subjects_profile_source_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_subjects",
+        "n|sch|public",
+        "n|col|public.scim_subjects.profile_source_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_connection_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_connection_id_idx",
+        "n|idx|public.scim_users_connection_id_idx",
+        "e|idx|public.scim_users_connection_id_idx",
+        "n|rel|public.scim_users_connection_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.connection_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_provisioning_domain_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_provisioning_domain_id_idx",
+        "n|idx|public.scim_users_provisioning_domain_id_idx",
+        "e|idx|public.scim_users_provisioning_domain_id_idx",
+        "n|rel|public.scim_users_provisioning_domain_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.provisioning_domain_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_user_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_user_id_idx",
+        "n|idx|public.scim_users_user_id_idx",
+        "e|idx|public.scim_users_user_id_idx",
+        "n|rel|public.scim_users_user_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_connection_user_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_connection_user_key_key",
+        "n|idx|public.scim_users_connection_user_key_key",
+        "e|idx|public.scim_users_connection_user_key_key",
+        "n|rel|public.scim_users_connection_user_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.connection_user_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_user_name_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_user_name_key_key",
+        "n|idx|public.scim_users_user_name_key_key",
+        "e|idx|public.scim_users_user_name_key_key",
+        "n|rel|public.scim_users_user_name_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.user_name_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_external_id_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_external_id_key_key",
+        "n|idx|public.scim_users_external_id_key_key",
+        "e|idx|public.scim_users_external_id_key_key",
+        "n|rel|public.scim_users_external_id_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.external_id_key"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "scim_users",
+        "scim_users_order_key_key"
+      ],
+      "writes": [
+        "s|idx|public.scim_users_order_key_key",
+        "n|idx|public.scim_users_order_key_key",
+        "e|idx|public.scim_users_order_key_key",
+        "n|rel|public.scim_users_order_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_users.order_key"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_group_members"
+      ],
+      "writes": [
+        "s|fk|public.scim_group_members.scim_group_members_group_id_scim_groups_id_fkey",
+        "n|fk|public.scim_group_members.scim_group_members_group_id_scim_groups_id_fkey",
+        "e|fk|public.scim_group_members.scim_group_members_group_id_scim_groups_id_fkey",
+        "n|con|public.scim_group_members.scim_group_members_group_id_scim_groups_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|tbl|public.scim_groups",
+        "n|sch|public",
+        "n|col|public.scim_group_members.group_id",
+        "n|col|public.scim_groups.id",
+        "e|uniqueness|public.scim_groups.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_group_members"
+      ],
+      "writes": [
+        "s|fk|public.scim_group_members.scim_group_members_scim_user_id_scim_users_id_fkey",
+        "n|fk|public.scim_group_members.scim_group_members_scim_user_id_scim_users_id_fkey",
+        "e|fk|public.scim_group_members.scim_group_members_scim_user_id_scim_users_id_fkey",
+        "n|con|public.scim_group_members.scim_group_members_scim_user_id_scim_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_group_members",
+        "n|sch|public",
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_group_members.scim_user_id",
+        "n|col|public.scim_users.id",
+        "e|uniqueness|public.scim_users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_identity_tombstones"
+      ],
+      "writes": [
+        "s|fk|public.scim_identity_tombstones.scim_identity_tombstones_user_id_users_id_fkey",
+        "n|fk|public.scim_identity_tombstones.scim_identity_tombstones_user_id_users_id_fkey",
+        "e|fk|public.scim_identity_tombstones.scim_identity_tombstones_user_id_users_id_fkey",
+        "n|con|public.scim_identity_tombstones.scim_identity_tombstones_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_identity_tombstones",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.scim_identity_tombstones.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_managed_connection_events"
+      ],
+      "writes": [
+        "s|fk|public.scim_managed_connection_events.scim_managed_connection_events_FIOGj332ocST_fkey",
+        "n|fk|public.scim_managed_connection_events.scim_managed_connection_events_FIOGj332ocST_fkey",
+        "e|fk|public.scim_managed_connection_events.scim_managed_connection_events_FIOGj332ocST_fkey",
+        "n|con|public.scim_managed_connection_events.scim_managed_connection_events_FIOGj332ocST_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_connection_events",
+        "n|sch|public",
+        "n|tbl|public.scim_managed_connections",
+        "n|sch|public",
+        "n|col|public.scim_managed_connection_events.connection_record_id",
+        "n|col|public.scim_managed_connections.id",
+        "e|uniqueness|public.scim_managed_connections.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_managed_credentials"
+      ],
+      "writes": [
+        "s|fk|public.scim_managed_credentials.scim_managed_credentials_rw88kLbhuZ89_fkey",
+        "n|fk|public.scim_managed_credentials.scim_managed_credentials_rw88kLbhuZ89_fkey",
+        "e|fk|public.scim_managed_credentials.scim_managed_credentials_rw88kLbhuZ89_fkey",
+        "n|con|public.scim_managed_credentials.scim_managed_credentials_rw88kLbhuZ89_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_managed_credentials",
+        "n|sch|public",
+        "n|tbl|public.scim_managed_connections",
+        "n|sch|public",
+        "n|col|public.scim_managed_credentials.connection_record_id",
+        "n|col|public.scim_managed_connections.id",
+        "e|uniqueness|public.scim_managed_connections.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_projection_grants"
+      ],
+      "writes": [
+        "s|fk|public.scim_projection_grants.scim_projection_grants_scim_user_id_scim_users_id_fkey",
+        "n|fk|public.scim_projection_grants.scim_projection_grants_scim_user_id_scim_users_id_fkey",
+        "e|fk|public.scim_projection_grants.scim_projection_grants_scim_user_id_scim_users_id_fkey",
+        "n|con|public.scim_projection_grants.scim_projection_grants_scim_user_id_scim_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.scim_user_id",
+        "n|col|public.scim_users.id",
+        "e|uniqueness|public.scim_users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_projection_grants"
+      ],
+      "writes": [
+        "s|fk|public.scim_projection_grants.scim_projection_grants_user_id_users_id_fkey",
+        "n|fk|public.scim_projection_grants.scim_projection_grants_user_id_users_id_fkey",
+        "e|fk|public.scim_projection_grants.scim_projection_grants_user_id_users_id_fkey",
+        "n|con|public.scim_projection_grants.scim_projection_grants_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_projection_grants",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.scim_projection_grants.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_subjects"
+      ],
+      "writes": [
+        "s|fk|public.scim_subjects.scim_subjects_user_id_users_id_fkey",
+        "n|fk|public.scim_subjects.scim_subjects_user_id_users_id_fkey",
+        "e|fk|public.scim_subjects.scim_subjects_user_id_users_id_fkey",
+        "n|con|public.scim_subjects.scim_subjects_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_subjects",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.scim_subjects.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "scim_users"
+      ],
+      "writes": [
+        "s|fk|public.scim_users.scim_users_user_id_users_id_fkey",
+        "n|fk|public.scim_users.scim_users_user_id_users_id_fkey",
+        "e|fk|public.scim_users.scim_users_user_id_users_id_fkey",
+        "n|con|public.scim_users.scim_users_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.scim_users",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.scim_users.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_connection_bindings",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_group_members",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_groups",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_identity_tombstones",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_managed_connection_events",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_managed_connections",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_managed_credentials",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_projection_grants",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_subjects",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "scim_users",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "admin_actions",
+        "name": "by_directory",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "connection_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommissioned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'active'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_cursor_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_reconciled_user_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_batch_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_completed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_lease_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "decommission_lease_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "group_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "membership_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "display_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "display_name_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "external_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "external_id_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "order_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "external_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "external_id_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "profile",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "deleted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "connection_record_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "event_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "sequence",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "actor_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "credential_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "creation_request_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "created_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "decommission_started_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "decommission_started_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "decommissioned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "decommissioned_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "connection_record_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "credential_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "token_digest",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "hash_version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "active_slot_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "serialized_scopes",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "created_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "last_used_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "revoked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "revoked_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "decommissioned_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "source_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "source_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "source_value",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "grant_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "profile_source_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "connection_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "provisioning_domain_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "connection_user_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "user_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "user_name_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "primary_email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "work_email_value_index",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "email_value_index",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "display_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "formatted_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "given_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "family_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "serialized_emails",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "serialized_attributes",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "external_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "external_id_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "active",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "order_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "scim_connection_bindings_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "scim_connection_bindings_connection_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_group_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_scim_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "scim_user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_membership_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "membership_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_provisioning_domain_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provisioning_domain_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_display_name_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "display_name_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_external_id_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "external_id_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_order_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_provisioning_domain_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provisioning_domain_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_external_id_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "external_id_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "scim_managed_connection_events_connection_record_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_record_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "scim_managed_connection_events_event_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "event_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "scim_managed_connections_creation_request_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "creation_request_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "scim_managed_connections_connection_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "scim_managed_connections_provisioning_domain_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provisioning_domain_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "scim_managed_credentials_connection_record_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_record_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "scim_managed_credentials_credential_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "credential_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "scim_managed_credentials_active_slot_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "active_slot_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_provisioning_domain_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provisioning_domain_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_scim_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "scim_user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_grant_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "grant_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "scim_subjects_user_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "scim_subjects_profile_source_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "profile_source_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_connection_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_provisioning_domain_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provisioning_domain_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_user_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_connection_user_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connection_user_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_user_name_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_name_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_external_id_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "external_id_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_order_key_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "order_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_group_id_scim_groups_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "group_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "scim_groups",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_scim_user_id_scim_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "scim_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "scim_users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "scim_managed_connection_events_FIOGj332ocST_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connection_record_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "scim_managed_connections",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "scim_managed_credentials_rw88kLbhuZ89_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connection_record_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "scim_managed_connections",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_scim_user_id_scim_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "scim_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "scim_users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "scim_subjects_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_connection_bindings",
+        "name": "scim_connection_bindings_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_group_members",
+        "name": "scim_group_members_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_groups",
+        "name": "scim_groups_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_identity_tombstones",
+        "name": "scim_identity_tombstones_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connection_events",
+        "name": "scim_managed_connection_events_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_connections",
+        "name": "scim_managed_connections_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_managed_credentials",
+        "name": "scim_managed_credentials_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_projection_grants",
+        "name": "scim_projection_grants_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_subjects",
+        "name": "scim_subjects_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "scim_users",
+        "name": "scim_users_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
