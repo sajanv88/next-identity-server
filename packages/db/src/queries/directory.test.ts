@@ -132,15 +132,13 @@ describe("an organization's directory", () => {
     expect(await db.select().from(scimManagedConnections)).toEqual([]);
   });
 
-  it("knows when a directory has the account off", async () => {
-    const ada = await account("ada@acme.example");
-    expect(await directoryHasAccountOff(db, ada)).toBe(false);
-    const linked = await link(ada, "ada", false);
-    expect(await directoryHasAccountOff(db, ada)).toBe(true);
-    await db.update(scimUsers).set({ active: true }).where(eq(scimUsers.id, linked));
-    expect(await directoryHasAccountOff(db, ada)).toBe(false);
-    await db.delete(scimUsers);
-    await tombstone(ada, "ada");
-    expect(await directoryHasAccountOff(db, ada)).toBe(true);
+  it("reads the directory's say, and lets it go with the link", async () => {
+    const ivy = await account("ivy@acme.test");
+    expect(await directoryHasAccountOff(db, ivy)).toBe(false);
+    await tombstone(ivy, "ivy");
+    await db.update(users).set({ directoryOff: true }).where(eq(users.id, ivy));
+    expect(await directoryHasAccountOff(db, ivy)).toBe(true);
+    await removeOrganizationDomain(db, acme, "acme.test");
+    expect(await directoryHasAccountOff(db, ivy)).toBe(false);
   });
 });

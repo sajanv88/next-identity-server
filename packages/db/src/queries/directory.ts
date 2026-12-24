@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { organizationDomains } from "../schema/organizations";
 import {
@@ -16,7 +16,8 @@ import { managedAt } from "./admin-users";
 // The directory's checks look at an account as a write leaves it, so an organization's
 // directory must hold only accounts it manages: once it loses a domain, the links to accounts
 // there go, its deleted users' tombstones with them (a POST with the same externalId would
-// link the account again).
+// link the account again), and so does its `directoryOff` on them. Callers run these in the
+// transaction that changes the domains or deletes the organization.
 
 /** Removes the organization's directory links to the accounts `accounts` (a filter on users) picks. */
 async function unlink(db: Executor, organizationId: string, accounts: SQL): Promise<number> {
@@ -26,15 +27,16 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
     .where(
       and(eq(scimUsers.provisioningDomainId, organizationId), inArray(scimUsers.userId, picked)),
     )
-    .returning({ id: scimUsers.id });
-  await db
+    .returning({ id: scimUsers.id, userId: scimUsers.userId });
+  const forgotten = await db
     .delete(scimIdentityTombstones)
     .where(
       and(
         eq(scimIdentityTombstones.provisioningDomainId, organizationId),
         inArray(scimIdentityTombstones.userId, picked),
       ),
-    );
+    )
+    .returning({ userId: scimIdentityTombstones.userId });
   if (removed.length > 0) {
     await db
       .update(scimSubjects)
@@ -45,6 +47,11 @@ async function unlink(db: Executor, organizationId: string, accounts: SQL): Prom
           removed.map((row) => row.id),
         ),
       );
+  }
+  // Its say over them goes with the link.
+  const released = [...new Set([...removed, ...forgotten].map((row) => row.userId))];
+  if (released.length > 0) {
+    await db.update(users).set({ directoryOff: false }).where(inArray(users.id, released));
   }
   return removed.length;
 }
@@ -74,40 +81,23 @@ export async function deleteOrganizationDirectory(
   db: Executor,
   organizationId: string,
 ): Promise<void> {
+  await db
+    .delete(scimManagedConnections)
+    .where(eq(scimManagedConnections.provisioningDomainId, organizationId));
+  await db
+    .delete(scimConnectionBindings)
+    .where(eq(scimConnectionBindings.provisioningDomainId, organizationId));
   await unlink(db, organizationId, sql`true`);
   await db
     .delete(scimProjectionGrants)
     .where(eq(scimProjectionGrants.provisioningDomainId, organizationId));
   await db.delete(scimGroups).where(eq(scimGroups.provisioningDomainId, organizationId));
-  await db
-    .delete(scimConnectionBindings)
-    .where(eq(scimConnectionBindings.provisioningDomainId, organizationId));
-  await db
-    .delete(scimManagedConnections)
-    .where(eq(scimManagedConnections.provisioningDomainId, organizationId));
 }
 
-/**
- * Whether a company's directory has the account off: a directory had it, deleted or
- * deactivated it there, and none has it active.
- */
+/** Whether the company's directory has the account off: deactivated or deleted there. */
 export async function directoryHasAccountOff(db: Executor, userId: string): Promise<boolean> {
-  const active = db
-    .select({ id: scimUsers.id })
-    .from(scimUsers)
-    .where(and(eq(scimUsers.userId, userId), eq(scimUsers.active, true)));
-  const linked = db
-    .select({ id: scimUsers.id })
-    .from(scimUsers)
-    .where(eq(scimUsers.userId, userId));
-  const deleted = db
-    .select({ id: scimIdentityTombstones.id })
-    .from(scimIdentityTombstones)
-    .where(eq(scimIdentityTombstones.userId, userId));
   const [row] = await db
-    .select({
-      off: sql<boolean>`(not ${exists(active)} and (${exists(linked)} or ${exists(deleted)}))`,
-    })
+    .select({ off: users.directoryOff })
     .from(users)
     .where(eq(users.id, userId));
   return row?.off === true;

@@ -518,13 +518,15 @@ export async function deleteOrphanOrganization(db: Executor, id: string): Promis
     .where(eq(ssoProviders.organizationId, id))
     .limit(1);
   if (provider) return false;
-  const deleted = await db
-    .delete(organizations)
-    .where(and(eq(organizations.id, id), isNull(organizations.createdByClient)))
-    .returning({ id: organizations.id });
-  if (deleted.length === 0) return false;
-  await deleteOrganizationDirectory(db, id);
-  return true;
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(organizations)
+      .where(and(eq(organizations.id, id), isNull(organizations.createdByClient)))
+      .returning({ id: organizations.id });
+    if (deleted.length === 0) return false;
+    await deleteOrganizationDirectory(tx, id);
+    return true;
+  });
 }
 
 /** The domains it has proven, sorted: what makes an account one it manages. */
@@ -566,13 +568,15 @@ export async function deleteOrganization(
     .where(eq(ssoProviders.organizationId, id))
     .limit(1);
   if (provider) return "has-providers";
-  const deleted = await db
-    .delete(organizations)
-    .where(eq(organizations.id, id))
-    .returning({ id: organizations.id });
-  if (deleted.length === 0) return "not-found";
-  await deleteOrganizationDirectory(db, id);
-  return "deleted";
+  return db.transaction(async (tx) => {
+    const deleted = await tx
+      .delete(organizations)
+      .where(eq(organizations.id, id))
+      .returning({ id: organizations.id });
+    if (deleted.length === 0) return "not-found" as const;
+    await deleteOrganizationDirectory(tx, id);
+    return "deleted" as const;
+  });
 }
 
 /** Takes one domain off the organization, verified or not, and off its providers' copy. */
@@ -581,31 +585,34 @@ export async function removeOrganizationDomain(
   organizationId: string,
   domain: string,
 ): Promise<boolean> {
-  const removed = await db
-    .delete(organizationDomains)
-    .where(
-      and(
-        eq(organizationDomains.organizationId, organizationId),
-        eq(organizationDomains.domain, domain),
-      ),
-    )
-    .returning({ id: organizationDomains.id });
-  if (removed.length === 0) return false;
-  const [left] = await db
-    .select({ total: count() })
-    .from(organizationDomains)
-    .where(eq(organizationDomains.organizationId, organizationId));
-  if ((left?.total ?? 0) > 0) {
-    await syncProviders(db, organizationId);
-  } else {
-    // No domain left: its providers sign nobody in until it has one again.
-    await db
-      .update(ssoProviders)
-      .set({ domainVerified: false })
-      .where(eq(ssoProviders.organizationId, organizationId));
-  }
-  await unlinkUnmanagedDirectoryAccounts(db, organizationId);
-  return true;
+  return db.transaction(async (tx) => {
+    const removed = await tx
+      .delete(organizationDomains)
+      .where(
+        and(
+          eq(organizationDomains.organizationId, organizationId),
+          eq(organizationDomains.domain, domain),
+        ),
+      )
+      .returning({ id: organizationDomains.id });
+    // Also when it was already gone: a retry finishes what a failed run left.
+    await unlinkUnmanagedDirectoryAccounts(tx, organizationId);
+    if (removed.length === 0) return false;
+    const [left] = await tx
+      .select({ total: count() })
+      .from(organizationDomains)
+      .where(eq(organizationDomains.organizationId, organizationId));
+    if ((left?.total ?? 0) > 0) {
+      await syncProviders(tx, organizationId);
+    } else {
+      // No domain left: its providers sign nobody in until it has one again.
+      await tx
+        .update(ssoProviders)
+        .set({ domainVerified: false })
+        .where(eq(ssoProviders.organizationId, organizationId));
+    }
+    return true;
+  });
 }
 
 export type NewOrganizationAction = {
