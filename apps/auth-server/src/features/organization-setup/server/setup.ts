@@ -162,12 +162,13 @@ export async function setupView(deps: SetupDeps, target: SetupTarget): Promise<S
     })),
     providers: providers.filter((provider) => provider !== undefined),
     next: { providerId, ...providerAddresses(deps.env.betterAuthUrl, providerId) },
-    directory: deps.directory
-      ? {
-          url: directoryBaseUrl(deps.env.betterAuthUrl),
-          token: await directoryToken(deps.directory, organization.id),
-        }
-      : undefined,
+    directory:
+      deps.directory && target.directorySync
+        ? {
+            url: directoryBaseUrl(deps.env.betterAuthUrl),
+            token: await directoryToken(deps.directory, organization.id),
+          }
+        : undefined,
   };
 }
 
@@ -348,7 +349,7 @@ export async function makeDirectoryToken(
   deps: SetupDeps,
   target: SetupTarget,
 ): Promise<{ ok: true; token: string; expiresAt: Date } | { ok: false; problem: SetupProblem }> {
-  if (!deps.directory) return { ok: false, problem: "directory-off" };
+  if (!deps.directory || !target.directorySync) return { ok: false, problem: "directory-off" };
   const organization = await getOrganization(deps.db, target.organizationId);
   if (!organization?.domains.some((domain) => domain.verified)) {
     return { ok: false, problem: "not-verified" };
@@ -367,7 +368,7 @@ export async function revokeSetupDirectoryToken(
   deps: SetupDeps,
   target: SetupTarget,
 ): Promise<SetupResult> {
-  if (!deps.directory) return { ok: false, problem: "directory-off" };
+  if (!deps.directory || !target.directorySync) return { ok: false, problem: "directory-off" };
   if (await revokeDirectoryToken(deps.directory, target.organizationId, setupActor(target))) {
     await record(deps, target, "organization.scim_token_revoke");
   }

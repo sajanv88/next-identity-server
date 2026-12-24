@@ -156,6 +156,16 @@ describe("directory sync tokens", () => {
     });
   });
 
+  it("gives a setup link directory sync only from a token with its scope", async () => {
+    expect((await call("POST", `/${acme}/setup-link`, withoutDirectory)).status).toBe(201);
+    expect((await call("POST", `/${acme}/setup-link`, platform)).status).toBe(201);
+    const { rows } = await h.sql(
+      "select directory_sync from organization_setup_links where organization_id = $1 order by created_at",
+      [acme],
+    );
+    expect(rows).toEqual([{ directory_sync: false }, { directory_sync: true }]);
+  });
+
   it("makes a token, shown once, that reaches the organization's directory", async () => {
     const made = await call("POST", `/${acme}/scim/token`, platform);
     expect(made).toMatchObject({ status: 201, body: { url: `${BASE_URL}/api/auth/scim/v2` } });

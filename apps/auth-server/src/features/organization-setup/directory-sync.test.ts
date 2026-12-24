@@ -57,7 +57,21 @@ describe("directory sync on the setup page", () => {
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       createdByClient: "platform",
       actingUser: "it-admin",
+      directorySync: true,
     };
+  });
+
+  it("is neither shown nor usable through a link made without the directory scope", async () => {
+    const without = { ...target, directorySync: false };
+    expect((await setupView(deps, without)).directory).toBeUndefined();
+    expect(await makeDirectoryToken(deps, without)).toEqual({
+      ok: false,
+      problem: "directory-off",
+    });
+    expect(await revokeSetupDirectoryToken(deps, without)).toEqual({
+      ok: false,
+      problem: "directory-off",
+    });
   });
 
   it("waits for a proven domain", async () => {

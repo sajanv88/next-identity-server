@@ -191,7 +191,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   /** The platform's client, with the scope, and who it says asked. */
   async function platform(ctx: EndpointContext, scope: string) {
-    const { clientId } = await caller(ctx, scope);
+    const { clientId, scopes } = await caller(ctx, scope);
     const platformClientId = await platformClient.get();
     if (platformClientId === null || clientId !== platformClientId) {
       throw refuse(
@@ -200,7 +200,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         "Only the platform's client may use the organization API.",
       );
     }
-    return { clientId, actingUser: actingUserOf(ctx) };
+    return { clientId, scopes, actingUser: actingUserOf(ctx) };
   }
 
   /**
@@ -463,6 +463,8 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           expiresAt,
           createdByClient: who.clientId,
           actingUser: who.actingUser,
+          directorySync:
+            directory !== undefined && who.scopes.includes(ORGANIZATION_DIRECTORY_SCOPE),
         });
         await audit(organization.id, "organization.setup_link", who);
         ctx.setStatus(201);

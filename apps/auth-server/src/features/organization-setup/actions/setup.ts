@@ -54,7 +54,7 @@ const PROBLEMS: Record<SetupProblem, string> = {
   "not-tested": "Sign in through it once first, with Test sign-in.",
   "none-on": "Turn your identity provider on first.",
   unreachable: "The test couldn't start. Check the provider's settings, then try again.",
-  "directory-off": "Directory sync is off on this server.",
+  "directory-off": "Directory sync isn't available through this setup link.",
 };
 
 const EXPIRED = "This setup session has ended. Ask for a new setup link.";
