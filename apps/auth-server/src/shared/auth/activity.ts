@@ -27,9 +27,7 @@ import { createAuthMiddleware, isAPIError } from "better-auth/api";
 type Pending = NewActivityEvent | undefined;
 
 export type ActivityLog = {
-  /** Builds the event (lookups included) and writes it, without holding up the response. */
   record(build: () => Pending | Promise<Pending>): void;
-  /** Resolves once everything recorded so far is written or dropped. */
   settled(): Promise<void>;
 };
 
@@ -409,7 +407,6 @@ function signInFailure(ctx: GenericEndpointContext, database: Executor, returned
   });
 }
 
-/** Records consent, tokens, revocations and failed sign-ins. */
 export function activityRecording(database: Executor, log: ActivityLog): BetterAuthPlugin {
   const memory = beforeEndpoints(database);
   const record = (
@@ -490,7 +487,6 @@ export function recordSessionCreated(
   }));
 }
 
-/** A session ended by someone: signing out, an app's logout, a revocation, an admin. */
 export function recordSessionDeleted(
   log: ActivityLog,
   session: SessionRow,

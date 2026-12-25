@@ -48,7 +48,6 @@ const SIGN_IN_STEPS: Record<string, string> = {
   "passkey.verify-authentication": "passkey",
 };
 
-/** The event's name, and a few words on how, from the fixed words the log keeps. */
 export function describeEvent(event: { type: ActivityEventType; detail: string | null }): {
   what: string;
   how: string | undefined;
@@ -77,7 +76,6 @@ export function describeEvent(event: { type: ActivityEventType; detail: string |
   return { what: WHAT[event.type], how };
 }
 
-/** A row of the log as the admin screens show it. */
 export function toActivityItem(row: ActivityRow): ActivityItem {
   const { what, how } = describeEvent(row);
   return {

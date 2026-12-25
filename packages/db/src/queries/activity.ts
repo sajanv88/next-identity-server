@@ -10,9 +10,6 @@ import { oauthClients } from "../schema/oauth-clients";
 import { ssoProviders } from "../schema/sso-providers";
 import { users } from "../schema/users";
 
-// The activity log: sign-ins and tokens, for admins. Rows are only added, and deleted once
-// they're older than the retention.
-
 export const ACTIVITY_EVENT_TYPES: readonly ActivityEventType[] = activityEventType.enumValues;
 
 export type NewActivityEvent = {
@@ -38,30 +35,37 @@ const CONTROL = /[\u0000-\u001f\u007f]/g;
 const clip = (value: string | null | undefined, length: number) =>
   value ? value.replace(CONTROL, "").slice(0, length) || null : null;
 
-// Parts of a refused request are what the caller sent: kept short and few.
-const list = (values: readonly string[] | undefined) =>
-  [...new Set((values ?? []).map((value) => value.replace(CONTROL, "").slice(0, 512)))]
-    .filter(Boolean)
-    .slice(0, 20);
+// A refused request's lists are what the caller sent: kept short and few. Anything else is what
+// the server granted, kept whole up to a bound no grant reaches. Dropped entries are counted.
+function list(values: readonly string[] | undefined, refused: boolean): string[] {
+  const [count, length] = refused ? [10, 256] : [100, 2048];
+  const kept = [
+    ...new Set((values ?? []).map((value) => value.replace(CONTROL, "").slice(0, length))),
+  ].filter(Boolean);
+  return kept.length > count ? [...kept.slice(0, count), `(${kept.length - count} more)`] : kept;
+}
 
 const uuidOrNull = (value: string | null | undefined) => (value && UUID.test(value) ? value : null);
 
 export async function recordActivity(db: Executor, events: NewActivityEvent[]): Promise<void> {
   if (events.length === 0) return;
   await db.insert(activityEvents).values(
-    events.map((event) => ({
-      type: event.type,
-      userId: uuidOrNull(event.userId),
-      clientId: clip(event.clientId, 2048),
-      organizationId: uuidOrNull(event.organizationId),
-      resources: list(event.resources),
-      scopes: list(event.scopes),
-      outcome: clip(event.outcome, 64) ?? "ok",
-      detail: clip(event.detail, 128),
-      actorClientId: clip(event.actorClientId, 2048),
-      ip: clip(event.ip, 64),
-      userAgent: clip(event.userAgent, 256),
-    })),
+    events.map((event) => {
+      const refused = (event.outcome || "ok") !== "ok";
+      return {
+        type: event.type,
+        userId: uuidOrNull(event.userId),
+        clientId: clip(event.clientId, 2048),
+        organizationId: uuidOrNull(event.organizationId),
+        resources: list(event.resources, refused),
+        scopes: list(event.scopes, refused),
+        outcome: clip(event.outcome, 64) ?? "ok",
+        detail: clip(event.detail, 128),
+        actorClientId: clip(event.actorClientId, 2048),
+        ip: clip(event.ip, 64),
+        userAgent: clip(event.userAgent, 256),
+      };
+    }),
   );
 }
 
@@ -101,7 +105,6 @@ function where(filter: ActivityFilter): SQL | undefined {
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
 
-/** Newest first, with the person's and the app's names where they still exist. */
 export async function listActivity(
   db: Executor,
   filter: ActivityFilter,
@@ -159,7 +162,6 @@ export async function deleteActivityBefore(
   return deleted.length;
 }
 
-/** The organization a company identity provider signs people in for. */
 export async function ssoProviderOrganization(
   db: Executor,
   providerId: string,

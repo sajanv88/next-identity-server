@@ -19,6 +19,8 @@ Feature: Admins see who has access to an app, and what happened
       | Token issued   |
       | Allowed an app |
       | Signed in      |
+    When I export what the activity page shows
+    Then a spreadsheet is downloaded
 
   Scenario: Removing someone's access makes the app ask them again
     Given someone has signed in to the example app and allowed it

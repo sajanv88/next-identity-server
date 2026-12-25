@@ -1,10 +1,12 @@
 import addOrigin from "@/content/docs/add-origin.png";
+import adminActivity from "@/content/docs/admin-activity.png";
 import adminOrigins from "@/content/docs/admin-origins.png";
 import adminRequestApprove from "@/content/docs/admin-request-approve.png";
 import adminRequestDeny from "@/content/docs/admin-request-deny.png";
 import adminRequests from "@/content/docs/admin-requests.png";
 import adminRequestsDecided from "@/content/docs/admin-requests-decided.png";
 import adminUser from "@/content/docs/admin-user.png";
+import clientPage from "@/content/docs/client-page.png";
 import sessions from "@/content/docs/sessions.png";
 import twoFactor from "@/content/docs/two-factor.png";
 import { Code } from "../../code/code";
@@ -83,6 +85,10 @@ export function Security() {
           [
             <C key="r">PASSKEY_RP_ID</C>,
             "Optional: the domain passkeys belong to, the host of BETTER_AUTH_URL by default. Set it once: changing it stops every passkey working.",
+          ],
+          [
+            <C key="a">ACTIVITY_RETENTION_DAYS</C>,
+            "Optional: how many days the activity log keeps sign-ins and token events, 1 to 365. 90 by default.",
           ],
         ]}
       />
@@ -194,9 +200,54 @@ export function Security() {
       </p>
       <Shot
         src={adminUser}
-        alt="Ada Lovelace's admin page: her name, email and status, when she joined and was last active, the devices she's signed in on and her two-factor. Below, where she's signed in (Safari on macOS and Chrome on Android) with Sign out everywhere; Manage the account, with rows for access, two-factor, a lost phone and her role; the danger zone with Delete; and beside them the history of what admins changed."
-        caption="One person's page under Users: where they're signed in, what can be changed, and what admins already did. Every action asks first."
+        alt="Ada Lovelace's admin page: her name, email and status, when she joined and was last active, the devices she's signed in on and her two-factor. Below, where she's signed in (Safari on macOS and Chrome on Android) with Sign out everywhere; the apps with access, the CRM with offline access and Remove access; Manage the account, with rows for access, two-factor, a lost phone and her role; the danger zone with Delete; beside them the history of what admins changed; and at the bottom her recent activity."
+        caption="One person's page under Users: where they're signed in, the apps with access, what can be changed, what admins already did, and their recent activity. Every action asks first."
       />
+      <Subheading id="security-activity">Access and activity</Subheading>
+      <p className="article__text">
+        A person&apos;s page lists the <strong>apps with access</strong> to their account: each app
+        they allowed, or that can still get tokens for them, with the scopes and APIs it holds.{" "}
+        <strong>Remove access</strong> takes it away: the app must ask again before it signs them in
+        or gets a token for them, the tokens it holds that this server stores stop working at once,
+        and the person gets an email. Tokens it already has for an API aren&apos;t stored, so they
+        last until they expire, at most the access token lifetime. An app&apos;s own page, from its
+        name under <strong>OIDC clients</strong>, lists the <strong>people with access</strong> the
+        same way.
+      </p>
+      <p className="article__text">
+        <strong>Activity</strong>, under People, is what happened: sign-ins (and how: a password, a
+        code, a passkey, a company&apos;s provider), failed sign-ins by their error code, sign-outs,
+        consent given or refused, every token an app was issued and the API it&apos;s for, and the
+        tokens it was refused for an API it isn&apos;t allowed, a code that no longer works or a
+        scope it can&apos;t have. Filter by what happened, the person&apos;s email, the app&apos;s
+        client ID, the outcome and the days. A person&apos;s page and an app&apos;s page show their
+        latest twenty, with a link to all of it.
+      </p>
+      <Shot
+        src={adminActivity}
+        alt="The Activity page: filters for what happened, the person's email, the app's client ID, the outcome and a range of days, then 14 events with an Export to Excel button, and a table of them, newest first, with when and from which address, what happened and how, who, the app and its API, and the outcome. Among them, Ada Lovelace's token from the CRM by refresh, her sign-in with a password and an authenticator code, allowing the CRM, a failed sign-in at the password refused with INVALID_EMAIL_OR_PASSWORD, and the nightly jobs refused a token for the billing API with invalid_target."
+        caption="What happened, newest first, with who, which app, which API, the outcome and the address."
+      />
+      <Shot
+        src={clientPage}
+        alt="The page of the Sajan's Org CRM client: its client ID, redirect URI, API and scope. Then People with access: Ada Lovelace, with offline access, and Margaret Hamilton, each with the API and scope they granted and Remove access. Then its recent activity: their sign-ins, consent and tokens, newest first."
+        caption="An app's page: who has access to it, and its latest activity."
+      />
+      <ul className="article__list">
+        <li>
+          <strong>Export to Excel</strong> downloads what the filter shows as an .xlsx sheet, the
+          newest 10,000 events: every page of it, not only the one on screen.
+        </li>
+        <li>
+          Only ids, fixed words and the request&apos;s address are kept: no passwords, codes or
+          tokens, and no email address typed at sign-in. A failed sign-in for an email that has an
+          account is kept with that account.
+        </li>
+        <li>
+          Events older than <C>ACTIVITY_RETENTION_DAYS</C> (90 by default) are deleted every hour.
+          Each is written just after the response, so it never slows a sign-in or a token.
+        </li>
+      </ul>
       <Subheading id="security-management">Services that manage accounts</Subheading>
       <p className="article__text">
         A product built on this server can let its own operators look someone up, and ask to sign

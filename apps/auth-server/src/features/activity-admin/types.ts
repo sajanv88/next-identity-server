@@ -1,13 +1,10 @@
 import type { ActivityEventType } from "@repo/db";
 
-/** One event as the admin screens show it. */
 export type ActivityItem = {
   id: string;
   at: Date;
   type: ActivityEventType;
-  /** What happened, in words: "Signed in", "Token refused". */
   what: string;
-  /** More about it: how they signed in, the grant. */
   how: string | undefined;
   person:
     | { kind: "account"; id: string; name: string; email: string }
