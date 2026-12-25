@@ -199,6 +199,12 @@ export type DirectoryGroupMembers = {
 export type ActingAs = { actingUser?: string | undefined };
 
 /**
+ * `directorySync` asks for the link with the directory scope too, so the organization's admin
+ * can make its directory sync token on the setup page.
+ */
+export type SetupLinkOptions = ActingAs & { directorySync?: boolean | undefined };
+
+/**
  * What the management API refused, by the code it answered with. `request()` and
  * `findUser()` answer undefined for a not_found rather than throwing.
  */
@@ -266,8 +272,11 @@ export type Organizations = {
   /** Looks for each domain's DNS record now. */
   verifyDomains(id: string, options?: ActingAs): Promise<DomainCheck>;
   settings(id: string, settings: OrganizationSettings, options?: ActingAs): Promise<Organization>;
-  /** A new link, valid for 24 hours. Send it to the organization's admin only. */
-  setupLink(id: string, options?: ActingAs): Promise<SetupLink>;
+  /**
+   * A new link, valid for 24 hours. Send it to the organization's admin only. With
+   * `directorySync`, the setup page also offers directory sync (needs the directory scope).
+   */
+  setupLink(id: string, options?: SetupLinkOptions): Promise<SetupLink>;
   /** Ends every setup link it was given and the setup sessions they started: how many were live. */
   endSetupLinks(id: string, options?: ActingAs): Promise<number>;
   /**
@@ -418,12 +427,12 @@ export function management(
 
   /** A call with the service's token for `scope`; a refused token is renewed once. */
   async function call(
-    scope: Scope,
+    scope: Scope | readonly Scope[],
     send: (http: Http, url: string, auth: Record<string, string>) => Promise<Answer>,
   ): Promise<Answer> {
     const { url, idp, http } = ready();
-    const tokenFor = (fresh: boolean) =>
-      idp.serviceToken({ scopes: [scope], resource: url, fresh });
+    const scopes = typeof scope === "string" ? [scope] : [...scope];
+    const tokenFor = (fresh: boolean) => idp.serviceToken({ scopes, resource: url, fresh });
     const sent = async (token: string) => {
       try {
         return await send(http, url, { authorization: `Bearer ${token}` });
@@ -452,7 +461,7 @@ export function management(
 
   /** A change through the organization API: the answer's data, or what it refused. */
   async function change<T>(
-    scope: Scope,
+    scope: Scope | readonly Scope[],
     path: string,
     body: Record<string, unknown>,
     options: ActingAs | undefined,
@@ -546,7 +555,14 @@ export function management(
     },
 
     setupLink: async (id, options) =>
-      change<SetupLink>(ORGANIZATION_SCOPES.manage, at(id, "/setup-link"), {}, options),
+      change<SetupLink>(
+        options?.directorySync
+          ? [ORGANIZATION_SCOPES.manage, ORGANIZATION_SCOPES.directory]
+          : ORGANIZATION_SCOPES.manage,
+        at(id, "/setup-link"),
+        {},
+        options,
+      ),
 
     endSetupLinks: async (id, options) =>
       (

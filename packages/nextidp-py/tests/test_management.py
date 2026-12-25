@@ -481,6 +481,16 @@ class TestDirectory:
         ]
         assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_DIRECTORY_SCOPE]
 
+    async def test_asks_for_a_setup_link_with_directory_sync(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            await management.organizations.setup_link(ORG_ID, directory_sync=True)
+        assert [c.path for c in api.calls] == [f"/organizations/{ORG_ID}/setup-link"]
+        assert [sorted(form["scope"].split()) for form in asked(issuer)] == [
+            sorted([ORGANIZATIONS_MANAGE_SCOPE, ORGANIZATIONS_DIRECTORY_SCOPE])
+        ]
+
     async def test_reads_the_groups_its_directory_pushed(
         self, issuer: FakeIssuer, api: FakeManagement
     ) -> None:

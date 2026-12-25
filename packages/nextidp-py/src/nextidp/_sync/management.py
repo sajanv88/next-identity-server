@@ -56,7 +56,7 @@ from nextidp._sync.idp import Idp
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
     from types import TracebackType
     from typing import Self
@@ -102,7 +102,7 @@ class Management:
 
     def _call(
         self,
-        scope: str,
+        scope: str | Sequence[str],
         path: str,
         body: Mapping[str, object] | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -112,6 +112,7 @@ class Management:
         A refused token is dropped and the call made once more with a new one.
         """
         url = f"{self.url}{path}"
+        scopes = [scope] if isinstance(scope, str) else list(scope)
 
         def sent(token: str) -> Answer:
             headers = {"Authorization": f"Bearer {token}", **(extra_headers or {})}
@@ -124,12 +125,12 @@ class Management:
                 pass
             raise IdpError("management_unavailable", "The management API didn't answer.")
 
-        token = self._idp.service_token(scopes=[scope], resource=self.url)
+        token = self._idp.service_token(scopes=scopes, resource=self.url)
         answer = sent(token)
         if answer.status != HTTPStatus.UNAUTHORIZED:
             return answer
         self._idp.drop_service_token(token)
-        fresh = self._idp.service_token(scopes=[scope], resource=self.url, fresh=True)
+        fresh = self._idp.service_token(scopes=scopes, resource=self.url, fresh=True)
         return sent(fresh)
 
     def _ask(self, path: str, body: Mapping[str, object]) -> ManagedRequest:
@@ -268,7 +269,11 @@ class Organizations:
         self._management = management
 
     def _change(
-        self, scope: str, path: str, body: Mapping[str, object], acting_user: str | None
+        self,
+        scope: str | Sequence[str],
+        path: str,
+        body: Mapping[str, object],
+        acting_user: str | None,
     ) -> object:
         headers = acting_headers(acting_user)
         answer = self._management._call(scope, path, body, headers)
@@ -357,10 +362,23 @@ class Organizations:
         data = self._change(ORGANIZATIONS_MANAGE_SCOPE, path, body, acting_user)
         return organization_of(data)
 
-    def setup_link(self, organization_id: str, *, acting_user: str | None = None) -> SetupLink:
-        """A new link, valid for 24 hours. Send it to the organization's admin only."""
+    def setup_link(
+        self,
+        organization_id: str,
+        *,
+        acting_user: str | None = None,
+        directory_sync: bool = False,
+    ) -> SetupLink:
+        """A new link, valid for 24 hours. Send it to the organization's admin only.
+
+        With ``directory_sync``, the setup page also offers directory sync: the link is asked
+        for with the directory scope too.
+        """
         path = _quoted(organization_id, "/setup-link")
-        data = self._change(ORGANIZATIONS_MANAGE_SCOPE, path, {}, acting_user)
+        scopes = [ORGANIZATIONS_MANAGE_SCOPE]
+        if directory_sync:
+            scopes.append(ORGANIZATIONS_DIRECTORY_SCOPE)
+        data = self._change(scopes, path, {}, acting_user)
         return setup_link_of(data)
 
     def end_setup_links(self, organization_id: str, *, acting_user: str | None = None) -> int:

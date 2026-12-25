@@ -83,6 +83,12 @@ public interface INextIdpOrganizations
     /// <summary>A new setup link, valid for 24 hours.</summary>
     Task<SetupLink> CreateSetupLinkAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A new setup link, valid for 24 hours. With <paramref name="directorySync"/>, the setup page also offers
+    /// directory sync: the link is asked for with the directory scope too.
+    /// </summary>
+    Task<SetupLink> CreateSetupLinkAsync(string id, bool directorySync, string? actingUser = null, CancellationToken cancellationToken = default);
+
     /// <summary>Ends every setup link it was given and the setup sessions they started; how many were live.</summary>
     Task<int> EndSetupLinksAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
@@ -374,9 +380,13 @@ internal sealed class NextIdpManagement(
         return OrganizationOf(Field(answer, "organization"));
     }
 
-    async Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, string? actingUser, CancellationToken cancellationToken) =>
+        ((INextIdpOrganizations)this).CreateSetupLinkAsync(id, false, actingUser, cancellationToken);
+
+    async Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, bool directorySync, string? actingUser, CancellationToken cancellationToken)
     {
-        var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/setup-link"), [], actingUser, cancellationToken).ConfigureAwait(false);
+        string[] scopes = directorySync ? [OrganizationScopes.Manage, OrganizationScopes.Directory] : [OrganizationScopes.Manage];
+        var answer = await ChangeAsync(scopes, At(id, "/setup-link"), [], actingUser, cancellationToken).ConfigureAwait(false);
         var data = Record(answer.Data);
         return new SetupLink
         {
@@ -501,12 +511,15 @@ internal sealed class NextIdpManagement(
     }
 
     /// <summary>A change through the organization API; what it refused is thrown.</summary>
-    private async Task<IdpAnswer> ChangeAsync(string scope, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken)
+    private Task<IdpAnswer> ChangeAsync(string scope, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken) =>
+        ChangeAsync([scope], path, body, actingUser, cancellationToken);
+
+    private async Task<IdpAnswer> ChangeAsync(string[] scopes, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken)
     {
         var headers = ActingHeaders(actingUser);
         var json = body.ToJsonString();
         var answer = await CallAsync(
-            scope,
+            scopes,
             (url, token) => http.PostJsonAsync(url + path, json, token, cancellationToken, headers),
             cancellationToken).ConfigureAwait(false);
         return answer.Ok ? answer : throw RefusalOf(answer);
@@ -541,10 +554,13 @@ internal sealed class NextIdpManagement(
     }
 
     /// <summary>A call with the service's token for <paramref name="scope"/>; a refused token is renewed once.</summary>
-    private async Task<IdpAnswer> CallAsync(string scope, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken)
+    private Task<IdpAnswer> CallAsync(string scope, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken) =>
+        CallAsync([scope], send, cancellationToken);
+
+    private async Task<IdpAnswer> CallAsync(string[] scopes, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken)
     {
         var url = _url.Value;
-        var token = await tokens.GetServiceTokenAsync([scope], url, false, cancellationToken).ConfigureAwait(false);
+        var token = await tokens.GetServiceTokenAsync(scopes, url, false, cancellationToken).ConfigureAwait(false);
         var answer = await SendAsync(send, url, token).ConfigureAwait(false);
         if (answer.Status != 401)
         {
@@ -552,7 +568,7 @@ internal sealed class NextIdpManagement(
         }
 
         tokens.DropServiceToken(token);
-        token = await tokens.GetServiceTokenAsync([scope], url, true, cancellationToken).ConfigureAwait(false);
+        token = await tokens.GetServiceTokenAsync(scopes, url, true, cancellationToken).ConfigureAwait(false);
         return await SendAsync(send, url, token).ConfigureAwait(false);
     }
 

@@ -391,6 +391,13 @@ describe("management's organizations", () => {
     ]);
     expect(calls[1]?.actingUser).toBeNull();
     expect(tokenRequests().map((form) => form.get("scope"))).toEqual([ORGANIZATION_SCOPES.manage]);
+
+    // A link that offers directory sync needs the directory scope in the same token.
+    await organizations.setupLink(ORG_ID, { directorySync: true });
+    expect(tokenRequests().at(-1)?.get("scope")?.split(" ").sort()).toEqual([
+      ORGANIZATION_SCOPES.directory,
+      ORGANIZATION_SCOPES.manage,
+    ]);
   });
 
   it("answers none for an organization or account it doesn't have", async () => {

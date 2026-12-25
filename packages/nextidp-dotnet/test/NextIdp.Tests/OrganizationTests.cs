@@ -134,6 +134,18 @@ public sealed class OrganizationTests : IDisposable
     }
 
     [Fact]
+    public async Task AsksForASetupLinkWithDirectorySync()
+    {
+        var organizations = Start();
+        await organizations.CreateSetupLinkAsync(Id, directorySync: true, cancellationToken: Cancel);
+        Assert.Equal([("POST", $"{Base}/setup-link", "{}", null)], _issuer.OrganizationCalls);
+        var asked = Assert.Single(_issuer.Requests, request => request.Path == "/token").Body;
+        var scope = Uri.UnescapeDataString(asked.Split('&').Single(part => part.StartsWith("scope=", StringComparison.Ordinal))[6..])
+            .Replace('+', ' ');
+        Assert.Equal(["organizations:directory", "organizations:manage"], scope.Split(' ').Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task ReadsTheGroupsItsDirectoryPushed()
     {
         var organizations = Start();

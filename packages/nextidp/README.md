@@ -776,7 +776,7 @@ if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the compan
 | `rename(id, name)`, `setDomains(id, domains)` | `organizations:manage` | The organization; verified domains it keeps stay verified |
 | `verifyDomains(id)` | `organizations:manage` | `{ organization, missing }` |
 | `settings(id, { requireSso?, requireTwoFactor? })` | `organizations:manage` | The organization; with `requireSso`, its managed accounts must use its company sign-in once that's on; with `requireTwoFactor`, they must set up two-factor unless they sign in through it |
-| `setupLink(id)` | `organizations:manage` | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `setupLink(id, { directorySync? })` | `organizations:manage` (and `organizations:directory` with `directorySync`) | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in, and directory sync with `directorySync: true` |
 | `endSetupLinks(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
 | `delete(id)` | `organizations:manage` | True, or false when there was none; its company sign-in goes with it |
 | `accounts(id, { page? })` | `organizations:accounts` | `{ accounts, page, pageCount, total }`, 50 a page |
