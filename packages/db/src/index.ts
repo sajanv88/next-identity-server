@@ -62,6 +62,7 @@ export {
   countOAuthClients,
   findOAuthClientsByName,
   getOAuthClient,
+  getOAuthClientById,
   getOAuthClientPublicInfo,
   listAdminServiceClients,
   listOAuthClients,
@@ -69,6 +70,13 @@ export {
   type OAuthClientRegistration,
   type OAuthClientSummary,
 } from "./queries/oauth-clients";
+export {
+  countClientGrants,
+  listClientGrants,
+  listUserGrants,
+  type OAuthGrant,
+  removeUserGrant,
+} from "./queries/oauth-grants";
 export {
   consumePushedRequest,
   createPushedRequest,
