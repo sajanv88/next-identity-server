@@ -170,21 +170,21 @@ async function organizationOfSession(database: Executor, sessionId: string | und
   return sessionId ? (await sessionEvidence(database, sessionId))?.ssoOrganizationId : undefined;
 }
 
-/** What a before hook read for the after hook of the same request, by the token's hash. */
+/**
+ * What a before hook read, for the after hook of the same request only: kept by the request
+ * object, so two requests naming the same token at once each see their own.
+ */
 function remembered<T>() {
-  const entries = new Map<string, { value: T; at: number }>();
+  const entries = new WeakMap<object, { key: string; value: T }>();
   return {
-    set(key: string, value: T) {
-      if (entries.size > 1000) {
-        const stale = Date.now() - 60_000;
-        for (const [entry, { at }] of entries) if (at < stale) entries.delete(entry);
-      }
-      entries.set(key, { value, at: Date.now() });
+    set(request: object, key: string, value: T) {
+      entries.set(request, { key, value });
     },
-    take(key: string): T | undefined {
-      const entry = entries.get(key);
-      entries.delete(key);
-      return entry?.value;
+    take(request: object | undefined, key: string): T | undefined {
+      if (!request) return undefined;
+      const entry = entries.get(request);
+      entries.delete(request);
+      return entry?.key === key ? entry.value : undefined;
     },
   };
 }
@@ -202,16 +202,16 @@ function beforeEndpoints(database: Executor) {
   return {
     refreshOwners,
     revokeTargets,
-    async rememberRefresh(token: string) {
+    async rememberRefresh(request: object, token: string) {
       const key = storedValue(token);
       const owner = await storedRefreshToken(database, key).catch(() => undefined);
-      if (owner) refreshOwners.set(key, owner.userId);
+      if (owner) refreshOwners.set(request, key, owner.userId);
     },
-    async rememberRevoke(token: string) {
+    async rememberRevoke(request: object, token: string) {
       const key = storedValue(token);
       const access = await storedAccessToken(database, key).catch(() => undefined);
       if (access && !access.revoked) {
-        revokeTargets.set(key, {
+        revokeTargets.set(request, key, {
           kind: "access",
           userId: access.userId,
           clientId: access.clientId,
@@ -220,7 +220,7 @@ function beforeEndpoints(database: Executor) {
       }
       const refresh = await storedRefreshToken(database, key).catch(() => undefined);
       if (refresh && !refresh.revoked) {
-        revokeTargets.set(key, {
+        revokeTargets.set(request, key, {
           kind: "refresh",
           userId: refresh.userId,
           clientId: refresh.clientId,
@@ -252,7 +252,7 @@ function tokenEvent(
 
   const refreshToken = grant === "refresh_token" ? text(body.refresh_token) : undefined;
   const refreshOwner = refreshToken
-    ? memory.refreshOwners.take(storedValue(refreshToken))
+    ? memory.refreshOwners.take(ctx.request, storedValue(refreshToken))
     : undefined;
   if (refusal) {
     if (!RECORDED_REFUSALS.has(refusal)) return undefined;
@@ -317,8 +317,10 @@ function revokeEvent(
   const token = revokedToken(ctx.body);
   if (!token) return undefined;
   const key = storedValue(token);
-  const target = memory.revokeTargets.take(key);
-  if (!target || refusalCode(returned)) return undefined;
+  const target = memory.revokeTargets.take(ctx.request, key);
+  if (!target || refusalCode(returned) || requestedClientId(ctx) !== target.clientId) {
+    return undefined;
+  }
   const request = requestOf(ctx);
   // Recorded only if the token was usable before and isn't now: the plugin changes it only for
   // the client it belongs to, so nothing else this request says needs believing.
@@ -399,14 +401,16 @@ export function activityRecording(database: Executor, log: ActivityLog): BetterA
           handler: createAuthMiddleware(async (ctx) => {
             const body = (ctx.body ?? {}) as Record<string, unknown>;
             const token = text(body.refresh_token);
-            if (body.grant_type === "refresh_token" && token) await memory.rememberRefresh(token);
+            if (ctx.request && body.grant_type === "refresh_token" && token) {
+              await memory.rememberRefresh(ctx.request, token);
+            }
           }),
         },
         {
           matcher: (ctx) => ctx.path === "/oauth2/revoke",
           handler: createAuthMiddleware(async (ctx) => {
             const token = revokedToken(ctx.body);
-            if (token) await memory.rememberRevoke(token);
+            if (ctx.request && token) await memory.rememberRevoke(ctx.request, token);
           }),
         },
       ],

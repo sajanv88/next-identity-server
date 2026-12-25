@@ -342,6 +342,28 @@ describe("activity log", () => {
     ]);
   });
 
+  it("records a revocation once, from the request that made it, when two race", async () => {
+    // A browser of its own: the earlier tests used up this address's sign-ins.
+    person = h.browser("198.51.100.90");
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    await h.sql("delete from activity_events");
+    const revoke = (ip: string, client: Credentials) =>
+      h.browser(ip).request("POST", "/api/auth/oauth2/revoke", {
+        form: { token: tokens.refresh_token ?? "", token_type_hint: "refresh_token" },
+        headers: { authorization: basic(client) },
+      });
+    await Promise.all([revoke("192.0.2.66", as("Service")), revoke("192.0.2.77", as("Agent"))]);
+    expect((await events()).filter((event) => event.type === "token_revoked")).toEqual([
+      expect.objectContaining({
+        user_id: personId,
+        client_id: as("Agent").clientId,
+        detail: "refresh",
+        ip: "192.0.2.77",
+      }),
+    ]);
+  });
+
   it("doesn't record a refusal that says nothing about access", async () => {
     await h.browser("192.0.2.10").request("POST", "/api/auth/oauth2/token", {
       form: { grant_type: "client_credentials", scope: "tools" },
