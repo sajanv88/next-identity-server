@@ -41,6 +41,7 @@
     "@tanstack/react-table": "catalog:",
     "@vercel/otel": "catalog:",
     "better-auth": "catalog:",
+    "fflate": "catalog:",
     "next": "catalog:",
     "negotiator": "catalog:",
     "nodemailer": "catalog:",
