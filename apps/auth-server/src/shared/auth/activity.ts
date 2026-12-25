@@ -142,8 +142,17 @@ function requestOf(ctx: GenericEndpointContext) {
   };
 }
 
-/** The client a token request names: HTTP Basic, else the body. Never its secret. */
+/**
+ * The client a request names, in the plugin's order: a client assertion (`private_key_jwt`,
+ * its `sub`, else `iss`), then HTTP Basic, then the body. Never its secret. Read only for a
+ * request the endpoint went on with, so the client had authenticated as this one.
+ */
 function requestedClientId(ctx: GenericEndpointContext): string | undefined {
+  const body = (ctx.body ?? {}) as Record<string, unknown>;
+  const assertion = claimsOf(body.client_assertion);
+  if (body.client_assertion !== undefined) {
+    return text(assertion?.sub) ?? text(assertion?.iss) ?? text(body.client_id);
+  }
   const authorization = ctx.headers?.get("authorization");
   const basic = authorization?.match(/^Basic\s+(\S+)$/i)?.[1];
   if (basic) {
@@ -157,7 +166,7 @@ function requestedClientId(ctx: GenericEndpointContext): string | undefined {
       }
     }
   }
-  return text((ctx.body as Record<string, unknown> | undefined)?.client_id);
+  return text(body.client_id);
 }
 
 function refusalCode(returned: unknown): string | undefined {

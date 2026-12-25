@@ -1,6 +1,7 @@
 // The activity log through the real createAuth() configuration: what a sign-in, consent, the
 // token endpoint and a sign-out record, and that nothing typed or secret is kept.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseProvisionFile, provision } from "../../../scripts/provision-core";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
@@ -362,6 +363,54 @@ describe("activity log", () => {
         ip: "192.0.2.77",
       }),
     ]);
+  });
+
+  it("records a revocation by a client that authenticates with a signed assertion", async () => {
+    person = h.browser("198.51.100.91");
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    await h.sql("delete from activity_events");
+    const agent = as("Agent").clientId;
+    const { rows } = await h.sql(
+      "select token_endpoint_auth_method from oauth_clients where client_id = $1",
+      [agent],
+    );
+    const method = (rows[0] as { token_endpoint_auth_method: string | null })
+      .token_endpoint_auth_method;
+    const { publicKey, privateKey } = await generateKeyPair("RS256");
+    const jwk = { ...(await exportJWK(publicKey)), alg: "RS256", use: "sig", kid: "k1" };
+    await h.sql(
+      "update oauth_clients set token_endpoint_auth_method = 'private_key_jwt', jwks = $1 where client_id = $2",
+      [JSON.stringify({ keys: [jwk] }), agent],
+    );
+    try {
+      const assertion = await new SignJWT({})
+        .setProtectedHeader({ alg: "RS256", kid: "k1" })
+        .setIssuer(agent)
+        .setSubject(agent)
+        .setAudience(BASE_URL)
+        .setJti(randomUUID())
+        .setIssuedAt()
+        .setExpirationTime("1m")
+        .sign(privateKey);
+      const response = await person.request("POST", "/api/auth/oauth2/revoke", {
+        form: {
+          token: tokens.refresh_token ?? "",
+          token_type_hint: "refresh_token",
+          client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+          client_assertion: assertion,
+        },
+      });
+      expect(response.status).toBe(200);
+      expect((await events()).filter((event) => event.type === "token_revoked")).toEqual([
+        expect.objectContaining({ user_id: personId, client_id: agent, detail: "refresh" }),
+      ]);
+    } finally {
+      await h.sql(
+        "update oauth_clients set token_endpoint_auth_method = $1, jwks = null where client_id = $2",
+        [method, agent],
+      );
+    }
   });
 
   it("doesn't record a refusal that says nothing about access", async () => {
