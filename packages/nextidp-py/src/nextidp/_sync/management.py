@@ -13,6 +13,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Unpack
 from urllib.parse import quote, urlencode
 
+from nextidp._config import misconfigured
 from nextidp._management import (
     MANAGE_SCOPE,
     ORGANIZATIONS_ACCOUNTS_SCOPE,
@@ -184,7 +185,7 @@ class Management:
 
     def request(self, request_id: str) -> ManagedRequest | None:
         """One of this service's requests, as it stands now; None when there's none."""
-        path = f"/requests/{quote(request_id, safe='')}"
+        path = f"/requests/{_segment(request_id)}"
         answer = self._call(MANAGE_SCOPE, path)
         if answer.status == HTTPStatus.NOT_FOUND:
             return None
@@ -238,8 +239,19 @@ class Management:
         self.close()
 
 
+def _segment(value: str) -> str:
+    """An id as one path segment.
+
+    ``.`` and ``..`` survive quoting and would move the call to another path, so they're refused,
+    as is an empty id.
+    """
+    if value in {"", ".", ".."}:
+        raise misconfigured('an id must not be empty, "." or ".."')
+    return quote(value, safe="")
+
+
 def _quoted(organization_id: str, rest: str = "") -> str:
-    return f"/organizations/{quote(organization_id, safe='')}{rest}"
+    return f"/organizations/{_segment(organization_id)}{rest}"
 
 
 class Organizations:
@@ -469,7 +481,7 @@ class Organizations:
     ) -> DirectoryGroupMembers | None:
         """A group and its managed members, 50 a page; None when it has no such group."""
         suffix = "" if page is None else f"?{urlencode({'page': str(page)})}"
-        rest = f"/groups/{quote(group_id, safe='')}/members{suffix}"
+        rest = f"/groups/{_segment(group_id)}/members{suffix}"
         data = self._read(ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, rest))
         return None if data is None else group_members_of(data)
 
@@ -477,6 +489,6 @@ class Organizations:
         self, organization_id: str, user_id: str
     ) -> tuple[DirectoryGroup, ...] | None:
         """The groups an account it manages is in; None when it manages no such account."""
-        rest = f"/accounts/{quote(user_id, safe='')}/groups"
+        rest = f"/accounts/{_segment(user_id)}/groups"
         data = self._read(ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, rest))
         return None if data is None else groups_of(data)

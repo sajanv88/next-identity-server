@@ -19,6 +19,7 @@ from nextidp.management import (
     ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
     DirectoryGroup,
+    DirectoryToken,
     Management,
     ManagementError,
     SetupLink,
@@ -517,6 +518,28 @@ class TestDirectory:
             f"{base}/accounts/{USER_ID}/groups",
         ]
         assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_ACCOUNTS_SCOPE]
+
+
+class TestSafety:
+    pytestmark = pytest.mark.anyio
+
+    async def test_refuses_an_id_that_would_move_the_call_to_another_path(
+        self, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            for bad in ("", ".", ".."):
+                with pytest.raises(IdpError) as refused:
+                    await management.organizations.account_groups(ORG_ID, bad)
+                assert refused.value.code == "misconfigured"
+                with pytest.raises(IdpError):
+                    await management.request(bad)
+        assert api.calls == []
+
+    def test_keeps_a_new_directory_token_out_of_its_repr(self) -> None:
+        made = DirectoryToken(
+            url=SCIM_URL, token="scim_secret_value", expires_at=datetime(2027, 1, 1, tzinfo=UTC)
+        )
+        assert "scim_secret_value" not in repr(made)
 
 
 class TestSync:

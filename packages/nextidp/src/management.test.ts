@@ -513,4 +513,18 @@ describe("management's organizations", () => {
     answers.set(`/organizations/${ORG_ID}/groups`, [missing]);
     expect(await failure(organizations.groups(ORG_ID))).toMatchObject({ refusal: "not_found" });
   });
+
+  it("refuses an id that would move the call to another path", async () => {
+    const { organizations, request } = management(settings);
+    for (const id of ["", ".", ".."]) {
+      expect(await failure(organizations.accountGroups(ORG_ID, id))).toMatchObject({
+        code: "misconfigured",
+      });
+      expect(await failure(organizations.groupMembers(id, GROUP_ID))).toMatchObject({
+        code: "misconfigured",
+      });
+      expect(await failure(request(id))).toMatchObject({ code: "misconfigured" });
+    }
+    expect(calls).toEqual([]);
+  });
 });

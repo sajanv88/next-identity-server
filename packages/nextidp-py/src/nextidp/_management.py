@@ -8,7 +8,7 @@ accounts they manage (which act at once), their directory sync tokens and direct
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal, cast
 
@@ -192,7 +192,8 @@ class DirectoryToken:
     """A new directory sync token, shown once: give it to the identity provider."""
 
     url: str
-    token: str
+    token: str = field(repr=False)
+    """Never in ``repr``, so a log line or a traceback can't show it."""
     expires_at: datetime
 
 

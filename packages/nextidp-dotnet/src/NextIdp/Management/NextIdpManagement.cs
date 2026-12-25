@@ -218,10 +218,10 @@ internal sealed class NextIdpManagement(
 
     public async Task<ManagedRequest?> GetRequestAsync(string id, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
+        var path = $"/requests/{Segment(id)}";
         var answer = await CallAsync(
             ManagementScopes.Manage,
-            (url, token) => http.GetAsync($"{url}/requests/{Uri.EscapeDataString(id)}", cancellationToken, token),
+            (url, token) => http.GetAsync($"{url}{path}", cancellationToken, token),
             cancellationToken).ConfigureAwait(false);
         if (answer.Status == 404)
         {
@@ -467,10 +467,18 @@ internal sealed class NextIdpManagement(
     Task<ManagedUser> INextIdpOrganizations.ResetTwoFactorAsync(string id, string userId, string? actingUser, CancellationToken cancellationToken) =>
         AccountAsync(id, "reset-two-factor", Body(userId), actingUser, cancellationToken);
 
-    private static string At(string id, string rest = "")
+    private static string At(string id, string rest = "") => $"/organizations/{Segment(id)}{rest}";
+
+    /// <summary>An id as one path segment. <c>.</c> and <c>..</c> survive escaping and would move the call to another path.</summary>
+    private static string Segment(string id)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
-        return $"/organizations/{Uri.EscapeDataString(id)}{rest}";
+        if (id is "." or "..")
+        {
+            throw new ArgumentException("An id must not be \".\" or \"..\".", nameof(id));
+        }
+
+        return Uri.EscapeDataString(id);
     }
 
     /// <summary>The X-Acting-User header, when there's someone to name.</summary>
@@ -610,7 +618,7 @@ internal sealed class NextIdpManagement(
     {
         ArgumentException.ThrowIfNullOrEmpty(groupId);
         var suffix = page is { } number ? $"?page={number.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
-        var path = At(id, $"/groups/{Uri.EscapeDataString(groupId)}/members{suffix}");
+        var path = At(id, $"/groups/{Segment(groupId)}/members{suffix}");
         var answer = await ReadAsync(OrganizationScopes.Accounts, path, cancellationToken).ConfigureAwait(false);
         if (answer is null)
         {
@@ -636,7 +644,7 @@ internal sealed class NextIdpManagement(
     async Task<IReadOnlyList<DirectoryGroup>?> INextIdpOrganizations.ListAccountGroupsAsync(string id, string userId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(userId);
-        var path = At(id, $"/accounts/{Uri.EscapeDataString(userId)}/groups");
+        var path = At(id, $"/accounts/{Segment(userId)}/groups");
         var answer = await ReadAsync(OrganizationScopes.Accounts, path, cancellationToken).ConfigureAwait(false);
         return answer is null ? null : GroupsOf(Record(answer.Data), answer.Status);
     }

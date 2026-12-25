@@ -334,11 +334,17 @@ public sealed record DirectoryToken
     /// <summary>The SCIM base URL to give the identity provider.</summary>
     public required Uri Url { get; init; }
 
-    /// <summary>The token.</summary>
+    /// <summary>The token. Never in <see cref="ToString"/>, so a log line can't show it.</summary>
     public required string Token { get; init; }
 
     /// <summary>When it stops working.</summary>
     public required DateTimeOffset ExpiresAt { get; init; }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Url = ").Append(Url).Append(", Token = [hidden], ExpiresAt = ").Append(ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return true;
+    }
 }
 
 /// <summary>A group an organization's directory pushed over SCIM, to map to the platform's own roles.</summary>

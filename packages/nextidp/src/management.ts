@@ -363,6 +363,17 @@ function actingHeader(options: ActingAs | undefined): Record<string, string> {
   return { "x-acting-user": actingUser };
 }
 
+/**
+ * An id as one path segment. `.` and `..` survive encodeURIComponent and would move the call to
+ * another path, so they're refused, as is an empty id.
+ */
+function segment(id: string): string {
+  if (id === "" || id === "." || id === "..") {
+    throw new IdpError("misconfigured", 'nextidp: an id must not be empty, "." or "..".');
+  }
+  return encodeURIComponent(id);
+}
+
 function refusalOf(answer: Answer): ManagementError {
   const data = (answer.data ?? {}) as { error?: unknown; error_description?: unknown };
   const code = typeof data.error === "string" ? data.error : `http_${answer.status}`;
@@ -437,7 +448,7 @@ export function management(
   }
 
   /** An organization's address under the API, with what follows it. */
-  const at = (id: string, rest = "") => `/organizations/${encodeURIComponent(id)}${rest}`;
+  const at = (id: string, rest = "") => `/organizations/${segment(id)}${rest}`;
 
   /** A change through the organization API: the answer's data, or what it refused. */
   async function change<T>(
@@ -462,7 +473,12 @@ export function management(
     return answer.data as T;
   }
 
-  const account = (id: string, action: string, body: Record<string, unknown>, options?: ActingAs) =>
+  const account = async (
+    id: string,
+    action: string,
+    body: Record<string, unknown>,
+    options?: ActingAs,
+  ) =>
     change<{ account: ManagedUser }>(
       ORGANIZATION_SCOPES.accounts,
       at(id, `/accounts/${action}`),
@@ -511,7 +527,7 @@ export function management(
       return data.organization;
     },
 
-    verifyDomains: (id, options) =>
+    verifyDomains: async (id, options) =>
       change<DomainCheck>(ORGANIZATION_SCOPES.manage, at(id, "/verify-domains"), {}, options),
 
     async settings(id, settings, options) {
@@ -529,7 +545,7 @@ export function management(
       return data.organization;
     },
 
-    setupLink: (id, options) =>
+    setupLink: async (id, options) =>
       change<SetupLink>(ORGANIZATION_SCOPES.manage, at(id, "/setup-link"), {}, options),
 
     endSetupLinks: async (id, options) =>
@@ -575,7 +591,7 @@ export function management(
 
     signOut: (id, userId, options) => account(id, "sign-out", { userId }, options),
 
-    disable(id, userId, options = {}) {
+    async disable(id, userId, options = {}) {
       const until = iso(options.until);
       return account(
         id,
@@ -593,9 +609,9 @@ export function management(
 
     resetTwoFactor: (id, userId, options) => account(id, "reset-two-factor", { userId }, options),
 
-    directory: (id) => read<DirectorySync>(ORGANIZATION_SCOPES.directory, at(id, "/scim")),
+    directory: async (id) => read<DirectorySync>(ORGANIZATION_SCOPES.directory, at(id, "/scim")),
 
-    directoryToken: (id, options) =>
+    directoryToken: async (id, options) =>
       change<DirectoryToken>(ORGANIZATION_SCOPES.directory, at(id, "/scim/token"), {}, options),
 
     revokeDirectoryToken: async (id, options) =>
@@ -618,18 +634,18 @@ export function management(
       return page;
     },
 
-    groupMembers(id, groupId, options = {}) {
+    async groupMembers(id, groupId, options = {}) {
       const query = options.page === undefined ? "" : `?page=${options.page}`;
       return read<DirectoryGroupMembers>(
         ORGANIZATION_SCOPES.accounts,
-        at(id, `/groups/${encodeURIComponent(groupId)}/members${query}`),
+        at(id, `/groups/${segment(groupId)}/members${query}`),
       );
     },
 
     async accountGroups(id, userId) {
       const data = await read<{ groups: DirectoryGroup[] }>(
         ORGANIZATION_SCOPES.accounts,
-        at(id, `/accounts/${encodeURIComponent(userId)}/groups`),
+        at(id, `/accounts/${segment(userId)}/groups`),
       );
       return data?.groups;
     },
@@ -660,8 +676,9 @@ export function management(
     enable: (userId) => ask("/users/enable", { userId }),
 
     async request(id) {
+      const path = `/requests/${segment(id)}`;
       const answer = await call(MANAGEMENT_SCOPES.manage, (http, url, auth) =>
-        http.get(`${url}/requests/${encodeURIComponent(id)}`, auth),
+        http.get(`${url}${path}`, auth),
       );
       if (answer.status === 404) return undefined;
       if (!answer.ok) throw refusalOf(answer);

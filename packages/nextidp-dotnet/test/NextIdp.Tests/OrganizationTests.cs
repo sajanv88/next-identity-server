@@ -158,6 +158,28 @@ public sealed class OrganizationTests : IDisposable
         Assert.Contains("scope=organizations%3Aaccounts", asked, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task RefusesAnIdThatWouldMoveTheCallToAnotherPath(string bad)
+    {
+        var organizations = Start();
+        await Assert.ThrowsAsync<ArgumentException>(() => organizations.ListAccountGroupsAsync(Id, bad, Cancel));
+        await Assert.ThrowsAsync<ArgumentException>(() => organizations.ListGroupMembersAsync(bad, FakeIssuer.GroupId, cancellationToken: Cancel));
+        var management = _providers[^1].GetRequiredService<INextIdpManagement>();
+        await Assert.ThrowsAsync<ArgumentException>(() => management.GetRequestAsync(bad, Cancel));
+        Assert.Empty(_issuer.OrganizationCalls);
+        Assert.DoesNotContain(_issuer.Requests, request => request.Path == "/token");
+    }
+
+    [Fact]
+    public void KeepsANewDirectoryTokenOutOfToString()
+    {
+        var made = new DirectoryToken { Url = new Uri("https://auth.example.test/api/auth/scim/v2"), Token = "scim_secret_value", ExpiresAt = DateTimeOffset.UnixEpoch };
+        Assert.DoesNotContain("scim_secret_value", made.ToString(), StringComparison.Ordinal);
+        Assert.Contains("[hidden]", made.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task RefusesAnActingUserItCouldNotSend()
     {
