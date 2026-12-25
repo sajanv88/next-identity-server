@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import type { GenericEndpointContext } from "@better-auth/core";
-import { stripAccessTokenAuthorizationScheme } from "@better-auth/core/oauth2";
+import {
+  decodeBasicCredentials,
+  stripAccessTokenAuthorizationScheme,
+} from "@better-auth/core/oauth2";
 import { getIP } from "@better-auth/core/utils/ip";
 import {
   deleteActivityBefore,
@@ -171,20 +174,18 @@ async function clientParameters(ctx: GenericEndpointContext) {
  * a request the endpoint went on with, so the client had authenticated as this one. Never its
  * secret.
  */
-async function requestedClientId(ctx: GenericEndpointContext): Promise<string | undefined> {
+export async function requestedClientId(ctx: GenericEndpointContext): Promise<string | undefined> {
   const parameters = await clientParameters(ctx);
   if (parameters.assertion || parameters.assertionType) {
     const claims = claimsOf(parameters.assertion);
     return text(claims?.sub) ?? text(claims?.iss);
   }
-  const authorization = ctx.request?.headers.get("authorization") ?? undefined;
-  const basic = authorization?.match(/^Basic\s+(\S+)$/i)?.[1];
-  if (basic) {
-    const decoded = Buffer.from(basic, "base64").toString("utf8");
-    const separator = decoded.indexOf(":");
-    if (separator <= 0) return undefined;
+  // With an Authorization header, the plugin takes the client from it alone, decoded by Better
+  // Auth's own decoder; the body never counts then.
+  const authorization = ctx.request?.headers.get("authorization");
+  if (authorization) {
     try {
-      return decodeURIComponent(decoded.slice(0, separator));
+      return decodeBasicCredentials(authorization).clientId;
     } catch {
       return undefined;
     }

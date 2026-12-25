@@ -1,9 +1,12 @@
 // The activity log through the real createAuth() configuration: what a sign-in, consent, the
 // token endpoint and a sign-out record, and that nothing typed or secret is kept.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { encodeBasicCredentials } from "@better-auth/core/oauth2";
+import type { GenericEndpointContext } from "better-auth";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseProvisionFile, provision } from "../../../scripts/provision-core";
+import { requestedClientId } from "./activity";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -457,5 +460,38 @@ describe("activity log", () => {
       headers: { authorization: basic({ clientId: as("Service").clientId, secret: "wrong" }) },
     });
     expect(await events()).toEqual([]);
+  });
+});
+
+describe("the client a request authenticated as", () => {
+  const ctx = (headers: Record<string, string>, form: Record<string, string>) =>
+    ({
+      request: new Request(`${BASE_URL}/api/auth/oauth2/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+        body: new URLSearchParams(form).toString(),
+      }),
+      body: form,
+    }) as unknown as GenericEndpointContext;
+
+  it("decodes Basic as the plugin does, and then ignores the body", async () => {
+    const authorization = encodeBasicCredentials("app one&two", "secret");
+    expect(await requestedClientId(ctx({ authorization }, { client_id: "someone-else" }))).toBe(
+      "app one&two",
+    );
+  });
+
+  it("names nobody for a header the plugin would refuse", async () => {
+    expect(
+      await requestedClientId(ctx({ authorization: "Bearer abc" }, { client_id: "someone-else" })),
+    ).toBeUndefined();
+    const noSecret = `Basic ${Buffer.from("app:").toString("base64")}`;
+    expect(
+      await requestedClientId(ctx({ authorization: noSecret }, { client_id: "someone-else" })),
+    ).toBeUndefined();
+  });
+
+  it("takes a form's first non-empty client_id without a header", async () => {
+    expect(await requestedClientId(ctx({}, { client_id: "public-app" }))).toBe("public-app");
   });
 });
