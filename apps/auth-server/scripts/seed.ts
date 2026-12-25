@@ -90,7 +90,9 @@ async function main(): Promise<void> {
     const [operatorConsole] = await provision(auth, db, {
       adminEmail: email,
       file: parseProvisionFile({
-        clients: [exampleManagementClient(managementResource, organizationApi)],
+        clients: [
+          exampleManagementClient(managementResource, organizationApi, Boolean(parsed.env.scim)),
+        ],
       }),
       oauth: parsed.env.oauth,
     });
