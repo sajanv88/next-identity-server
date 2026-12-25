@@ -18,8 +18,14 @@ from nextidp._async.idp import Idp
 from nextidp._management import (
     MANAGE_SCOPE,
     ORGANIZATIONS_ACCOUNTS_SCOPE,
+    ORGANIZATIONS_DIRECTORY_SCOPE,
     ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
+    DirectoryGroup,
+    DirectoryGroupMembers,
+    DirectoryGroupPage,
+    DirectorySync,
+    DirectoryToken,
     DomainCheck,
     ManagedRequest,
     ManagedRequestPage,
@@ -32,7 +38,12 @@ from nextidp._management import (
     account_page_of,
     acting_headers,
     api_url,
+    directory_sync_of,
+    directory_token_of,
     domain_check_of,
+    group_members_of,
+    group_page_of,
+    groups_of,
     iso,
     organization_of,
     page_of,
@@ -422,3 +433,54 @@ class Organizations:
         """Turn the account's two-factor off, so it sets it up again."""
         body = {"userId": user_id}
         return await self._account(organization_id, "reset-two-factor", body, acting_user)
+
+    async def directory(self, organization_id: str) -> DirectorySync | None:
+        """Its directory sync: the SCIM URL and the token in force. Needs the directory scope.
+
+        None when there's no such organization, or directory sync is off on the auth server.
+        """
+        data = await self._read(ORGANIZATIONS_DIRECTORY_SCOPE, _quoted(organization_id, "/scim"))
+        return None if data is None else directory_sync_of(data)
+
+    async def directory_token(
+        self, organization_id: str, *, acting_user: str | None = None
+    ) -> DirectoryToken:
+        """Make its directory sync token, or replace it: the one before stops at once."""
+        path = _quoted(organization_id, "/scim/token")
+        data = await self._change(ORGANIZATIONS_DIRECTORY_SCOPE, path, {}, acting_user)
+        return directory_token_of(data)
+
+    async def revoke_directory_token(
+        self, organization_id: str, *, acting_user: str | None = None
+    ) -> bool:
+        """Revoke its directory sync token; False when there was none."""
+        path = _quoted(organization_id, "/scim/token/revoke")
+        data = await self._change(ORGANIZATIONS_DIRECTORY_SCOPE, path, {}, acting_user)
+        return isinstance(data, dict) and data.get("revoked") is True
+
+    async def groups(self, organization_id: str, *, page: int | None = None) -> DirectoryGroupPage:
+        """The groups its directory pushed, by name, 50 a page. Needs the accounts scope."""
+        suffix = "" if page is None else f"?{urlencode({'page': str(page)})}"
+        data = await self._read(
+            ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, f"/groups{suffix}")
+        )
+        if data is None:
+            raise ManagementError("not_found", "There's no such organization.", status=404)
+        return group_page_of(data)
+
+    async def group_members(
+        self, organization_id: str, group_id: str, *, page: int | None = None
+    ) -> DirectoryGroupMembers | None:
+        """A group and its managed members, 50 a page; None when it has no such group."""
+        suffix = "" if page is None else f"?{urlencode({'page': str(page)})}"
+        rest = f"/groups/{quote(group_id, safe='')}/members{suffix}"
+        data = await self._read(ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, rest))
+        return None if data is None else group_members_of(data)
+
+    async def account_groups(
+        self, organization_id: str, user_id: str
+    ) -> tuple[DirectoryGroup, ...] | None:
+        """The groups an account it manages is in; None when it manages no such account."""
+        rest = f"/accounts/{quote(user_id, safe='')}/groups"
+        data = await self._read(ORGANIZATIONS_ACCOUNTS_SCOPE, _quoted(organization_id, rest))
+        return None if data is None else groups_of(data)
