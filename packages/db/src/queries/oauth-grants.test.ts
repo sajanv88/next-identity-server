@@ -107,15 +107,22 @@ describe("OAuth grants", () => {
   });
 
   it("removes one person's access to one app, and only that", async () => {
-    const code = (user: string, clientId: string) =>
+    const code = (user: string, clientId: string, state = "s") =>
       JSON.stringify({
         type: "authorization_code",
-        query: { client_id: clientId, scope: "openid" },
+        query: { client_id: clientId, scope: "openid", state },
         sessionId: "s",
         userId: id[user] ?? "",
       });
     await db.insert(verifications).values([
       { identifier: "code-ada-claude", value: code("ada", "claude"), expiresAt: later },
+      // The app chooses its state: values Postgres's jsonb refuses, which JSON.parse takes.
+      { identifier: "code-ada-nul", value: code("ada", "claude", "\u0000"), expiresAt: later },
+      {
+        identifier: "code-ada-surrogate",
+        value: code("ada", "claude", "\ud800"),
+        expiresAt: later,
+      },
       { identifier: "code-ada-web", value: code("ada", "web"), expiresAt: later },
       { identifier: "code-cy-claude", value: code("cy", "claude"), expiresAt: later },
       { identifier: "reset-password", value: id.ada ?? "", expiresAt: later },

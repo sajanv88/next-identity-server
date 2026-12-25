@@ -200,6 +200,8 @@ export async function removeUserGrant(
   now: Date = new Date(),
 ): Promise<boolean> {
   return db.transaction(async (tx) => {
+    // Codes first: one exchanged after this point finds nothing to exchange.
+    await deleteAuthorizationCodes(tx, userId, clientId);
     const consents = await tx
       .delete(oauthConsents)
       .where(and(eq(oauthConsents.userId, userId), eq(oauthConsents.clientId, clientId)))
@@ -225,7 +227,6 @@ export async function removeUserGrant(
           isNull(oauthAccessTokens.revoked),
         ),
       );
-    await deleteAuthorizationCodes(tx, userId, clientId);
     return consents.length > 0 || refresh.length > 0;
   });
 }
