@@ -49,6 +49,8 @@ export type UserFilter = {
    * never an admin's: an organization's managed accounts. An empty list matches nobody.
    */
   domains?: readonly string[] | undefined;
+  /** Only members of this organization's directory group. */
+  directoryGroup?: { organizationId: string; groupId: string } | undefined;
   now?: Date;
 };
 
@@ -81,9 +83,28 @@ export function managedAt(domains: readonly string[]): SQL {
   return sql`(${atDomains} and ${users.role} is distinct from 'admin')`;
 }
 
-function whereFor({ search, status, domains, now = new Date() }: UserFilter): SQL | undefined {
+// Written with its own aliases: drizzle may leave a column in a fragment unqualified, and "id"
+// inside the subquery would then be the wrong table's.
+function inDirectoryGroup({
+  organizationId,
+  groupId,
+}: {
+  organizationId: string;
+  groupId: string;
+}) {
+  return sql`exists (select 1 from scim_group_members m join scim_users su on su.id = m.scim_user_id where m.group_id = ${groupId} and su.provisioning_domain_id = ${organizationId} and su.user_id = "users"."id")`;
+}
+
+function whereFor({
+  search,
+  status,
+  domains,
+  directoryGroup,
+  now = new Date(),
+}: UserFilter): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
   if (domains) conditions.push(managedAt(domains));
+  if (directoryGroup) conditions.push(inDirectoryGroup(directoryGroup));
   const text = search?.trim();
   if (text) {
     const pattern = containing(text);
