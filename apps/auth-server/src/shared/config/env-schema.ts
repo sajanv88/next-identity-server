@@ -489,6 +489,19 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // How many days the activity log keeps events (shared/auth/activity.ts): 1 to 365, 90 by
+  // default.
+  ACTIVITY_RETENTION_DAYS: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.string(), "90"),
+      v.transform(Number),
+      v.integer("must be a whole number of days"),
+      v.minValue(1),
+      v.maxValue(365),
+    ),
+  ),
   // The domain passkeys are bound to. Empty for the auth server's own host. It can't change once
   // people have passkeys: every one of them stops working.
   PASSKEY_RP_ID: v.optional(
@@ -624,6 +637,8 @@ export type ServerEnv = {
   twoFactorRequiredForAdmins: boolean;
   /** PASSKEYS: on, with the domain passkeys are bound to (PASSKEY_RP_ID, else the host). */
   passkeys: { rpId: string } | undefined;
+  /** ACTIVITY_RETENTION_DAYS: how many days the activity log keeps events. */
+  activityRetentionDays: number;
   /** The product's name: APP_NAME, or "Next-Identity Server". */
   appName: string;
   locales: LocaleSettings;
@@ -882,6 +897,7 @@ const EnvSchema = v.pipe(
       passkeys: env.PASSKEYS
         ? { rpId: env.PASSKEY_RP_ID ?? new URL(env.BETTER_AUTH_URL).hostname }
         : undefined,
+      activityRetentionDays: env.ACTIVITY_RETENTION_DAYS ?? 90,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,
       locales: localeSettingsFrom(env.LOCALES, env.DEFAULT_LOCALE),
       logoUrl: env.LOGO_URL,

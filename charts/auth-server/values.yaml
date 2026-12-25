@@ -186,6 +186,9 @@ config:
   # The domain passkeys are bound to: the host of BETTER_AUTH_URL or a parent domain of it, empty
   # for the host itself. It can't change once people have passkeys: every passkey stops working.
   PASSKEY_RP_ID: ""
+  # How many days /admin/activity keeps sign-ins and token events, 1 to 365. Older ones are
+  # deleted hourly.
+  ACTIVITY_RETENTION_DAYS: "90"
   # The languages people may see, of those the server ships (en, nl, ta), comma-separated, and
   # the one they see when nothing else picks one (one of LOCALES; empty for the first). Admins
   # change both on /admin/languages, which then wins. The translations other than English are

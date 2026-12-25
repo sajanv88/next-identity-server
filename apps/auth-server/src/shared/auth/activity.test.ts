@@ -1,0 +1,304 @@
+// The activity log through the real createAuth() configuration: what a sign-in, consent, the
+// token endpoint and a sign-out record, and that nothing typed or secret is kept.
+import { createHash, randomBytes } from "node:crypto";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { parseProvisionFile, provision } from "../../../scripts/provision-core";
+import { APP_ORIGIN, BASE_URL, createHarness, linkIn, testOAuth } from "./test-harness";
+
+type Harness = Awaited<ReturnType<typeof createHarness>>;
+type Browser = ReturnType<Harness["browser"]>;
+type Credentials = { clientId: string; secret: string };
+type Event = {
+  type: string;
+  user_id: string | null;
+  client_id: string | null;
+  resources: string[];
+  scopes: string[];
+  outcome: string;
+  detail: string | null;
+  ip: string | null;
+};
+
+const mcp = "https://mcp.localtest.me/mcp";
+const api = "https://api.localtest.me";
+const oauth = testOAuth({ resources: [mcp, api], mcpResources: [mcp], apiScopes: ["tools"] });
+const adminEmail = "ops@localtest.me";
+const email = "person@localtest.me";
+const password = "correct horse battery staple";
+const redirectUri = `${APP_ORIGIN}/agent/callback`;
+const personIp = "203.0.113.40";
+
+const basic = ({ clientId, secret }: Credentials) =>
+  `Basic ${Buffer.from(`${clientId}:${secret}`).toString("base64")}`;
+
+describe("activity log", () => {
+  let h: Harness;
+  let person: Browser;
+  let personId: string;
+  const credentials = new Map<string, Credentials>();
+
+  function as(name: string): Credentials {
+    const found = credentials.get(name);
+    if (!found) throw new Error(`no client ${name}`);
+    return found;
+  }
+
+  async function events(): Promise<Event[]> {
+    await h.settled();
+    const { rows } = await h.sql(
+      "select type, user_id, client_id, resources, scopes, outcome, detail, ip from activity_events order by at, id",
+    );
+    return rows as Event[];
+  }
+
+  async function signIn(browser: Browser) {
+    const response = await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email, password },
+    });
+    expect(response.status).toBe(200);
+  }
+
+  /** The person signs in to the agent, consenting, and the agent gets tokens. */
+  async function tokensFor(form: Record<string, string>, scope: string) {
+    const verifier = randomBytes(32).toString("base64url");
+    const authorize = await person.request(
+      "GET",
+      `/api/auth/oauth2/authorize?${new URLSearchParams({
+        response_type: "code",
+        client_id: as("Agent").clientId,
+        redirect_uri: redirectUri,
+        scope,
+        state: "s",
+        code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+        code_challenge_method: "S256",
+        ...form,
+      })}`,
+    );
+    let location = new URL(authorize.headers.get("location") ?? "", BASE_URL);
+    if (location.pathname === "/consent") {
+      const consent = await person.request("POST", "/api/auth/oauth2/consent", {
+        json: { accept: true, oauth_query: location.search.slice(1) },
+      });
+      location = new URL(String(((await consent.json()) as { url?: string }).url));
+    }
+    const token = await person.request("POST", "/api/auth/oauth2/token", {
+      form: {
+        grant_type: "authorization_code",
+        code: location.searchParams.get("code") ?? "",
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+        ...form,
+      },
+      headers: { authorization: basic(as("Agent")) },
+    });
+    expect(token.status).toBe(200);
+    return (await token.json()) as { access_token: string; refresh_token?: string };
+  }
+
+  beforeAll(async () => {
+    h = await createHarness({ oauth });
+    await h.auth.api.signUpEmail({
+      body: { email: adminEmail, password: "ops admin passphrase", name: "Ops" },
+    });
+    await h.sql("update users set role = 'admin', email_verified = true where email = $1", [
+      adminEmail,
+    ]);
+    const results = await provision(h.auth, h.database, {
+      adminEmail,
+      file: parseProvisionFile({
+        clients: [
+          {
+            type: "web",
+            name: "Agent",
+            redirectUris: [redirectUri],
+            scopes: ["tools"],
+            resources: [mcp],
+          },
+          { type: "machine", name: "Service", scopes: ["tools"], resources: [api] },
+        ],
+      }),
+      oauth,
+    });
+    for (const result of results) {
+      credentials.set(result.name, {
+        clientId: result.clientId,
+        secret: result.clientSecret ?? "",
+      });
+    }
+    person = h.browser(personIp);
+    await person.request("POST", "/api/auth/sign-up/email", {
+      json: { email, password, name: "Person" },
+    });
+    await person.request("GET", linkIn(h.emails.at(-1)));
+    const { rows } = await h.sql("select id from users where email = $1", [email]);
+    personId = String((rows[0] as { id: string }).id);
+  });
+
+  beforeEach(async () => {
+    await h.settled();
+    await h.sql("delete from activity_events");
+  });
+
+  it("records a sign-in with how it signed in and from where, and a sign-out", async () => {
+    const browser = h.browser("198.51.100.7");
+    await signIn(browser);
+    await browser.request("POST", "/api/auth/sign-out", { json: {} });
+    expect(await events()).toEqual([
+      expect.objectContaining({
+        type: "sign_in",
+        user_id: personId,
+        outcome: "ok",
+        detail: "pwd",
+        // The client, not the ingress in front of it.
+        ip: "198.51.100.7",
+      }),
+      expect.objectContaining({ type: "sign_out", user_id: personId, detail: "self" }),
+    ]);
+  });
+
+  it("records failed sign-ins by their code, with the account but never the address typed", async () => {
+    const browser = h.browser("198.51.100.8");
+    await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email, password: "wrong password entirely" },
+    });
+    await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email: "nobody@localtest.me", password: "wrong password entirely" },
+    });
+    expect(await events()).toEqual([
+      expect.objectContaining({
+        type: "sign_in_failed",
+        user_id: personId,
+        outcome: "INVALID_EMAIL_OR_PASSWORD",
+        detail: "sign-in.email",
+      }),
+      expect.objectContaining({ type: "sign_in_failed", user_id: null }),
+    ]);
+    const { rows } = await h.sql("select * from activity_events");
+    expect(JSON.stringify(rows)).not.toMatch(/@|wrong password/);
+  });
+
+  it("records consent and a token for an API, with the person, the app, the API and the scopes", async () => {
+    await signIn(person);
+    const tokens = await tokensFor({ resource: mcp }, "openid tools");
+    const recorded = await events();
+    const agent = as("Agent").clientId;
+    expect(recorded).toEqual([
+      expect.objectContaining({ type: "sign_in", user_id: personId }),
+      expect.objectContaining({
+        type: "consent_granted",
+        user_id: personId,
+        client_id: agent,
+        resources: [mcp],
+        scopes: ["openid", "tools"],
+      }),
+      expect.objectContaining({
+        type: "token_issued",
+        user_id: personId,
+        client_id: agent,
+        // The API, without the userinfo endpoint that openid adds to the audience.
+        resources: [mcp],
+        scopes: ["openid", "tools"],
+        outcome: "ok",
+        detail: "authorization_code",
+        ip: personIp,
+      }),
+    ]);
+    const { rows } = await h.sql("select * from activity_events");
+    expect(JSON.stringify(rows)).not.toContain(tokens.access_token);
+  });
+
+  it("records an opaque token by its stored row, then the refresh and the revocation", async () => {
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    const refresh = await person.request("POST", "/api/auth/oauth2/token", {
+      form: { grant_type: "refresh_token", refresh_token: tokens.refresh_token ?? "" },
+      headers: { authorization: basic(as("Agent")) },
+    });
+    const refreshed = (await refresh.json()) as { refresh_token: string };
+    await person.request("POST", "/api/auth/oauth2/revoke", {
+      form: { token: refreshed.refresh_token, token_type_hint: "refresh_token" },
+      headers: { authorization: basic(as("Agent")) },
+    });
+    const agent = as("Agent").clientId;
+    const tokenEvents = (await events()).filter((event) => event.type.startsWith("token_"));
+    expect(tokenEvents).toEqual([
+      expect.objectContaining({
+        type: "token_issued",
+        user_id: personId,
+        client_id: agent,
+        detail: "authorization_code",
+        resources: [],
+      }),
+      expect.objectContaining({
+        type: "token_issued",
+        user_id: personId,
+        client_id: agent,
+        detail: "refresh_token",
+      }),
+      expect.objectContaining({
+        type: "token_revoked",
+        user_id: personId,
+        client_id: agent,
+        outcome: "ok",
+      }),
+    ]);
+  });
+
+  it("records a refused refresh with the person it was for", async () => {
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    const refresh = () =>
+      person.request("POST", "/api/auth/oauth2/token", {
+        form: { grant_type: "refresh_token", refresh_token: tokens.refresh_token ?? "" },
+        headers: { authorization: basic(as("Agent")) },
+      });
+    await refresh();
+    await h.sql("update oauth_refresh_tokens set revoked = now()");
+    expect((await refresh()).status).toBe(400);
+    expect((await events()).at(-1)).toMatchObject({
+      type: "token_refused",
+      user_id: personId,
+      client_id: as("Agent").clientId,
+      outcome: "invalid_grant",
+      detail: "refresh_token",
+    });
+  });
+
+  it("records a service's own token without a person, and an API it isn't linked to", async () => {
+    const service = h.browser("192.0.2.9");
+    const ask = (resource: string) =>
+      service.request("POST", "/api/auth/oauth2/token", {
+        form: { grant_type: "client_credentials", scope: "tools", resource },
+        headers: { authorization: basic(as("Service")) },
+      });
+    expect((await ask(api)).status).toBe(200);
+    expect((await ask(mcp)).status).toBe(400);
+    const serviceId = as("Service").clientId;
+    expect(await events()).toEqual([
+      expect.objectContaining({
+        type: "token_issued",
+        user_id: null,
+        client_id: serviceId,
+        resources: [api],
+        scopes: ["tools"],
+        detail: "client_credentials",
+        ip: "192.0.2.9",
+      }),
+      expect.objectContaining({
+        type: "token_refused",
+        user_id: null,
+        client_id: serviceId,
+        resources: [mcp],
+        outcome: "invalid_target",
+      }),
+    ]);
+  });
+
+  it("doesn't record a refusal that says nothing about access", async () => {
+    await h.browser("192.0.2.10").request("POST", "/api/auth/oauth2/token", {
+      form: { grant_type: "client_credentials", scope: "tools" },
+      headers: { authorization: basic({ clientId: as("Service").clientId, secret: "wrong" }) },
+    });
+    expect(await events()).toEqual([]);
+  });
+});
