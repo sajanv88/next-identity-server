@@ -413,6 +413,44 @@ describe("activity log", () => {
     }
   });
 
+  it("names the client that authenticated, not one an empty or extra parameter names", async () => {
+    person = h.browser("198.51.100.92");
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    await h.sql("delete from activity_events");
+    const agent = as("Agent").clientId;
+    const service = as("Service").clientId;
+    // Basic authenticates the agent; the empty assertion and the service's id don't count.
+    await person.request("POST", "/api/auth/oauth2/revoke", {
+      form: {
+        token: tokens.refresh_token ?? "",
+        token_type_hint: "refresh_token",
+        client_assertion: "",
+        client_id: "",
+      },
+      headers: { authorization: basic(as("Agent")) },
+    });
+    await h.browser("192.0.2.30").request("POST", "/api/auth/oauth2/token", {
+      form: {
+        grant_type: "client_credentials",
+        scope: "tools",
+        resource: mcp,
+        client_assertion: "",
+      },
+      headers: { authorization: basic(as("Service")) },
+    });
+    const recorded = (await events()).filter((event) => event.type.startsWith("token_"));
+    expect(recorded).toEqual([
+      expect.objectContaining({ type: "token_revoked", client_id: agent }),
+      expect.objectContaining({
+        type: "token_refused",
+        client_id: service,
+        outcome: "invalid_target",
+      }),
+    ]);
+    expect(recorded.map((event) => event.client_id)).not.toContain("");
+  });
+
   it("doesn't record a refusal that says nothing about access", async () => {
     await h.browser("192.0.2.10").request("POST", "/api/auth/oauth2/token", {
       form: { grant_type: "client_credentials", scope: "tools" },

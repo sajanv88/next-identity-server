@@ -143,30 +143,53 @@ function requestOf(ctx: GenericEndpointContext) {
 }
 
 /**
- * The client a request names, in the plugin's order: a client assertion (`private_key_jwt`,
- * its `sub`, else `iss`), then HTTP Basic, then the body. Never its secret. Read only for a
- * request the endpoint went on with, so the client had authenticated as this one.
+ * The parameters the plugin authenticates a client by, read as it reads them: empty values
+ * don't count, and a form's raw body wins over the parsed one, taking its first non-empty
+ * `client_id`.
  */
-function requestedClientId(ctx: GenericEndpointContext): string | undefined {
+async function clientParameters(ctx: GenericEndpointContext) {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
-  const assertion = claimsOf(body.client_assertion);
-  if (body.client_assertion !== undefined) {
-    return text(assertion?.sub) ?? text(assertion?.iss) ?? text(body.client_id);
+  const effective = {
+    clientId: text(body.client_id),
+    assertion: text(body.client_assertion),
+    assertionType: text(body.client_assertion_type),
+  };
+  const contentType = ctx.request?.headers.get("content-type")?.toLowerCase() ?? "";
+  if (ctx.request && contentType.includes("application/x-www-form-urlencoded")) {
+    const form = new URLSearchParams(await ctx.request.clone().text());
+    const first = (name: string) => form.getAll(name).find((value) => value.length > 0);
+    effective.clientId = first("client_id");
+    effective.assertion = first("client_assertion") ?? effective.assertion;
+    effective.assertionType = first("client_assertion_type") ?? effective.assertionType;
   }
-  const authorization = ctx.headers?.get("authorization");
+  return effective;
+}
+
+/**
+ * The client a request authenticated as, in the plugin's order: a client assertion
+ * (`private_key_jwt`: its `sub`, else `iss`), then HTTP Basic, then `client_id`. Read only for
+ * a request the endpoint went on with, so the client had authenticated as this one. Never its
+ * secret.
+ */
+async function requestedClientId(ctx: GenericEndpointContext): Promise<string | undefined> {
+  const parameters = await clientParameters(ctx);
+  if (parameters.assertion || parameters.assertionType) {
+    const claims = claimsOf(parameters.assertion);
+    return text(claims?.sub) ?? text(claims?.iss);
+  }
+  const authorization = ctx.request?.headers.get("authorization") ?? undefined;
   const basic = authorization?.match(/^Basic\s+(\S+)$/i)?.[1];
   if (basic) {
     const decoded = Buffer.from(basic, "base64").toString("utf8");
     const separator = decoded.indexOf(":");
-    if (separator > 0) {
-      try {
-        return decodeURIComponent(decoded.slice(0, separator));
-      } catch {
-        return undefined;
-      }
+    if (separator <= 0) return undefined;
+    try {
+      return decodeURIComponent(decoded.slice(0, separator));
+    } catch {
+      return undefined;
     }
   }
-  return text(body.client_id);
+  return parameters.clientId;
 }
 
 function refusalCode(returned: unknown): string | undefined {
@@ -269,7 +292,7 @@ function tokenEvent(
       return {
         type: "token_refused",
         userId: refreshOwner,
-        clientId: requestedClientId(ctx),
+        clientId: await requestedClientId(ctx),
         resources: strings(body.resource),
         scopes: words(body.scope),
         outcome: refusal,
@@ -286,7 +309,7 @@ function tokenEvent(
   const claims = claimsOf(accessToken);
   return async (): Promise<Pending> => {
     if (claims) {
-      const clientId = text(claims.client_id) ?? text(claims.azp) ?? requestedClientId(ctx);
+      const clientId = text(claims.client_id) ?? text(claims.azp) ?? (await requestedClientId(ctx));
       const subject = text(claims.sub);
       const act = claims.act as { sub?: unknown } | undefined;
       return {
@@ -306,7 +329,7 @@ function tokenEvent(
     return {
       type: "token_issued",
       userId: stored?.userId,
-      clientId: stored?.clientId ?? requestedClientId(ctx),
+      clientId: stored?.clientId ?? (await requestedClientId(ctx)),
       organizationId: await organizationOfSession(database, stored?.sessionId ?? undefined),
       resources: stored?.resources ?? [],
       scopes,
@@ -327,13 +350,12 @@ function revokeEvent(
   if (!token) return undefined;
   const key = storedValue(token);
   const target = memory.revokeTargets.take(ctx.request, key);
-  if (!target || refusalCode(returned) || requestedClientId(ctx) !== target.clientId) {
-    return undefined;
-  }
+  if (!target || refusalCode(returned)) return undefined;
   const request = requestOf(ctx);
   // Recorded only if the token was usable before and isn't now: the plugin changes it only for
   // the client it belongs to, so nothing else this request says needs believing.
   return async (): Promise<Pending> => {
+    if ((await requestedClientId(ctx)) !== target.clientId) return undefined;
     const now =
       target.kind === "access"
         ? await storedAccessToken(database, key)
