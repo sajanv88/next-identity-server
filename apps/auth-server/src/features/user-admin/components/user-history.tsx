@@ -38,6 +38,7 @@ function titleOf(entry: HistoryEntry): string {
     "user.two_factor.require": "Two-factor required",
     "user.two_factor.unrequire": "Two-factor no longer required",
     "user.two_factor.reset": "Two-factor reset",
+    "user.grant_remove": `Removed ${entry.app ?? "an app"}'s access`,
   };
   return titles[entry.action];
 }
@@ -47,6 +48,7 @@ const INTENT: Partial<Record<AdminActionKind, "danger" | "success" | "warning">>
   "user.delete": "danger",
   "user.enable": "success",
   "user.two_factor.reset": "warning",
+  "user.grant_remove": "warning",
 };
 
 /** What admins did to this account, newest first. */

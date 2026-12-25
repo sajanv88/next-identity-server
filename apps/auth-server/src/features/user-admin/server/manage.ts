@@ -3,8 +3,10 @@ import {
   type AdminActor,
   countPasskeys,
   type Executor,
+  getOAuthClient,
   getUserDetail,
   recordAdminAction,
+  removeUserGrant,
   resetTwoFactor,
   setTwoFactorRequired,
   twoFactorRequiredDomains,
@@ -20,6 +22,7 @@ import {
   accountDeletedTemplate,
   accountDisabledTemplate,
   accountEnabledTemplate,
+  appAccessRemovedTemplate,
   type EmailContent,
   twoFactorResetTemplate,
 } from "@/shared/email";
@@ -30,6 +33,7 @@ import {
   type DeleteUserInput,
   DISABLE_PERIODS,
   type DisableUserInput,
+  type RemoveGrantInput,
   type RequireTwoFactorInput,
 } from "../schemas/users";
 import type { AdminProblem, AdminResult } from "../types";
@@ -177,6 +181,34 @@ export async function signOutUser(deps: AdminDeps, userId: string): Promise<Admi
   const result = await run(deps, "/admin/revoke-user-sessions", { userId });
   if (!result.ok) return result;
   await record(deps, { action: "user.sign_out", targetUserId: userId });
+  return OK;
+}
+
+/**
+ * Takes one app's access to someone's account away: its consent goes, so it asks them again,
+ * and the tokens it holds for them that are stored stop working. Tokens it was given for an API
+ * aren't stored, so they last until they expire. An admin may do this for their own account.
+ */
+export async function removeGrant(deps: AdminDeps, input: RemoveGrantInput): Promise<AdminResult> {
+  const user = await getUserDetail(deps.db, input.userId);
+  if (!user) return NOT_FOUND;
+  const client = await getOAuthClient(deps.db, input.clientId);
+  if (!(await removeUserGrant(deps.db, input.userId, input.clientId))) return NOT_FOUND;
+  await record(deps, {
+    action: "user.grant_remove",
+    targetUserId: input.userId,
+    detail: input.clientId,
+  });
+  deps.sendEmail(
+    user.email,
+    languageOf(deps, user.locale).then((locale) =>
+      appAccessRemovedTemplate({
+        ...brand(deps.env),
+        locale,
+        app: client?.name ?? input.clientId,
+      }),
+    ),
+  );
   return OK;
 }
 

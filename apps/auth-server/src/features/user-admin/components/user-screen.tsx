@@ -5,6 +5,7 @@ import { REQUESTS_PATH } from "../paths";
 import { pendingRequestsForUser, userProfileForAdmin } from "../server/pages";
 import type { UserProfile } from "../types";
 import { momentFormat } from "./user-badges";
+import { UserGrants } from "./user-grants/user-grants";
 import { UserBreadcrumb, UserHeader } from "./user-header/user-header";
 import { UserHistoryCard } from "./user-history";
 import { UserDangerZone, UserManage } from "./user-manage/user-manage";
@@ -89,6 +90,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
       <div className="user-screen__columns">
         <div className="user-screen__main">
           <UserSessions user={user} name={name} page={sessionsPage} />
+          <UserGrants userId={user.id} />
           {user.isSelf ? null : (
             <>
               <UserManage user={user} name={name} />

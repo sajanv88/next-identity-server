@@ -1,7 +1,7 @@
 // The user-admin feature against the real auth configuration (PGlite): its form rules, and the
 // server functions its actions call, driven with an admin's browser as the actions drive them.
 
-import { listAdminActions } from "@repo/db";
+import { listAdminActions, listUserGrants } from "@repo/db";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createHarness, linkIn } from "@/shared/auth/test-harness";
 import { parseForm } from "@/shared/validation/field-errors";
@@ -12,6 +12,7 @@ import {
   deleteUser,
   disableUser,
   enableUser,
+  removeGrant,
   requireTwoFactor,
   resetUserTwoFactor,
   signOutUser,
@@ -165,6 +166,54 @@ describe("managing users", () => {
     const { rows } = await h.sql("select 1 from sessions where user_id = $1", [lin.id]);
     expect(rows).toEqual([]);
     expect(await history(lin.id)).toEqual([["user.sign_out", null]]);
+  });
+
+  it("removes one app's access to someone's account, and tells them", async () => {
+    const rae = await person("rae@example.com");
+    for (const [clientId, name] of [
+      ["claude-code", "Claude Code"],
+      ["web-app", "Web app"],
+    ]) {
+      await h.sql(
+        "insert into oauth_clients (client_id, name, redirect_uris) values ($1, $2, '{}')",
+        [clientId, name],
+      );
+      await h.sql(
+        "insert into oauth_consents (client_id, user_id, scopes) values ($1, $2, '{openid,mcp:tools}')",
+        [clientId, rae.id],
+      );
+      await h.sql(
+        "insert into oauth_refresh_tokens (token, client_id, user_id, scopes, expires_at) values ($1, $1, $2, '{openid,offline_access}', now() + interval '30 days')",
+        [clientId, rae.id],
+      );
+    }
+    const before = h.emails.length;
+
+    expect(await removeGrant(deps, { userId: rae.id, clientId: "claude-code" })).toEqual({
+      ok: true,
+    });
+    expect((await listUserGrants(h.database, rae.id)).map((grant) => grant.clientId)).toEqual([
+      "web-app",
+    ]);
+    const { rows } = await h.sql(
+      "select client_id from oauth_refresh_tokens where user_id = $1 and revoked is null",
+      [rae.id],
+    );
+    expect(rows).toEqual([{ client_id: "web-app" }]);
+    expect(await history(rae.id)).toEqual([["user.grant_remove", "claude-code"]]);
+    const [email] = await mailTo(rae.email, before);
+    expect(email?.subject).toMatch(/^An app's access to your account was removed/);
+    expect(email?.text).toContain("removed Claude Code's access");
+
+    // Nothing left to remove, or nobody to remove it from.
+    expect(await removeGrant(deps, { userId: rae.id, clientId: "claude-code" })).toEqual({
+      ok: false,
+      problem: "not-found",
+    });
+    expect(await removeGrant(deps, { userId: missing, clientId: "web-app" })).toEqual({
+      ok: false,
+      problem: "not-found",
+    });
   });
 
   it("makes someone an admin and a user again, recording each change once", async () => {
