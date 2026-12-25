@@ -67,6 +67,7 @@ export type AuthFlow =
   | "admin.user.disable"
   | "admin.user.enable"
   | "admin.user.sign_out"
+  | "admin.user.grant_remove"
   | "admin.user.role"
   | "admin.user.two_factor.require"
   | "admin.user.two_factor.reset"

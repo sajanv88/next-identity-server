@@ -43,6 +43,8 @@ export type HistoryEntry = {
   /** The admin's name, or "A service", or "A former admin". */
   by: string;
   at: string;
+  /** For an app's access removed: the app's name. */
+  app?: string | undefined;
 };
 
 /** A user's admin page. */
@@ -149,4 +151,22 @@ export type DecideRequestState = {
   errors?: FieldErrors<DecideRequestField> | undefined;
   formError?: string | undefined;
   done?: boolean | undefined;
+};
+
+/** One app's access to one account: a consent, or a refresh token that still works. */
+export type GrantRow = {
+  userId: string;
+  name: string;
+  email: string;
+  clientId: string;
+  /** The app's name, or its client id when it has none. */
+  app: string;
+  scopes: string[];
+  apis: string[];
+  /** ISO 8601. */
+  grantedAt: string;
+  /** When the app last got a token that's kept (a sign-in or a refresh), ISO 8601, or null. */
+  lastUsedAt: string | null;
+  /** Whether it can get tokens without the person (offline access). */
+  offline: boolean;
 };

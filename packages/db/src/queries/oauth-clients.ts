@@ -99,6 +99,15 @@ export async function getOAuthClient(
   return (await summaries(db, rows))[0];
 }
 
+/** One client by its row id, for its admin page: the client id can be a URL. */
+export async function getOAuthClientById(
+  db: Executor,
+  id: string,
+): Promise<OAuthClientSummary | undefined> {
+  const rows = await selectSummaries(db).where(eq(oauthClients.id, id)).limit(1);
+  return (await summaries(db, rows))[0];
+}
+
 /** The services the admins made (client credentials), by name: the clients that may be the platform. */
 export async function listAdminServiceClients(db: Executor): Promise<OAuthClientSummary[]> {
   const rows = await selectSummaries(db)

@@ -15,6 +15,7 @@ import {
 } from "@/shared/auth/oidc-client-defaults";
 import { requireAdmin } from "@/shared/auth/session";
 import { tokenExchangePolicyOf } from "@/shared/auth/token-exchange-policy";
+import { isServiceOnlyScope } from "@/shared/config/management";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
 import {
   CLIENTS_PER_PAGE,
@@ -50,10 +51,13 @@ export function kindOf(
 }
 
 export function toClientRow(client: OAuthClientSummary): ClientRow {
+  const kind = kindOf(client);
+  const scopes = apiScopesOf(client.scopes);
   return {
+    id: client.id,
     clientId: client.clientId,
     name: client.name ?? client.clientId,
-    kind: kindOf(client),
+    kind,
     redirectUris: client.redirectUris,
     disabled: client.disabled,
     origin: client.origin,
@@ -61,7 +65,8 @@ export function toClientRow(client: OAuthClientSummary): ClientRow {
       (rule) => `${rule.from} → ${rule.to.join(", ")} (${rule.scopes.join(" ")})`,
     ),
     apis: client.resources,
-    scopes: apiScopesOf(client.scopes),
+    // No person can grant a service-only scope, so an app that signs people in never has one.
+    scopes: kind === "service" ? scopes : scopes.filter((scope) => !isServiceOnlyScope(scope)),
     provisioned: isProvisioned(client.metadata),
     createdAt: client.createdAt.toISOString(),
   };

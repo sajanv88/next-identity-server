@@ -9,6 +9,7 @@ import {
 import { env } from "@/shared/config/env";
 import { sendEmailInBackground } from "@/shared/email";
 import { getLocaleSettingsCache } from "@/shared/i18n/settings-cache";
+import { scheduleActivityCleanup } from "./activity";
 import { type Auth, createAuth } from "./auth-config";
 import { scheduleUnusedRegistrationCleanup } from "./client-registration";
 import { warnAboutPasskeysElsewhere } from "./passkeys";
@@ -98,6 +99,8 @@ export function getAuth(): Auth {
     );
     // Registered clients nobody used in a week go, now and hourly (client-registration.ts).
     scheduleUnusedRegistrationCleanup(db);
+    // Activity older than ACTIVITY_RETENTION_DAYS goes, now and hourly (activity.ts).
+    scheduleActivityCleanup(db, settings.activityRetentionDays);
     if (settings.passkeys) {
       warnAboutPasskeysElsewhere(db, settings.passkeys.rpId).catch((error: unknown) =>
         console.error("auth: checking the passkeys' domain failed", error),

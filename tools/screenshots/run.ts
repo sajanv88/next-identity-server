@@ -61,6 +61,8 @@ const SETUPS = {
     "new-service",
     "sessions",
     "admin-user",
+    "admin-activity",
+    "client-page",
     "consent",
     "email",
   ],
@@ -287,6 +289,8 @@ async function main(): Promise<void> {
     OAUTH_API_SCOPES: "crm",
     CLIENT_REGISTRATION: registration,
     MANAGEMENT_API: managementApi,
+    // Set here, so one in the repo's .env can't ask for the API without the management API.
+    ORGANIZATION_API: "false",
     MCP_CLIENT_HOSTS: "",
     SEED_ADMIN_EMAIL: admin.email,
     SEED_ADMIN_PASSWORD: admin.password,
@@ -319,6 +323,7 @@ async function main(): Promise<void> {
       { input: readFileSync(join(here, "data", file), "utf8") },
     );
   psql("people.sql");
+  psql("activity.sql");
   const crmClientId = docker(
     "exec",
     "screenshots-db",

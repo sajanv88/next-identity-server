@@ -1,0 +1,27 @@
+@use "abstracts" as a;
+
+.activity-screen {
+  display: grid;
+  gap: a.space(6);
+  grid-template-columns: minmax(0, 1fr);
+
+  // As tall as the filter's two rows of fields.
+  &__filter-skeleton {
+    --nuv-skeleton-height: 10rem;
+  }
+
+  // How many match, and the export of them, above the table.
+  &__export {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(3);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__count {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+}

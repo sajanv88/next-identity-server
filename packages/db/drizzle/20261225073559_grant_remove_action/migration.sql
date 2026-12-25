@@ -1,0 +1,1 @@
+ALTER TYPE "admin_action_kind" ADD VALUE 'user.grant_remove';

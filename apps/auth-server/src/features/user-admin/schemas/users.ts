@@ -12,6 +12,13 @@ export const ROLES = ["user", "admin"] as const;
 /** A user's id, as the database writes it. */
 export const UserIdSchema = v.pipe(v.string(), v.uuid());
 
+/** One app's access to one account. Client ids are the plugin's, or a metadata document's URL. */
+export const RemoveGrantSchema = v.object({
+  userId: UserIdSchema,
+  clientId: v.pipe(v.string(), v.minLength(1), v.maxLength(2048)),
+});
+export type RemoveGrantInput = v.InferOutput<typeof RemoveGrantSchema>;
+
 /** `?q=` of the list: what to look for in names and emails. Too long or not text: nothing. */
 export const SearchSchema = v.fallback(v.pipe(v.string(), v.trim(), v.maxLength(100)), "");
 

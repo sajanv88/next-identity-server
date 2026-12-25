@@ -20,6 +20,8 @@ export type ClientsPage = PageWindow & { clients: ClientRow[] };
 
 /** A row of the client list: what an admin needs to see, never the secret. */
 export type ClientRow = {
+  /** The row's id, for its page. */
+  id: string;
   clientId: string;
   name: string;
   kind: ClientKind;
