@@ -91,7 +91,7 @@ export async function callPlatform(
 
 export async function createOrganization(name: string): Promise<void> {
   const { id, domain } = companyOf(name);
-  await removeOrganizationAt(domain);
+  await removeOrganizationAt(domain, id);
   const made = await callPlatform("POST", "", { id, name, domains: [domain] });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
 }
