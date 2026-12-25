@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Security: a sign-in's `returnTo` is checked again after it's normalised, so it always stays on this app.
+
 ## 0.2.0
 
 - `INextIdpOrganizations.EndSetupLinksAsync` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live. An implementation of `INextIdpOrganizations` outside nextidp needs it too.

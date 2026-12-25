@@ -23,7 +23,9 @@ internal static partial class ReturnPath
             return null;
         }
 
-        return url.PathAndQuery + url.Fragment;
+        // Checked again once normalised: /.//host and /a/..//host become //host here.
+        var path = url.PathAndQuery + url.Fragment;
+        return path.StartsWith("//", StringComparison.Ordinal) ? null : path;
     }
 
     /// <summary><c>prompt</c> only when every value is <c>login</c>, <c>consent</c>, <c>select_account</c> or <c>create</c> (<c>none</c> is left out).</summary>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- Security: a sign-in's `returnTo` is checked again after it's normalised, so it always stays on this app.
+
 ## 0.8.0
 
 - `organizations.endSetupLinks(id)` ends every setup link an organization was given, and the
