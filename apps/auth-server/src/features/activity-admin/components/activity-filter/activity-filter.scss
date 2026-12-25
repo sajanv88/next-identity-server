@@ -14,6 +14,12 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  // A select's label and the select, spaced like a Field.
+  &__field {
+    display: grid;
+    gap: a.space(1.5);
+  }
+
   &__actions {
     display: flex;
     gap: a.space(2);

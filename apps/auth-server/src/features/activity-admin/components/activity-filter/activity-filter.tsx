@@ -1,4 +1,4 @@
-import { Button, Field, FieldControl, FieldLabel, Input, NativeSelect } from "@nuvui/react";
+import { Button, Field, FieldControl, FieldLabel, Input, Label, NativeSelect } from "@nuvui/react";
 import { ACTIVITY_EVENT_TYPES } from "@repo/db";
 import Form from "next/form";
 import Link from "next/link";
@@ -20,19 +20,25 @@ export function ActivityFilter({
 }) {
   return (
     <Form action={ACTIVITY_PATH} className="activity-filter" role="search" aria-label="Activity">
-      <Field>
-        <FieldLabel>What</FieldLabel>
-        <FieldControl>
-          <NativeSelect name="type" defaultValue={shown.type ?? ""}>
-            <option value="">Everything</option>
-            {ACTIVITY_EVENT_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {eventName(type)}
-              </option>
-            ))}
-          </NativeSelect>
-        </FieldControl>
-      </Field>
+      {/* aria-labelledby as Field gives the inputs: a page can hold a hidden copy of the form. */}
+      <div className="activity-filter__field">
+        <Label id="activity-type-label" htmlFor="activity-type">
+          What
+        </Label>
+        <NativeSelect
+          id="activity-type"
+          aria-labelledby="activity-type-label"
+          name="type"
+          defaultValue={shown.type ?? ""}
+        >
+          <option value="">Everything</option>
+          {ACTIVITY_EVENT_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {eventName(type)}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
       <Field>
         <FieldLabel>Person's email</FieldLabel>
         <FieldControl>
@@ -51,16 +57,21 @@ export function ActivityFilter({
           <Input name="app" defaultValue={shown.app} maxLength={2048} autoComplete="off" />
         </FieldControl>
       </Field>
-      <Field>
-        <FieldLabel>Outcome</FieldLabel>
-        <FieldControl>
-          <NativeSelect name="outcome" defaultValue={shown.outcome ?? ""}>
-            <option value="">Any</option>
-            <option value="ok">OK</option>
-            <option value="refused">Refused</option>
-          </NativeSelect>
-        </FieldControl>
-      </Field>
+      <div className="activity-filter__field">
+        <Label id="activity-outcome-label" htmlFor="activity-outcome">
+          Outcome
+        </Label>
+        <NativeSelect
+          id="activity-outcome"
+          aria-labelledby="activity-outcome-label"
+          name="outcome"
+          defaultValue={shown.outcome ?? ""}
+        >
+          <option value="">Any</option>
+          <option value="ok">OK</option>
+          <option value="refused">Refused</option>
+        </NativeSelect>
+      </div>
       <Field>
         <FieldLabel>From (UTC)</FieldLabel>
         <FieldControl>

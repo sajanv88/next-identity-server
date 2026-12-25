@@ -20,28 +20,11 @@ import {
 import type { AdminActionKind } from "@repo/db";
 import { Suspense } from "react";
 import { SectionBoundary } from "@/shared/ui/section-boundary/section-boundary";
+import { titleOf } from "../history-words";
 import { userHistoryForAdmin } from "../server/pages";
 import type { HistoryEntry } from "../types";
 import { momentFormat } from "./user-badges";
 import { HistorySkeleton } from "./user-skeletons/user-skeletons";
-
-/** What happened, in words: the marker's color only repeats it. */
-function titleOf(entry: HistoryEntry): string {
-  const titles: Record<AdminActionKind, string> = {
-    "user.disable": entry.detail
-      ? `Disabled until ${momentFormat.format(new Date(entry.detail))} UTC`
-      : "Disabled until an admin enables it",
-    "user.enable": "Enabled",
-    "user.sign_out": "Signed out everywhere",
-    "user.delete": "Deleted",
-    "user.role": entry.detail === "admin" ? "Made an admin" : "Made a user",
-    "user.two_factor.require": "Two-factor required",
-    "user.two_factor.unrequire": "Two-factor no longer required",
-    "user.two_factor.reset": "Two-factor reset",
-    "user.grant_remove": `Removed ${entry.app ?? "an app"}'s access`,
-  };
-  return titles[entry.action];
-}
 
 const INTENT: Partial<Record<AdminActionKind, "danger" | "success" | "warning">> = {
   "user.disable": "danger",
