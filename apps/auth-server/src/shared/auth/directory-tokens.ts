@@ -21,7 +21,10 @@ type Credential = {
   lastUsedAt: Date | null;
 };
 
-type Issued = { credential: { credentialId: string; expiresAt: Date }; token: string };
+type Issued = {
+  credential: { credentialId: string; createdAt: Date; expiresAt: Date };
+  token: string;
+};
 
 /** The plugin's server-only calls this needs: `auth.api` fits. */
 export type DirectoryApi = {
@@ -122,13 +125,20 @@ export async function issueDirectoryToken(
     }
   }
   const issued = await api.rotateSCIMManagedCredential({ body: { ...body, connectionId } });
+  // Only the ones made before it: two requests at once then leave the later token working,
+  // rather than each revoking the other's.
   const earlier = (await activeCredentials(api, organizationId, connectionId)).filter(
-    (credential) => credential.credentialId !== issued.credential.credentialId,
+    (credential) => madeBefore(credential, issued.credential),
   );
   await revoke(api, organizationId, connectionId, earlier, actorId);
   const now = Date.now();
   const replaced = earlier.some((credential) => credential.expiresAt.getTime() > now);
   return { token: issued.token, expiresAt: issued.credential.expiresAt, replaced };
+}
+
+function madeBefore(a: Credential, b: Issued["credential"]): boolean {
+  const order = a.createdAt.getTime() - b.createdAt.getTime();
+  return order < 0 || (order === 0 && a.credentialId < b.credentialId);
 }
 
 async function revoke(

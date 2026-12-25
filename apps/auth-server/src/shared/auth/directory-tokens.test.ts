@@ -11,6 +11,7 @@ import {
   ORGANIZATION_DIRECTORY_SCOPE,
   ORGANIZATION_SCOPES,
 } from "../config/management";
+import { type DirectoryApi, issueDirectoryToken } from "./directory-tokens";
 import { BASE_URL, createHarness, testOAuth } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -212,5 +213,58 @@ describe("directory sync tokens", () => {
     const again = (await call("POST", `/${acme}/scim/token`, platform)).body.token as string;
     expect((await directory(again)).status).toBe(200);
     expect((await records(acme)).at(-1)?.action).toBe("organization.scim_token_create");
+  });
+});
+
+describe("two tokens made at once", () => {
+  it("leaves the later one working, rather than each revoking the other's", async () => {
+    type Stored = { credentialId: string; status: string; createdAt: Date; expiresAt: Date };
+    const credentials: Stored[] = [];
+    let made = 0;
+    let bothMade: () => void = () => undefined;
+    const rotated = new Promise<void>((resolve) => {
+      bothMade = resolve;
+    });
+    const issue = (expiresAt: Date) => {
+      const credential = {
+        credentialId: `credential-${++made}`,
+        status: "active",
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, made)),
+        expiresAt,
+      };
+      credentials.push(credential);
+      return { credential, token: `token-${made}` };
+    };
+    issue(new Date(Date.UTC(2027, 0, 1)));
+    const api: DirectoryApi = {
+      createSCIMManagedConnection: () => Promise.reject(new Error("exists")),
+      listSCIMManagedConnections: async () => ({
+        connections: [{ connectionId: "connection", status: "active" }],
+      }),
+      getSCIMManagedConnection: async () => ({
+        credentials: credentials.map((credential) => ({ ...credential, lastUsedAt: null })),
+      }),
+      // Both requests rotate before either lists what to revoke.
+      rotateSCIMManagedCredential: async ({ body }) => {
+        const issued = issue(body.expiresAt);
+        if (made === 3) bothMade();
+        await rotated;
+        return issued;
+      },
+      revokeSCIMManagedCredential: async ({ body }) => {
+        const credential = credentials.find((c) => c.credentialId === body.credentialId);
+        if (credential) credential.status = "revoked";
+      },
+    };
+
+    await Promise.all([
+      issueDirectoryToken(api, "organization", "user:a"),
+      issueDirectoryToken(api, "organization", "user:b"),
+    ]);
+    expect(credentials.map(({ credentialId, status }) => [credentialId, status])).toEqual([
+      ["credential-1", "revoked"],
+      ["credential-2", "revoked"],
+      ["credential-3", "active"],
+    ]);
   });
 });
