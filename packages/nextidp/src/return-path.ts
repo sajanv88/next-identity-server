@@ -14,7 +14,9 @@ export function safePath(value: unknown): string | undefined {
   try {
     const url = new URL(value, PLACEHOLDER);
     if (url.origin !== PLACEHOLDER) return undefined;
-    return `${url.pathname}${url.search}${url.hash}`;
+    // Checked again once normalised: `/.//host` and `/a/..//host` become `//host` here.
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    return path.startsWith("//") ? undefined : path;
   } catch {
     return undefined;
   }

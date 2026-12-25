@@ -100,6 +100,9 @@ describe("safePath", () => {
     "evil",
     "",
     "/a\nb",
+    "/.//evil.example/login",
+    "/a/..//evil.example/login",
+    "/%2e%2e//evil.example/login",
     undefined,
     42,
   ])("refuses %s", (value) => {
