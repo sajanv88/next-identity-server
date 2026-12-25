@@ -1,8 +1,10 @@
 import type { ActivityRow } from "@repo/db";
+import { strFromU8, unzipSync } from "fflate";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { activityHref } from "./paths";
-import { ActivityQuerySchema } from "./schemas/activity";
+import { activityExportHref, activityHref } from "./paths";
+import { ActivityQuerySchema, parseActivityQuery } from "./schemas/activity";
+import { activitySheet } from "./server/activity-sheet";
 import { describeEvent, toActivityItem } from "./server/words";
 
 const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
@@ -107,5 +109,65 @@ describe("how events are shown", () => {
     expect(gone.refusal).toBe("invalid_target");
 
     expect(toActivityItem(row({})).person).toEqual({ kind: "none" });
+  });
+});
+
+describe("the export", () => {
+  it("is linked with the screen's filter and no page", () => {
+    expect(activityExportHref({ app: "claude", outcome: "refused" })).toBe(
+      "/admin/activity/export?app=claude&outcome=refused",
+    );
+    expect(activityExportHref({})).toBe("/admin/activity/export");
+  });
+
+  it("reads the filter from a route handler's parameters, the first of each", () => {
+    const params = new URLSearchParams("type=sign_in&type=sign_out&outcome=ok&app=");
+    expect(parseActivityQuery((name) => params.getAll(name))).toMatchObject({
+      type: "sign_in",
+      outcome: "ok",
+      app: undefined,
+    });
+  });
+
+  it("is a workbook with one sheet: a header row, then a row for each event", () => {
+    const items = [
+      toActivityItem(
+        row({
+          type: "token_refused",
+          userId: "u1",
+          userName: "Ada <script>",
+          userEmail: "ada@example.com",
+          clientId: '=HYPERLINK("https://evil.example")',
+          outcome: "invalid_target",
+          detail: "client_credentials",
+          resources: ["https://api.example.com"],
+          scopes: ["read", "write"],
+          ip: "203.0.113.9",
+        }),
+      ),
+    ];
+    const files = unzipSync(activitySheet(items));
+    expect(Object.keys(files).sort()).toEqual([
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "xl/_rels/workbook.xml.rels",
+      "xl/styles.xml",
+      "xl/workbook.xml",
+      "xl/worksheets/sheet1.xml",
+    ]);
+    const sheet = strFromU8(files["xl/worksheets/sheet1.xml"] ?? new Uint8Array());
+    expect(sheet).toContain('<t xml:space="preserve">When (UTC)</t>');
+    expect(sheet).toContain("Ada &lt;script&gt;");
+    expect(sheet).toContain("https://api.example.com");
+    expect(sheet).toContain("read write");
+    expect(sheet).toContain("invalid_target");
+    // A value that looks like a formula is text, never a formula.
+    expect(sheet).not.toContain("<f>");
+    expect(sheet).toContain("=HYPERLINK(&quot;https://evil.example&quot;)");
+    // The time is a date cell: days since 30 December 1899.
+    expect(sheet).toContain(
+      `<c r="A2" s="2"><v>${Date.UTC(2026, 11, 25, 9) / 86_400_000 + 25_569}</v></c>`,
+    );
+    expect(sheet).toContain('<autoFilter ref="A1:K2"/>');
   });
 });

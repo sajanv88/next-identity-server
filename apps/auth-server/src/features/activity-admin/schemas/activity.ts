@@ -3,22 +3,19 @@ import * as v from "valibot";
 
 export const ACTIVITY_PER_PAGE = 50;
 
-/** Events on a person's or an app's page, before "See all". */
+export const ACTIVITY_EXPORT_LIMIT = 10_000;
+
 export const RECENT_ACTIVITY = 20;
 
 const types = ACTIVITY_EVENT_TYPES as readonly [ActivityEventType, ...ActivityEventType[]];
 
-/** A day as a date input writes it. */
 const Day = v.pipe(
   v.string(),
   v.isoDate(),
   v.transform((day) => new Date(`${day}T00:00:00Z`)),
 );
 
-/**
- * The query of /admin/activity, each part on its own: a part that's wrong is left out, not an
- * error, as an address typed by hand or an old link may have one.
- */
+/** Each part on its own: a wrong one (an old link, a typed address) is left out, not an error. */
 export const ActivityQuerySchema = v.object({
   type: v.fallback(v.optional(v.picklist(types)), undefined),
   user: v.fallback(v.optional(v.pipe(v.string(), v.uuid())), undefined),
@@ -36,3 +33,19 @@ export const ActivityQuerySchema = v.object({
 });
 
 export type ActivityQuery = v.InferOutput<typeof ActivityQuerySchema>;
+
+type Query = string | string[] | null | undefined;
+
+const one = (value: Query) => (Array.isArray(value) ? value[0] : value) || undefined;
+
+export function parseActivityQuery(get: (name: string) => Query): ActivityQuery {
+  return v.parse(ActivityQuerySchema, {
+    type: one(get("type")),
+    user: one(get("user")),
+    email: one(get("email")),
+    app: one(get("app")),
+    outcome: one(get("outcome")),
+    from: one(get("from")),
+    to: one(get("to")),
+  });
+}

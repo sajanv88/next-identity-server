@@ -1,5 +1,6 @@
-import { ActivityIcon } from "@nuvui/icons";
+import { ActivityIcon, DownloadIcon } from "@nuvui/icons";
 import {
+  Button,
   Empty,
   EmptyDescription,
   EmptyMedia,
@@ -12,8 +13,8 @@ import * as v from "valibot";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageNumberSchema } from "@/shared/validation/paging";
-import { activityHref } from "../../paths";
-import { ActivityQuerySchema } from "../../schemas/activity";
+import { activityExportHref, activityHref } from "../../paths";
+import { ACTIVITY_EXPORT_LIMIT, parseActivityQuery } from "../../schemas/activity";
 import { activityForAdmin } from "../../server/activity";
 import { ActivityFilter } from "../activity-filter/activity-filter";
 import { ActivityTable, ActivityTableSkeleton } from "../activity-table/activity-table";
@@ -30,7 +31,6 @@ function ActivityHeader() {
   );
 }
 
-/** The screen while it loads: the route's loading.tsx. */
 export function ActivityScreenSkeleton() {
   return (
     <div className="activity-screen" aria-busy="true">
@@ -42,19 +42,9 @@ export function ActivityScreenSkeleton() {
   );
 }
 
-const one = (value: Query) => (Array.isArray(value) ? value[0] : value);
-
-/** /admin/activity. Checks the admin session itself. The query is the URL's, as it has it. */
 export async function ActivityScreen({ searchParams }: { searchParams: Record<string, Query> }) {
-  const query = v.parse(ActivityQuerySchema, {
-    type: one(searchParams.type) || undefined,
-    user: one(searchParams.user) || undefined,
-    email: one(searchParams.email) || undefined,
-    app: one(searchParams.app) || undefined,
-    outcome: one(searchParams.outcome) || undefined,
-    from: one(searchParams.from) || undefined,
-    to: one(searchParams.to) || undefined,
-  });
+  const query = parseActivityQuery((name) => searchParams[name]);
+  const one = (value: Query) => (Array.isArray(value) ? value[0] : value);
   const requested = v.parse(PageNumberSchema, one(searchParams.page));
   const { items, shown, filtered, ...pages } = await activityForAdmin(query, requested);
   // Links keep the person by id when that's how they came.
@@ -68,6 +58,19 @@ export async function ActivityScreen({ searchParams }: { searchParams: Record<st
       <ActivityFilter shown={shown} filtered={filtered} />
       {items.length > 0 ? (
         <>
+          <div className="activity-screen__export">
+            <p className="activity-screen__count">
+              {pages.total > ACTIVITY_EXPORT_LIMIT
+                ? `${pages.total.toLocaleString("en")} events. The export holds the newest ${ACTIVITY_EXPORT_LIMIT.toLocaleString("en")}.`
+                : `${pages.total.toLocaleString("en")} ${pages.total === 1 ? "event" : "events"}`}
+            </p>
+            <Button asChild intent="secondary" size="sm">
+              <a href={activityExportHref(link)} download>
+                <DownloadIcon size={16} aria-hidden="true" />
+                Export to Excel
+              </a>
+            </Button>
+          </div>
           <ActivityTable items={items} label="Activity" />
           {pages.pageCount > 1 ? (
             <ListPagination
