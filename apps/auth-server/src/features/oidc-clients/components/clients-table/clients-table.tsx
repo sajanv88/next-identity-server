@@ -9,6 +9,8 @@ import {
   TableHeader,
   TableRow,
 } from "@nuvui/table/table";
+import Link from "next/link";
+import { clientPath } from "../../paths";
 import type { ApiChoices, ClientKind, ClientRow } from "../../types";
 import { ClientActions } from "../client-actions/client-actions";
 import { CopyClientId } from "../copy-client-id/copy-client-id";
@@ -25,7 +27,7 @@ export const CLIENT_COLUMNS = [
   "Actions",
 ] as const;
 
-const KINDS: Record<ClientKind, { label: string; intent: "neutral" | "primary" }> = {
+export const KINDS: Record<ClientKind, { label: string; intent: "neutral" | "primary" }> = {
   public: { label: "Public", intent: "neutral" },
   confidential: { label: "Confidential", intent: "primary" },
   // Nobody signs in to it: set apart from the apps by its outline.
@@ -53,7 +55,9 @@ export function ClientsTable({ clients, choices }: { clients: ClientRow[]; choic
           {clients.map((client) => (
             <TableRow key={client.clientId}>
               <TableCell rowHeader>
-                <span className="clients-table__name">{client.name}</span>
+                <Link href={clientPath(client.id)} className="clients-table__name">
+                  {client.name}
+                </Link>
                 {client.origin === "metadata-document" ? (
                   <Badge variant="outline" title="An MCP client's own metadata document">
                     Discovered
