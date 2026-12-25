@@ -201,6 +201,11 @@ describe("managing users", () => {
     );
     expect(rows).toEqual([{ client_id: "web-app" }]);
     expect(await history(rae.id)).toEqual([["user.grant_remove", "claude-code"]]);
+    const activity = await h.sql(
+      "select type, client_id from activity_events where user_id = $1 and type = 'grant_removed'",
+      [rae.id],
+    );
+    expect(activity.rows).toEqual([{ type: "grant_removed", client_id: "claude-code" }]);
     const [email] = await mailTo(rae.email, before);
     expect(email?.subject).toMatch(/^An app's access to your account was removed/);
     expect(email?.text).toContain("removed Claude Code's access");
