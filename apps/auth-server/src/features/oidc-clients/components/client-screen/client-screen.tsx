@@ -20,9 +20,10 @@ import {
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { RecentActivity } from "@/features/activity-admin";
 import { GrantList } from "@/features/user-admin";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
-import { CLIENTS_LIST_PATH, clientHref } from "../../paths";
+import { CLIENTS_LIST_PATH, clientHref, clientPath } from "../../paths";
 import { clientPageForAdmin } from "../../server/client-page";
 import type { ClientRow } from "../../types";
 import { KINDS } from "../clients-table/clients-table";
@@ -166,6 +167,7 @@ export async function ClientScreen({ id, page }: { id: string; page: number }) {
           </CardContent>
         </Card>
       )}
+      <RecentActivity of={{ clientId: client.clientId }} returnTo={clientPath(id)} />
     </div>
   );
 }

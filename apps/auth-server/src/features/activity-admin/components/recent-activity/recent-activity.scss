@@ -1,0 +1,10 @@
+@use "abstracts" as a;
+
+.recent-activity {
+  display: grid;
+  gap: a.space(3);
+
+  &__more {
+    margin: 0;
+  }
+}

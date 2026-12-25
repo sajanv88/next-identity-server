@@ -6,6 +6,7 @@ export const ADMIN_PAGES = {
   users: "/admin/users",
   organizations: "/admin/organizations",
   requests: "/admin/requests",
+  activity: "/admin/activity",
   clients: "/admin/clients",
   origins: "/admin/origins",
   sso: "/admin/sso",

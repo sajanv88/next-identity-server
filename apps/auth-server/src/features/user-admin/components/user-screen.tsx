@@ -1,7 +1,8 @@
 import { Alert, AlertActions, AlertDescription, AlertTitle, Button } from "@nuvui/react";
 import Link from "next/link";
+import { RecentActivity } from "@/features/activity-admin";
 import { SECURITY_PAGES } from "@/shared/auth/account-pages";
-import { REQUESTS_PATH } from "../paths";
+import { REQUESTS_PATH, userPath } from "../paths";
 import { pendingRequestsForUser, userProfileForAdmin } from "../server/pages";
 import type { UserProfile } from "../types";
 import { momentFormat } from "./user-badges";
@@ -91,6 +92,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
         <div className="user-screen__main">
           <UserSessions user={user} name={name} page={sessionsPage} />
           <UserGrants userId={user.id} />
+          <RecentActivity of={{ userId: user.id }} returnTo={userPath(user.id)} />
           {user.isSelf ? null : (
             <>
               <UserManage user={user} name={name} />

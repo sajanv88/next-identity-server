@@ -1,0 +1,12 @@
+@use "abstracts" as a;
+
+.activity-screen {
+  display: grid;
+  gap: a.space(6);
+  grid-template-columns: minmax(0, 1fr);
+
+  // As tall as the filter's two rows of fields.
+  &__filter-skeleton {
+    --nuv-skeleton-height: 10rem;
+  }
+}
