@@ -1,18 +1,23 @@
 import {
+  countDirectoryGroups,
   countPasskeys,
   countUsers,
   createOrganization,
   createSetupLink,
+  type DirectoryGroup,
   deleteOrganization,
   deleteSsoProvider,
   directoryHasAccountOff,
   type Executor,
   emailInSsoDomains,
   endOrganizationSetupLinks,
+  getDirectoryGroup,
   getOrganization,
   getUserDetail,
   getUserSecurityByEmail,
   latestAdminAction,
+  listAccountDirectoryGroups,
+  listDirectoryGroups,
   listUsers,
   type OrganizationActionKind,
   type OrganizationSummary,
@@ -89,6 +94,20 @@ const LONGEST_DISABLE_SECONDS = 365 * 24 * 60 * 60;
 
 /** Managed accounts one page of the list holds. */
 export const ACCOUNTS_PER_PAGE = 50;
+
+/** Directory groups one page of the list holds. */
+export const GROUPS_PER_PAGE = 50;
+
+function groupView(group: DirectoryGroup) {
+  return {
+    id: group.id,
+    name: group.displayName,
+    externalId: group.externalId,
+    members: group.members,
+    createdAt: group.createdAt.toISOString(),
+    updatedAt: group.updatedAt.toISOString(),
+  };
+}
 
 const IdSchema = v.pipe(v.string(), v.uuid("must be an id"));
 
@@ -355,6 +374,78 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             );
             if (revoked) await audit(organization.id, "organization.scim_token_revoke", who);
             return ctx.json({ revoked });
+          },
+        ),
+
+        // The groups its directory pushed, for the platform to map to its own roles. Read only:
+        // what a group means is the platform's to decide.
+        organizationGroups: createAuthEndpoint(
+          `${base}/:id/groups`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const { page } = parse(PageSchema, ctx.query);
+            const total = await countDirectoryGroups(database, organization.id);
+            const groups = await listDirectoryGroups(database, organization.id, {
+              limit: GROUPS_PER_PAGE,
+              offset: (page - 1) * GROUPS_PER_PAGE,
+            });
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              groups: groups.map(groupView),
+              page,
+              pageCount: Math.max(1, Math.ceil(total / GROUPS_PER_PAGE)),
+              total,
+            });
+          },
+        ),
+
+        organizationGroupMembers: createAuthEndpoint(
+          `${base}/:id/groups/:groupId/members`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const groupId = parse(IdSchema, ctx.params.groupId);
+            const { page } = parse(PageSchema, ctx.query);
+            const group = await getDirectoryGroup(database, organization.id, groupId);
+            if (!group) throw refuse("NOT_FOUND", "not_found", "There's no such group.");
+            // As the account list shows them: managed accounts only, never an admin's.
+            const filter = {
+              domains: await verifiedDomainsOf(database, organization.id),
+              directoryGroup: { organizationId: organization.id, groupId },
+            };
+            const total = await countUsers(database, filter);
+            const accounts = await listUsers(database, {
+              ...filter,
+              limit: ACCOUNTS_PER_PAGE,
+              offset: (page - 1) * ACCOUNTS_PER_PAGE,
+            });
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              group: groupView(group),
+              accounts: accounts.map((user) =>
+                managedUserView({ ...user, banReason: null, locale: null }),
+              ),
+              page,
+              pageCount: Math.max(1, Math.ceil(total / ACCOUNTS_PER_PAGE)),
+              total,
+            });
+          },
+        ),
+
+        organizationAccountGroups: createAuthEndpoint(
+          `${base}/:id/accounts/:userId/groups`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const userId = parse(IdSchema, ctx.params.userId);
+            await managedAccount(organization.id, userId);
+            const groups = await listAccountDirectoryGroups(database, organization.id, userId);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({ groups: groups.map(groupView) });
           },
         ),
       }
