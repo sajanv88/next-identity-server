@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import type { DataTable } from "playwright-bdd";
 import { APP_URL, AUTH_URL } from "../support/env";
@@ -172,4 +173,19 @@ Then("the failed sign-in was refused with {string}", async ({ page }, code: stri
     .first();
   await expect(row).toContainText(code);
   await expect(row).toContainText("At the password");
+});
+
+When("I export what the activity page shows", async ({ page, world }) => {
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export to Excel" }).click();
+  world.download = await download;
+});
+
+Then("a spreadsheet is downloaded", async ({ world }) => {
+  const downloaded = world.download;
+  if (!downloaded) throw new Error("Nothing was downloaded.");
+  expect(downloaded.suggestedFilename()).toMatch(/^activity-\d{4}-\d{2}-\d{2}\.xlsx$/);
+  // An .xlsx is a zip: it starts with the zip signature.
+  const file = await readFile(await downloaded.path());
+  expect(file.subarray(0, 4).toString("latin1")).toBe("PK\u0003\u0004");
 });
