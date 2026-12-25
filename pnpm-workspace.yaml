@@ -45,6 +45,8 @@ catalog:
   "@simplewebauthn/browser": 13.3.0
   "@better-auth/sso": 1.7.29
   "@formatjs/intl-localematcher": 0.10.4
+  # The activity export's .xlsx is a zip of a few XML files (activity-export.ts).
+  fflate: 0.8.3
   "@peculiar/x509": 3.1.0
   "@nuvui/backgrounds": 0.1.2
   "@nuvui/barcodes": 0.1.6

@@ -7,6 +7,17 @@ export { type Db, db } from "./client";
 export type { Executor } from "./executor";
 export { getSignInMethods, type SignInMethods } from "./queries/accounts";
 export {
+  ACTIVITY_EVENT_TYPES,
+  type ActivityFilter,
+  type ActivityRow,
+  countActivity,
+  deleteActivityBefore,
+  listActivity,
+  type NewActivityEvent,
+  recordActivity,
+  ssoProviderOrganization,
+} from "./queries/activity";
+export {
   type AdminActionEntry,
   type AdminActor,
   latestAdminAction,
@@ -64,6 +75,7 @@ export {
   countOAuthClients,
   findOAuthClientsByName,
   getOAuthClient,
+  getOAuthClientById,
   getOAuthClientPublicInfo,
   listAdminServiceClients,
   listOAuthClients,
@@ -72,11 +84,23 @@ export {
   type OAuthClientSummary,
 } from "./queries/oauth-clients";
 export {
+  countClientGrants,
+  listClientGrants,
+  listUserGrants,
+  type OAuthGrant,
+  removeUserGrant,
+} from "./queries/oauth-grants";
+export {
   consumePushedRequest,
   createPushedRequest,
   type NewPushedRequest,
 } from "./queries/oauth-pushed-requests";
-export { revokeUserOAuthTokens } from "./queries/oauth-tokens";
+export {
+  revokeUserOAuthTokens,
+  type StoredAccessToken,
+  storedAccessToken,
+  storedRefreshToken,
+} from "./queries/oauth-tokens";
 export {
   createSetupLink,
   endOrganizationSetupLinks,
@@ -185,6 +209,7 @@ export {
   type UserSecurity,
   updateUserAccess,
 } from "./queries/users";
+export type { ActivityEvent, ActivityEventType } from "./schema/activity-events";
 export type { AdminActionKind } from "./schema/admin-actions";
 export type {
   ManagementRequest,

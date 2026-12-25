@@ -625,6 +625,11 @@
       "textNamed": "Er is een passkey met de naam “{name}” toegevoegd aan je {appName}-account. Je kunt er nu mee aanmelden.",
       "action": "Je passkeys bekijken",
       "note": "Heb jij hem niet toegevoegd? Verwijder hem daar en wijzig nu je wachtwoord."
+    },
+    "appAccessRemoved": {
+      "subject": "De toegang van een app tot je account is ingetrokken",
+      "preview": "{app} heeft geen toegang meer tot je account bij {appName}.",
+      "text": "Een beheerder heeft de toegang van {app} tot je account bij {appName} ingetrokken. De app kan niet meer namens jou tokens krijgen. Gebruik je hem opnieuw, dan vraagt hij eerst je toestemming."
     }
   }
 }

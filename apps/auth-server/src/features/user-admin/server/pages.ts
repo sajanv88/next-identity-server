@@ -7,10 +7,12 @@ import {
   countPendingManagementRequests,
   countUsers,
   db,
+  getOAuthClient,
   getUserDetail,
   listActiveSessions,
   listAdminActions,
   listManagementRequests,
+  listUserGrants,
   listUsers,
   type ManagementRequestEntry,
   type UserStatus,
@@ -24,10 +26,12 @@ import { requireAdmin } from "@/shared/auth/session";
 import { type TwoFactorPolicy, twoFactorRequired } from "@/shared/auth/two-factor-policy";
 import { env } from "@/shared/config/env";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
+import { toGrantRow } from "../grants";
 import { REQUESTS_PATH, USERS_PATH, userPath } from "../paths";
 import { REQUESTS_PER_PAGE } from "../schemas/requests";
 import { USER_SESSIONS_PER_PAGE, USERS_PER_PAGE } from "../schemas/users";
 import type {
+  GrantRow,
   HistoryEntry,
   RequestProblem,
   RequestRow,
@@ -143,10 +147,31 @@ export async function userSessionsForAdmin(id: string, page: number): Promise<Us
   return { ...window, sessions: rows.map((row) => toSessionRow(row)) };
 }
 
+const isGrantRemoval = (entry: HistoryEntry) => entry.action === "user.grant_remove";
+
 /** What admins did to a user's account, newest first. Checks the admin session itself. */
 export async function userHistoryForAdmin(id: string): Promise<HistoryEntry[]> {
   await requireAdmin(userPath(id));
-  return (await listAdminActions(db, id)).map(toHistoryEntry);
+  const entries = (await listAdminActions(db, id)).map(toHistoryEntry);
+  // An app's access removed: its name, as it is now, or its id once it's gone.
+  const removed = [...new Set(entries.filter(isGrantRemoval).map((entry) => entry.detail ?? ""))];
+  const names = new Map(
+    await Promise.all(
+      removed.map(async (clientId) => {
+        const client = await getOAuthClient(db, clientId);
+        return [clientId, client?.name ?? clientId] as const;
+      }),
+    ),
+  );
+  return entries.map((entry) =>
+    isGrantRemoval(entry) ? { ...entry, app: names.get(entry.detail ?? "") ?? "an app" } : entry,
+  );
+}
+
+/** The apps that hold access to a user's account. Checks the admin session itself. */
+export async function userGrantsForAdmin(id: string): Promise<GrantRow[]> {
+  await requireAdmin(userPath(id));
+  return (await listUserGrants(db, id)).map(toGrantRow);
 }
 
 /** Whether the management API is on: without it, there are no requests to decide. */

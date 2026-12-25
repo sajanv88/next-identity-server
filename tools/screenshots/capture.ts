@@ -179,8 +179,22 @@ export async function capturePlain(c: Capture): Promise<void> {
   await page.getByRole("link", { name: "Ada Lovelace", exact: true }).click();
   await visible(page.getByRole("heading", { level: 1, name: "Ada Lovelace" }));
   await visible(page.getByText("Two-factor reset"));
+  await visible(page.getByRole("list", { name: "Apps with access" }));
+  await visible(page.getByRole("table", { name: "Recent activity, newest first" }));
   await settle(page);
   await shoot(c, page, "admin-user", { fullPage: true });
+
+  await page.goto(`${c.auth}/admin/activity`);
+  await visible(page.getByRole("table", { name: "Activity, newest first" }));
+  await settle(page);
+  await shoot(c, page, "admin-activity", { fullPage: true });
+
+  await page.goto(`${c.auth}/admin/clients`);
+  await page.getByRole("link", { name: "Sajan's Org CRM", exact: true }).click();
+  await visible(page.getByRole("heading", { level: 1, name: "Sajan's Org CRM" }));
+  await visible(page.getByRole("table", { name: "Recent activity, newest first" }));
+  await settle(page);
+  await shoot(c, page, "client-page", { fullPage: true });
 
   await consent(
     page,

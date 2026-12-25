@@ -130,6 +130,7 @@ describe("create-client form rules", () => {
       createdAt,
     };
     expect(toClientRow(summary)).toEqual({
+      id: "1",
       clientId: "abc",
       name: "abc",
       kind: "public",
@@ -143,6 +144,19 @@ describe("create-client form rules", () => {
       createdAt: "2026-11-21T10:00:00.000Z",
     });
     expect(toClientRow({ ...summary, tokenEndpointAuthMethod: null }).kind).toBe("confidential");
+    // A person can't grant a service-only scope, so an app never shows one; a service can.
+    const scopes = ["openid", "mcp:tools", "management:users.read", "organizations:manage"];
+    expect(toClientRow({ ...summary, origin: "metadata-document", scopes }).scopes).toEqual([
+      "mcp:tools",
+    ]);
+    expect(
+      toClientRow({
+        ...summary,
+        scopes,
+        tokenEndpointAuthMethod: "client_secret_basic",
+        grantTypes: ["client_credentials"],
+      }).scopes,
+    ).toEqual(["mcp:tools", "management:users.read", "organizations:manage"]);
     // An MCP client made it itself.
     expect(toClientRow({ ...summary, origin: "registration" }).origin).toBe("registration");
     // A token exchange policy from provisioning, as the list names it.

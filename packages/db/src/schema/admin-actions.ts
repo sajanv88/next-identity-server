@@ -13,6 +13,8 @@ export const adminActionKind = pgEnum("admin_action_kind", [
   "user.two_factor.require",
   "user.two_factor.unrequire",
   "user.two_factor.reset",
+  // An app's access taken away; `detail` is its client id.
+  "user.grant_remove",
 ]);
 
 // Who did what to which account, and when: every admin action on a user, from the admin

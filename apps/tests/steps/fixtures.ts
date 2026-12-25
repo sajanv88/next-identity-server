@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Download, Page } from "@playwright/test";
 import { test as base, createBdd } from "playwright-bdd";
 import type { TwoFactor } from "../support/authenticator";
 import { AUTH_URL } from "../support/env";
@@ -35,6 +35,8 @@ export type World = {
   origin?: string;
   /** Every page the browser showed, in order, for a scenario about where it went. */
   shown?: string[];
+  /** The file the last download gave. */
+  download?: Download;
 };
 
 type Fixtures = {

@@ -1,0 +1,44 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f22e3b3e-3609-4918-930f-25e160cb2b82",
+  "prevIds": [
+    "7bf79fd2-5b47-4be8-a2ce-3d1be0478f12"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "admin_action_kind"
+      ],
+      "writes": [
+        "s|enum|public.admin_action_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"admin_action_kind\"]",
+      "set": {
+        "values": [
+          "user.disable",
+          "user.enable",
+          "user.sign_out",
+          "user.delete",
+          "user.role",
+          "user.two_factor.require",
+          "user.two_factor.unrequire",
+          "user.two_factor.reset",
+          "user.grant_remove"
+        ]
+      }
+    }
+  ]
+}

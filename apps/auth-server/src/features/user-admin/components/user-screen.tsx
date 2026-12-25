@@ -1,10 +1,12 @@
 import { Alert, AlertActions, AlertDescription, AlertTitle, Button } from "@nuvui/react";
 import Link from "next/link";
+import { RecentActivity } from "@/features/activity-admin";
 import { SECURITY_PAGES } from "@/shared/auth/account-pages";
-import { REQUESTS_PATH } from "../paths";
+import { REQUESTS_PATH, userPath } from "../paths";
 import { pendingRequestsForUser, userProfileForAdmin } from "../server/pages";
 import type { UserProfile } from "../types";
 import { momentFormat } from "./user-badges";
+import { UserGrants } from "./user-grants/user-grants";
 import { UserBreadcrumb, UserHeader } from "./user-header/user-header";
 import { UserHistoryCard } from "./user-history";
 import { UserDangerZone, UserManage } from "./user-manage/user-manage";
@@ -89,6 +91,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
       <div className="user-screen__columns">
         <div className="user-screen__main">
           <UserSessions user={user} name={name} page={sessionsPage} />
+          <UserGrants userId={user.id} />
           {user.isSelf ? null : (
             <>
               <UserManage user={user} name={name} />
@@ -98,6 +101,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
         </div>
         <UserHistoryCard userId={user.id} name={name} />
       </div>
+      <RecentActivity of={{ userId: user.id }} returnTo={userPath(user.id)} />
     </div>
   );
 }

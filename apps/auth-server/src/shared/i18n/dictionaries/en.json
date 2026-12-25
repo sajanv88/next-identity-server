@@ -625,6 +625,11 @@
       "textNamed": "A passkey named “{name}” was added to your {appName} account. It can now be used to sign in.",
       "action": "Review your passkeys",
       "note": "If you didn't add it, remove it there and change your password now."
+    },
+    "appAccessRemoved": {
+      "subject": "An app's access to your account was removed",
+      "preview": "{app} no longer has access to your {appName} account.",
+      "text": "An administrator removed {app}'s access to your {appName} account. It can no longer get tokens to act for you. If you use it again, it will ask for your permission first."
     }
   }
 }

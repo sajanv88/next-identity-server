@@ -26,6 +26,13 @@ import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
 import { accountPolicy } from "./account-policy";
+import {
+  type ActivityLog,
+  activityRecording,
+  createActivityLog,
+  recordSessionCreated,
+  recordSessionDeleted,
+} from "./activity";
 import { authMethodClaims, authMethodsOf } from "./auth-methods";
 import { AUTH_PAGES } from "./auth-pages";
 import { CAPTCHA_ENDPOINTS } from "./captcha";
@@ -181,6 +188,8 @@ export type AuthDeps = {
   /** The app passes the cache the Organizations screen clears. */
   platformClient?: PlatformClient;
   twoFactorDomains?: TwoFactorDomains;
+  /** Where the activity log's events go; tests pass one they can wait for. */
+  activityLog?: ActivityLog;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -217,6 +226,7 @@ export function createAuth({
   localeSettings = createLocaleSettings(() => getLocaleSettings(database), env.locales),
   platformClient = createPlatformClient(() => getPlatformClientId(database)),
   twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database)),
+  activityLog = createActivityLog(database),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
@@ -267,9 +277,14 @@ export function createAuth({
             const data = (await ssoSessionPolicy(session, context))?.data ?? session;
             return { data: { ...data, authMethods: authMethodsOf(context, session.userId) } };
           },
+          after: async (session, context) =>
+            recordSessionCreated(activityLog, database, session, context),
         },
         update: {
           before: async (data, context) => capTestSessionUpdate(data, context),
+        },
+        delete: {
+          after: async (session, context) => recordSessionDeleted(activityLog, session, context),
         },
       },
       // Reads nothing: it runs inside the sign-up's transaction.
@@ -533,6 +548,9 @@ export function createAuth({
         : []),
       // Directory sync over SCIM, for organizations' identity providers (SCIM=true).
       ...directorySync({ env, database, sendEmail, localeSettings }),
+
+      // The activity log: consent, tokens, revocations and failed sign-ins (activity.ts).
+      activityRecording(database, activityLog),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before

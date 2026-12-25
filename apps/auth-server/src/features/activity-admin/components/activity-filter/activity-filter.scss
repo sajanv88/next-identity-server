@@ -1,0 +1,27 @@
+@use "abstracts" as a;
+
+// Stacked on a phone, two a row from sm, three from lg, with the buttons last.
+.activity-filter {
+  display: grid;
+  gap: a.space(3);
+
+  @include a.breakpoint("sm") {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+
+  @include a.breakpoint("lg") {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  // A select's label and the select, spaced like a Field.
+  &__field {
+    display: grid;
+    gap: a.space(1.5);
+  }
+
+  &__actions {
+    display: flex;
+    gap: a.space(2);
+  }
+}
