@@ -63,6 +63,7 @@ import { SECURITY_PAGES } from "./account-pages";
 import { AUTH_PAGES } from "./auth-pages";
 import {
   type DirectoryApi,
+  DirectoryTokenRace,
   directoryBaseUrl,
   directoryToken,
   issueDirectoryToken,
@@ -352,7 +353,14 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
               directory(),
               organization.id,
               `client:${who.clientId}`,
-            );
+            ).catch((error: unknown) => {
+              if (!(error instanceof DirectoryTokenRace)) throw error;
+              throw refuse(
+                "CONFLICT",
+                "token_race",
+                "Another token was made at the same moment, and it's the one in force.",
+              );
+            });
             await audit(
               organization.id,
               issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",

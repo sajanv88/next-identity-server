@@ -94,6 +94,13 @@ export async function makeDirectoryTokenAction(
   if (result.kind === "not-found") {
     return { ok: false, problem: "That organization is gone. Reload the page." };
   }
+  if (result.kind === "race") {
+    return {
+      ok: false,
+      problem:
+        "Another token was made at the same moment, and it's the one in force. Make a new one to see a token.",
+    };
+  }
   refresh();
   return { ok: true, token: result.token, expiresAt: result.expiresAt.toISOString() };
 }

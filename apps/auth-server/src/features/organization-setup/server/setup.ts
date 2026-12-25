@@ -25,6 +25,7 @@ import {
 import {
   type DirectoryApi,
   type DirectoryToken,
+  DirectoryTokenRace,
   directoryBaseUrl,
   directoryToken,
   issueDirectoryToken,
@@ -230,7 +231,8 @@ export type SetupProblem =
   | "not-tested"
   | "none-on"
   | "unreachable"
-  | "directory-off";
+  | "directory-off"
+  | "token-race";
 
 /** Its company's identity provider, off until it's tested. One per organization here. */
 export async function addProvider(
@@ -354,7 +356,13 @@ export async function makeDirectoryToken(
   if (!organization?.domains.some((domain) => domain.verified)) {
     return { ok: false, problem: "not-verified" };
   }
-  const issued = await issueDirectoryToken(deps.directory, organization.id, setupActor(target));
+  let issued: Awaited<ReturnType<typeof issueDirectoryToken>>;
+  try {
+    issued = await issueDirectoryToken(deps.directory, organization.id, setupActor(target));
+  } catch (error) {
+    if (error instanceof DirectoryTokenRace) return { ok: false, problem: "token-race" };
+    throw error;
+  }
   await record(
     deps,
     target,

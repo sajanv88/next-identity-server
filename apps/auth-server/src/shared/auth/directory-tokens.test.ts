@@ -11,7 +11,7 @@ import {
   ORGANIZATION_DIRECTORY_SCOPE,
   ORGANIZATION_SCOPES,
 } from "../config/management";
-import { type DirectoryApi, issueDirectoryToken } from "./directory-tokens";
+import { type DirectoryApi, DirectoryTokenRace, issueDirectoryToken } from "./directory-tokens";
 import { BASE_URL, createHarness, testOAuth } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -216,105 +216,90 @@ describe("directory sync tokens", () => {
   });
 });
 
-describe("two tokens made at once", () => {
-  it("leaves the later one working, rather than each revoking the other's", async () => {
-    type Stored = { credentialId: string; status: string; createdAt: Date; expiresAt: Date };
+describe("which directory token stays", () => {
+  type Stored = { credentialId: string; status: string; createdAt: Date; expiresAt: Date };
+
+  /** The plugin's managed calls over memory; each token's clock is its replica's. */
+  function fakeDirectory(options: { clocks: number[]; beforeList?: () => Promise<void> }) {
     const credentials: Stored[] = [];
-    let made = 0;
-    let bothMade: () => void = () => undefined;
-    const rotated = new Promise<void>((resolve) => {
-      bothMade = resolve;
-    });
-    const issue = (expiresAt: Date) => {
+    const events: { sequence: number; type: string; credentialId: string | null }[] = [];
+    const make = (createdAt: number, expiresAt: Date, type: string) => {
       const credential = {
-        credentialId: `credential-${++made}`,
+        credentialId: `credential-${credentials.length + 1}`,
         status: "active",
-        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, made)),
+        createdAt: new Date(createdAt),
         expiresAt,
       };
       credentials.push(credential);
-      return { credential, token: `token-${made}` };
+      events.push({ sequence: events.length + 1, type, credentialId: credential.credentialId });
+      return { credential, token: `token-${credentials.length}` };
     };
-    issue(new Date(Date.UTC(2027, 0, 1)));
-    const api: DirectoryApi = {
-      createSCIMManagedConnection: () => Promise.reject(new Error("exists")),
-      listSCIMManagedConnections: async () => ({
-        connections: [{ connectionId: "connection", status: "active" }],
-      }),
-      getSCIMManagedConnection: async () => ({
-        credentials: credentials.map((credential) => ({ ...credential, lastUsedAt: null })),
-      }),
-      // Both requests rotate before either lists what to revoke.
-      rotateSCIMManagedCredential: async ({ body }) => {
-        const issued = issue(body.expiresAt);
-        if (made === 3) bothMade();
-        await rotated;
-        return issued;
-      },
-      revokeSCIMManagedCredential: async ({ body }) => {
-        const credential = credentials.find((c) => c.credentialId === body.credentialId);
-        if (credential) credential.status = "revoked";
-      },
-    };
-
-    await Promise.all([
-      issueDirectoryToken(api, "organization", "user:a"),
-      issueDirectoryToken(api, "organization", "user:b"),
-    ]);
-    expect(credentials.map(({ credentialId, status }) => [credentialId, status])).toEqual([
-      ["credential-1", "revoked"],
-      ["credential-2", "revoked"],
-      ["credential-3", "active"],
-    ]);
-  });
-
-  it("keeps one token even when the later request's clock is behind", async () => {
-    type Stored = { credentialId: string; status: string; createdAt: Date; expiresAt: Date };
-    const credentials: Stored[] = [
-      {
-        credentialId: "credential-1",
-        status: "active",
-        createdAt: new Date(Date.UTC(2026, 0, 1)),
-        expiresAt: new Date(Date.UTC(2027, 0, 1)),
-      },
-    ];
-    // A replica whose clock is behind makes its token after the first request has listed.
-    const stamps = [Date.UTC(2026, 0, 2, 0, 0, 10), Date.UTC(2026, 0, 2, 0, 0, 5)];
-    let listed: () => void = () => undefined;
-    const firstListed = new Promise<void>((resolve) => {
-      listed = resolve;
-    });
-    let lists = 0;
+    make(options.clocks[0] ?? 0, new Date(Date.UTC(2027, 0, 1)), "credential.issued");
+    let rotations = 0;
     const api: DirectoryApi = {
       createSCIMManagedConnection: () => Promise.reject(new Error("exists")),
       listSCIMManagedConnections: async () => ({
         connections: [{ connectionId: "connection", status: "active" }],
       }),
       getSCIMManagedConnection: async () => {
-        const answer = credentials.map((credential) => ({ ...credential, lastUsedAt: null }));
-        if (++lists === 1) listed();
-        return { credentials: answer };
-      },
-      rotateSCIMManagedCredential: async ({ body }) => {
-        const n = credentials.length + 1;
-        const credential = {
-          credentialId: `credential-${n}`,
-          status: "active",
-          createdAt: new Date(stamps[n - 2] ?? 0),
-          expiresAt: body.expiresAt,
+        await options.beforeList?.();
+        return {
+          credentials: credentials.map((credential) => ({ ...credential, lastUsedAt: null })),
         };
-        credentials.push(credential);
-        return { credential, token: `token-${n}` };
       },
+      rotateSCIMManagedCredential: async ({ body }) =>
+        make(options.clocks[++rotations] ?? 0, body.expiresAt, "credential.rotated"),
+      listSCIMManagedConnectionEvents: async () => ({ events: events.toReversed() }),
       revokeSCIMManagedCredential: async ({ body }) => {
         const credential = credentials.find((c) => c.credentialId === body.credentialId);
         if (credential) credential.status = "revoked";
+        events.push({
+          sequence: events.length + 1,
+          type: "credential.revoked",
+          credentialId: null,
+        });
       },
     };
+    const states = () => credentials.map(({ credentialId, status }) => [credentialId, status]);
+    return { api, states };
+  }
 
-    const first = issueDirectoryToken(api, "organization", "user:a");
-    await firstListed;
-    await Promise.all([first, issueDirectoryToken(api, "organization", "user:b")]);
-    expect(credentials.filter((credential) => credential.status === "active")).toHaveLength(1);
+  it("keeps the new one when this replica's clock is behind the last one's", async () => {
+    const { api, states } = fakeDirectory({
+      clocks: [Date.UTC(2026, 0, 2), Date.UTC(2026, 0, 1)],
+    });
+    const issued = await issueDirectoryToken(api, "organization", "user:a");
+    expect(issued).toMatchObject({ token: "token-2", replaced: true });
+    expect(states()).toEqual([
+      ["credential-1", "revoked"],
+      ["credential-2", "active"],
+    ]);
+  });
+
+  it("leaves the later of two made at once, and tells the other it lost", async () => {
+    let waiting = 0;
+    let release: () => void = () => undefined;
+    const bothRotated = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // Both rotate before either lists, the later one on a replica whose clock is behind.
+    const { api, states } = fakeDirectory({
+      clocks: [Date.UTC(2026, 0, 1), Date.UTC(2026, 0, 3), Date.UTC(2026, 0, 2)],
+      beforeList: async () => {
+        if (++waiting === 2) release();
+        await bothRotated;
+      },
+    });
+    const [first, second] = await Promise.allSettled([
+      issueDirectoryToken(api, "organization", "user:a"),
+      issueDirectoryToken(api, "organization", "user:b"),
+    ]);
+    expect(first).toMatchObject({ status: "rejected", reason: expect.any(DirectoryTokenRace) });
+    expect(second).toMatchObject({ status: "fulfilled", value: { token: "token-3" } });
+    expect(states()).toEqual([
+      ["credential-1", "revoked"],
+      ["credential-2", "revoked"],
+      ["credential-3", "active"],
+    ]);
   });
 });

@@ -21,10 +21,18 @@ type Credential = {
   lastUsedAt: Date | null;
 };
 
-type Issued = {
-  credential: { credentialId: string; createdAt: Date; expiresAt: Date };
-  token: string;
-};
+type Issued = { credential: { credentialId: string; expiresAt: Date }; token: string };
+
+/** One of the plugin's connection events, numbered in the order its changes were made. */
+type ConnectionEvent = { sequence: number; type: string; credentialId: string | null };
+
+/** Another token for the organization was made at the same moment, and it's the one in force. */
+export class DirectoryTokenRace extends Error {
+  constructor() {
+    super("Another directory token was made at the same time.");
+    this.name = "DirectoryTokenRace";
+  }
+}
 
 /** The plugin's server-only calls this needs: `auth.api` fits. */
 export type DirectoryApi = {
@@ -52,6 +60,15 @@ export type DirectoryApi = {
       expiresAt: Date;
     };
   }): Promise<Issued>;
+  listSCIMManagedConnectionEvents(input: {
+    body: {
+      connectionId: string;
+      provisioningDomainId: string;
+      limit: number;
+      offset: number;
+      sortDirection: "desc";
+    };
+  }): Promise<{ events: ConnectionEvent[] }>;
   revokeSCIMManagedCredential(input: {
     body: {
       connectionId: string;
@@ -103,6 +120,7 @@ export async function directoryToken(
 /**
  * A new token for the organization's directory, shown once. Any earlier one stops working.
  * `actorId` is recorded by the plugin with the change (e.g. `user:<id>`, `client:<id>`).
+ * Throws `DirectoryTokenRace` when another one was made after it, at the same moment.
  */
 export async function issueDirectoryToken(
   api: DirectoryApi,
@@ -125,34 +143,53 @@ export async function issueDirectoryToken(
     }
   }
   const issued = await api.rotateSCIMManagedCredential({ body: { ...body, connectionId } });
-  // Every active one but the newest: two requests at once then agree on which stays, rather
-  // than each revoking the other's, and the later of their lists sees both.
+  const mine = issued.credential.credentialId;
+  // Every active one but the newest, by the plugin's order of rotations (never the replicas'
+  // clocks): two requests at once agree on which stays, and the later one's list sees both.
   const active = await activeCredentials(api, organizationId, connectionId);
-  const newest = active.reduce<Credential | undefined>(
-    (kept, credential) => (!kept || madeBefore(kept, credential) ? credential : kept),
-    undefined,
-  );
+  const newest = (await newestOf(api, organizationId, connectionId, active)) ?? mine;
   await revoke(
     api,
     organizationId,
     connectionId,
-    active.filter((credential) => credential !== newest),
+    active.filter((credential) => credential.credentialId !== newest),
     actorId,
   );
+  if (newest !== mine) throw new DirectoryTokenRace();
   const now = Date.now();
   const replaced = active.some(
-    (credential) =>
-      madeBefore(credential, issued.credential) && credential.expiresAt.getTime() > now,
+    (credential) => credential.credentialId !== mine && credential.expiresAt.getTime() > now,
   );
   return { token: issued.token, expiresAt: issued.credential.expiresAt, replaced };
 }
 
-function madeBefore(
-  a: Pick<Credential, "createdAt" | "credentialId">,
-  b: Pick<Credential, "createdAt" | "credentialId">,
-): boolean {
-  const order = a.createdAt.getTime() - b.createdAt.getTime();
-  return order < 0 || (order === 0 && a.credentialId < b.credentialId);
+const EVENT_PAGE = 100;
+const MADE = new Set(["credential.issued", "credential.rotated"]);
+
+/** Which of `active` was made last: the latest issue or rotation event that names one. */
+async function newestOf(
+  api: DirectoryApi,
+  organizationId: string,
+  connectionId: string,
+  active: Credential[],
+): Promise<string | undefined> {
+  const ids = new Set(active.map((credential) => credential.credentialId));
+  for (let offset = 0; ; offset += EVENT_PAGE) {
+    const { events } = await api.listSCIMManagedConnectionEvents({
+      body: {
+        connectionId,
+        provisioningDomainId: organizationId,
+        limit: EVENT_PAGE,
+        offset,
+        sortDirection: "desc",
+      },
+    });
+    const made = events
+      .toSorted((a, b) => b.sequence - a.sequence)
+      .find((event) => MADE.has(event.type) && event.credentialId && ids.has(event.credentialId));
+    if (made?.credentialId) return made.credentialId;
+    if (events.length < EVENT_PAGE) return undefined;
+  }
 }
 
 async function revoke(

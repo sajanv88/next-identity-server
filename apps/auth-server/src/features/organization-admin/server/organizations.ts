@@ -17,6 +17,7 @@ import {
 import {
   type DirectoryApi,
   type DirectoryToken,
+  DirectoryTokenRace,
   directoryToken,
   issueDirectoryToken,
   revokeDirectoryToken,
@@ -180,9 +181,17 @@ export async function directoryTokens(
 export async function makeDirectoryToken(
   deps: DirectoryDeps,
   organizationId: string,
-): Promise<{ kind: "made"; token: string; expiresAt: Date } | { kind: "not-found" }> {
+): Promise<
+  { kind: "made"; token: string; expiresAt: Date } | { kind: "not-found" } | { kind: "race" }
+> {
   if (!(await getOrganization(deps.db, organizationId))) return { kind: "not-found" };
-  const issued = await issueDirectoryToken(deps.api, organizationId, `user:${deps.actorUserId}`);
+  let issued: Awaited<ReturnType<typeof issueDirectoryToken>>;
+  try {
+    issued = await issueDirectoryToken(deps.api, organizationId, `user:${deps.actorUserId}`);
+  } catch (error) {
+    if (error instanceof DirectoryTokenRace) return { kind: "race" };
+    throw error;
+  }
   await recordOrganizationAction(deps.db, {
     organizationId,
     action: issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",

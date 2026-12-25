@@ -55,6 +55,8 @@ const PROBLEMS: Record<SetupProblem, string> = {
   "none-on": "Turn your identity provider on first.",
   unreachable: "The test couldn't start. Check the provider's settings, then try again.",
   "directory-off": "Directory sync isn't available through this setup link.",
+  "token-race":
+    "Another token was made at the same moment, and it's the one in force. Make a new one to see a token.",
 };
 
 const EXPIRED = "This setup session has ended. Ask for a new setup link.";
