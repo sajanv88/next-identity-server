@@ -8,6 +8,8 @@ Feature: Organizations connect their directories
   Background:
     Given the organization API is set up
     And directory sync is on
+    And I am signed in as an admin
+    And I choose the operator console as the platform
 
   Scenario: An organization's admin makes a directory token from a setup link
     Given the platform creates Umbrella, at its domain

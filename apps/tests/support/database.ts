@@ -89,8 +89,8 @@ export async function removeSsoProvider(providerId: string): Promise<void> {
 
 /**
  * Removes the organization claiming a domain, its providers, and the accounts at the domain.
- * With `id`, also that organization's history, which the server keeps after it's gone and
- * checks before it takes the id again.
+ * With `id`, also that organization's directory and history, which outlive a raw delete (the
+ * server checks the history before it takes the id again).
  */
 export async function removeOrganizationAt(domain: string, id?: string): Promise<void> {
   const client = await database().connect();
@@ -112,7 +112,12 @@ export async function removeOrganizationAt(domain: string, id?: string): Promise
       await client.query("delete from sso_providers where organization_id = $1", [organizationId]);
       await client.query("delete from organizations where id = $1", [organizationId]);
     }
+    // As the server's own delete does: its directory (connections with their credentials,
+    // bindings, groups with their members) and its history. None has a foreign key to it.
     for (const each of new Set([organizationId, id].filter(Boolean))) {
+      for (const table of ["scim_managed_connections", "scim_connection_bindings", "scim_groups"]) {
+        await client.query(`delete from ${table} where provisioning_domain_id = $1`, [each]);
+      }
       await client.query("delete from organization_actions where organization_id = $1", [each]);
     }
     await client.query("delete from users where email like $1", [`%@${domain}`]);
