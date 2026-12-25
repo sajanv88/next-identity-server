@@ -109,10 +109,21 @@ describe("activity", () => {
     ]);
     const [row] = await listActivity(fresh, {}, { limit: 1 });
     expect(row?.clientId).toHaveLength(2048);
-    expect(row?.scopes).toHaveLength(10);
+    expect(row?.scopes).toHaveLength(11);
+    expect(row?.scopes.at(-1)).toBe("(40 more)");
     expect(row?.resources[0]).toHaveLength(256);
     expect(row?.userId).toBeNull();
     expect(row?.userAgent).toHaveLength(256);
+  });
+
+  it("keeps what the server granted whole", async () => {
+    const fresh = await createTestDb();
+    const scopes = Array.from({ length: 30 }, (_, index) => `api:scope-${index}`);
+    await recordActivity(fresh, [
+      { type: "token_issued", scopes, resources: ["https://api.example.com/v1"], outcome: "ok" },
+    ]);
+    const [row] = await listActivity(fresh, {}, { limit: 1 });
+    expect(row?.scopes).toEqual(scopes);
   });
 
   it("keeps an event whose fields hold control characters, without them", async () => {
