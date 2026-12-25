@@ -1,107 +1,29 @@
 import { randomUUID } from "node:crypto";
-import { type APIRequestContext, expect, type Page, request } from "@playwright/test";
-import { markOrganizationDomainVerified, removeOrganizationAt } from "../support/database";
+import { expect, type Page } from "@playwright/test";
+import { markOrganizationDomainVerified } from "../support/database";
 import { APP_URL, AUTH_URL, ORGANIZATIONS_READY, SSO_IDP_URL } from "../support/env";
-import { createAccount, randomIp } from "../support/people";
+import {
+  callPlatform,
+  companyOf,
+  createOrganization,
+  emailOf,
+  readOrganization,
+} from "../support/organizations";
+import { createAccount } from "../support/people";
 import { field, submitSignIn } from "../support/ui";
 import { Given, Then, When, type World } from "./fixtures";
+
+/** Every Keycloak user's password, in the realm file. */
+const IDP_PASSWORD = "e2e-idp-password";
 
 // The platform's part on the organization API, played by the seed's operator console once an
 // admin makes it the platform, and the parts of an organization's admin (the setup page) and
 // its people. Organizations are the platform's, under its own ids, so each company has a fixed
 // one here. Keycloak plays Initech's identity provider (keycloak/sso-e2e-realm.json).
 
-const COMPANIES = {
-  Initech: { id: "0e2e0000-0000-4000-8000-00000000000a", domain: "initech.test" },
-  Hooli: { id: "0e2e0000-0000-4000-8000-00000000000b", domain: "hooli.test" },
-} as const;
-const PEOPLE = { Ian: "ian@initech.test", Gavin: "gavin@hooli.test" } as const;
-/** Every Keycloak user's password, in the realm file. */
-const IDP_PASSWORD = "e2e-idp-password";
-const MANAGEMENT = `${AUTH_URL}/api/auth/management`;
-
-type Company = keyof typeof COMPANIES;
-
-function companyOf(name: string) {
-  const company = COMPANIES[name as Company];
-  if (!company) throw new Error(`No company called ${name} here.`);
-  return company;
-}
-
-function emailOf(name: string): string {
-  const email = PEOPLE[name as keyof typeof PEOPLE];
-  if (!email) throw new Error(`No one called ${name} here.`);
-  return email;
-}
-
 function deviceOf(world: World): Page {
   if (!world.theirDevice) throw new Error("The organization's admin hasn't opened anything yet.");
   return world.theirDevice;
-}
-
-/** The platform's own token for the organization API, through client credentials. */
-async function platform(): Promise<APIRequestContext> {
-  const id = process.env.EXAMPLE_MANAGEMENT_CLIENT_ID ?? "";
-  const secret = process.env.EXAMPLE_MANAGEMENT_CLIENT_SECRET ?? "";
-  const api = await request.newContext({ extraHTTPHeaders: { "x-forwarded-for": randomIp() } });
-  try {
-    const response = await api.post(`${AUTH_URL}/api/auth/oauth2/token`, {
-      headers: { authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString("base64")}` },
-      form: {
-        grant_type: "client_credentials",
-        resource: MANAGEMENT,
-        scope: "organizations:manage organizations:accounts",
-      },
-    });
-    expect(response.status(), `platform token: ${await response.text()}`).toBe(200);
-    const { access_token: token } = (await response.json()) as { access_token: string };
-    return request.newContext({
-      extraHTTPHeaders: {
-        authorization: `Bearer ${token}`,
-        "x-forwarded-for": randomIp(),
-        "x-acting-user": "e2e-platform-admin",
-      },
-    });
-  } finally {
-    await api.dispose();
-  }
-}
-
-type OrganizationView = {
-  id: string;
-  name: string;
-  requireTwoFactor: boolean;
-  domains: { domain: string; verified: boolean; record: { name: string; value: string } }[];
-};
-
-async function callPlatform(
-  method: "GET" | "POST",
-  path: string,
-  data?: Record<string, unknown>,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const api = await platform();
-  try {
-    const response = await api.fetch(`${MANAGEMENT}/organizations${path}`, {
-      method,
-      ...(data ? { data } : {}),
-    });
-    return { status: response.status(), body: (await response.json()) as Record<string, unknown> };
-  } finally {
-    await api.dispose();
-  }
-}
-
-async function createOrganization(name: string): Promise<void> {
-  const { id, domain } = companyOf(name);
-  await removeOrganizationAt(domain);
-  const made = await callPlatform("POST", "", { id, name, domains: [domain] });
-  expect(made.status, JSON.stringify(made.body)).toBe(201);
-}
-
-async function readOrganization(name: string): Promise<OrganizationView> {
-  const read = await callPlatform("GET", `/${companyOf(name).id}`);
-  expect(read.status, JSON.stringify(read.body)).toBe(200);
-  return read.body.organization as OrganizationView;
 }
 
 /** Keycloak's form, then back to where the sign-in started. */
