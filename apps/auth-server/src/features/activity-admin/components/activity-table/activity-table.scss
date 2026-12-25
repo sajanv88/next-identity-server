@@ -1,0 +1,52 @@
+@use "abstracts" as a;
+
+.activity-table {
+  &__when {
+    white-space: nowrap;
+  }
+
+  &__who {
+    display: grid;
+    gap: a.space(0.5);
+    min-inline-size: 10rem;
+  }
+
+  // A link in a row: underlined, as color alone wouldn't tell it from the text beside it.
+  &__link {
+    border-radius: var(--radius-sm);
+    color: var(--color-foreground);
+    font-weight: var(--font-weight-medium);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+
+    @include a.focus-ring;
+  }
+
+  &__muted {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__api {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  &__address {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+  }
+
+  &__none {
+    color: var(--color-muted-foreground);
+    white-space: nowrap;
+  }
+
+  &__skeleton {
+    --nuv-skeleton-width: 6rem;
+  }
+}

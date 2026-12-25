@@ -2,6 +2,7 @@
 // and so does defineRelations. Column helpers (_columns.ts) are deliberately not exported.
 
 export * from "./accounts";
+export * from "./activity-events";
 export * from "./admin-actions";
 export * from "./client-registration-tokens";
 export * from "./jwks";

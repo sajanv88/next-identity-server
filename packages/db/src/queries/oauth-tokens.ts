@@ -75,3 +75,50 @@ export async function revokeUserOAuthTokens(
     return refresh.length + access.length;
   });
 }
+
+export type StoredAccessToken = {
+  userId: string | null;
+  clientId: string;
+  sessionId: string | null;
+  scopes: string[];
+  resources: string[];
+  revoked: Date | null;
+};
+
+/** An opaque access token, by the value the plugin stores (its hash). */
+export async function storedAccessToken(
+  db: Executor,
+  storedToken: string,
+): Promise<StoredAccessToken | undefined> {
+  const [row] = await db
+    .select({
+      userId: oauthAccessTokens.userId,
+      clientId: oauthAccessTokens.clientId,
+      sessionId: oauthAccessTokens.sessionId,
+      scopes: oauthAccessTokens.scopes,
+      resources: oauthAccessTokens.resources,
+      revoked: oauthAccessTokens.revoked,
+    })
+    .from(oauthAccessTokens)
+    .where(eq(oauthAccessTokens.token, storedToken));
+  return row ? { ...row, resources: row.resources ?? [] } : undefined;
+}
+
+/** Whose refresh token this is, by the value the plugin stores (its hash). */
+export async function storedRefreshToken(
+  db: Executor,
+  storedToken: string,
+): Promise<
+  { userId: string; clientId: string; sessionId: string | null; revoked: Date | null } | undefined
+> {
+  const [row] = await db
+    .select({
+      userId: oauthRefreshTokens.userId,
+      clientId: oauthRefreshTokens.clientId,
+      sessionId: oauthRefreshTokens.sessionId,
+      revoked: oauthRefreshTokens.revoked,
+    })
+    .from(oauthRefreshTokens)
+    .where(eq(oauthRefreshTokens.token, storedToken));
+  return row;
+}

@@ -4,6 +4,7 @@ import { getPlatformClientId, trustedOriginValues, twoFactorRequiredDomains } fr
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
+import { createActivityLog } from "./activity";
 import { type AuthDeps, createAuth } from "./auth-config";
 import { type AuthCaller, callEndpoint } from "./endpoint";
 import { createPlatformClient } from "./platform-client";
@@ -37,6 +38,7 @@ export const testEnv: ServerEnv = {
   tokenLifetimes: { accessToken: 10 * 60, idToken: 10 * 60, refreshToken: 30 * 24 * 60 * 60 },
   twoFactorRequiredForAdmins: false,
   passkeys: undefined,
+  activityRetentionDays: 90,
   appName: "Next-Identity Server",
   locales: { enabled: ["en", "nl", "ta"], defaultLocale: "en" },
   logoUrl: undefined,
@@ -74,6 +76,7 @@ export async function createHarness(
   // The platform's client: tests clear it after choosing one, as the Organizations screen does.
   const platformClient = createPlatformClient(() => getPlatformClientId(database));
   const twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database));
+  const activityLog = createActivityLog(database);
   const auth = createAuth({
     env,
     database,
@@ -81,10 +84,17 @@ export async function createHarness(
     addedOrigins,
     platformClient,
     twoFactorDomains,
+    activityLog,
     ...options,
   });
-  /** Waits for the emails sent so far, outside a request (which waits by itself). */
-  const settled = () => outbox;
+  /**
+   * Waits for the emails sent and the activity recorded so far, outside a request (which waits
+   * by itself).
+   */
+  const settled = async () => {
+    await outbox;
+    await activityLog.settled();
+  };
 
   /** A browser: keeps cookies between requests, and always comes from the same client IP. */
   function browser(clientIp = "203.0.113.10") {
@@ -125,7 +135,7 @@ export async function createHarness(
           redirect: "manual",
         }),
       );
-      await outbox;
+      await settled();
       for (const cookie of response.headers.getSetCookie()) {
         const [pair = ""] = cookie.split(";");
         const index = pair.indexOf("=");

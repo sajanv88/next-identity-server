@@ -5,6 +5,7 @@ import {
   type Executor,
   getOAuthClient,
   getUserDetail,
+  recordActivity,
   recordAdminAction,
   removeUserGrant,
   resetTwoFactor,
@@ -199,6 +200,9 @@ export async function removeGrant(deps: AdminDeps, input: RemoveGrantInput): Pro
     targetUserId: input.userId,
     detail: input.clientId,
   });
+  await recordActivity(deps.db, [
+    { type: "grant_removed", userId: input.userId, clientId: input.clientId, outcome: "ok" },
+  ]);
   deps.sendEmail(
     user.email,
     languageOf(deps, user.locale).then((locale) =>
