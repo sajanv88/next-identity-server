@@ -109,6 +109,78 @@ public sealed class OrganizationTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadsAndChangesDirectorySyncWithItsScope()
+    {
+        var organizations = Start();
+        var sync = await organizations.GetDirectoryAsync(Id, Cancel);
+        Assert.Equal(new Uri($"{FakeIssuer.Issuer}/api/auth/scim/v2"), sync?.Url);
+        Assert.Null(sync?.Token?.LastUsedAt);
+        var made = await organizations.CreateDirectoryTokenAsync(Id, "platform-user-7", Cancel);
+        Assert.Equal("scim_x", made.Token);
+        Assert.Equal(new DateTimeOffset(2027, 12, 26, 10, 0, 0, TimeSpan.Zero), made.ExpiresAt);
+        Assert.True(await organizations.RevokeDirectoryTokenAsync(Id, cancellationToken: Cancel));
+        Assert.Null(await organizations.GetDirectoryAsync("9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", Cancel));
+
+        Assert.Equal(
+        [
+            ("GET", $"{Base}/scim", null, null),
+            ("POST", $"{Base}/scim/token", "{}", "platform-user-7"),
+            ("POST", $"{Base}/scim/token/revoke", "{}", null),
+            ("GET", "/organizations/9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a/scim", null, null),
+        ],
+            _issuer.OrganizationCalls);
+        var asked = Assert.Single(_issuer.Requests, request => request.Path == "/token").Body;
+        Assert.Contains("scope=organizations%3Adirectory", asked, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadsTheGroupsItsDirectoryPushed()
+    {
+        var organizations = Start();
+        var page = await organizations.ListGroupsAsync(Id, 2, Cancel);
+        var group = Assert.Single(page.Groups);
+        Assert.Equal(("Engineering", "ext-engineering", 3), (group.Name, group.ExternalId, group.Members));
+        var members = await organizations.ListGroupMembersAsync(Id, FakeIssuer.GroupId, cancellationToken: Cancel);
+        Assert.Equal("ada@acme.test", Assert.Single(members!.Accounts).Email);
+        Assert.Equal("Engineering", members.Group.Name);
+        var groups = await organizations.ListAccountGroupsAsync(Id, FakeIssuer.Subject, Cancel);
+        Assert.Equal("Engineering", Assert.Single(groups!).Name);
+        Assert.Null(await organizations.ListGroupMembersAsync(Id, "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", cancellationToken: Cancel));
+        Assert.Null(await organizations.ListAccountGroupsAsync(Id, "someone-else", Cancel));
+        var gone = await Assert.ThrowsAsync<NextIdpManagementException>(
+            () => organizations.ListGroupsAsync("9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a", cancellationToken: Cancel));
+        Assert.Equal(ManagementRefusals.NotFound, gone.Refusal);
+
+        Assert.Equal(
+            [$"{Base}/groups?page=2", $"{Base}/groups/{FakeIssuer.GroupId}/members", $"{Base}/accounts/{FakeIssuer.Subject}/groups"],
+            _issuer.OrganizationCalls.Take(3).Select(call => call.Path));
+        var asked = Assert.Single(_issuer.Requests, request => request.Path == "/token").Body;
+        Assert.Contains("scope=organizations%3Aaccounts", asked, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".")]
+    [InlineData("..")]
+    public async Task RefusesAnIdThatWouldMoveTheCallToAnotherPath(string bad)
+    {
+        var organizations = Start();
+        await Assert.ThrowsAsync<ArgumentException>(() => organizations.ListAccountGroupsAsync(Id, bad, Cancel));
+        await Assert.ThrowsAsync<ArgumentException>(() => organizations.ListGroupMembersAsync(bad, FakeIssuer.GroupId, cancellationToken: Cancel));
+        var management = _providers[^1].GetRequiredService<INextIdpManagement>();
+        await Assert.ThrowsAsync<ArgumentException>(() => management.GetRequestAsync(bad, Cancel));
+        Assert.Empty(_issuer.OrganizationCalls);
+        Assert.DoesNotContain(_issuer.Requests, request => request.Path == "/token");
+    }
+
+    [Fact]
+    public void KeepsANewDirectoryTokenOutOfToString()
+    {
+        var made = new DirectoryToken { Url = new Uri("https://auth.example.test/api/auth/scim/v2"), Token = "scim_secret_value", ExpiresAt = DateTimeOffset.UnixEpoch };
+        Assert.DoesNotContain("scim_secret_value", made.ToString(), StringComparison.Ordinal);
+        Assert.Contains("[hidden]", made.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RefusesAnActingUserItCouldNotSend()
     {
         var organizations = Start();

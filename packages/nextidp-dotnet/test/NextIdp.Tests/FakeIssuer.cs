@@ -601,8 +601,12 @@ public sealed class FakeIssuer : IDisposable
 
         var needed = path switch
         {
+            _ when path.StartsWith("/organizations", StringComparison.Ordinal) && path.Contains("/scim", StringComparison.Ordinal) =>
+                "organizations:directory",
             _ when path.StartsWith("/organizations", StringComparison.Ordinal) =>
-                path.Contains("/accounts", StringComparison.Ordinal) ? "organizations:accounts" : "organizations:manage",
+                path.Contains("/accounts", StringComparison.Ordinal) || path.Contains("/groups", StringComparison.Ordinal)
+                    ? "organizations:accounts"
+                    : "organizations:manage",
             _ when path.StartsWith("/users", StringComparison.Ordinal) && method == "GET" => "management:users.read",
             _ => "management:users.manage",
         };
@@ -725,6 +729,15 @@ public sealed class FakeIssuer : IDisposable
             ["createdAt"] = "2026-01-02T03:04:05.000Z",
             ["lastActiveAt"] = null,
         };
+        var group = new JsonObject
+        {
+            ["id"] = GroupId,
+            ["name"] = "Engineering",
+            ["externalId"] = "ext-engineering",
+            ["members"] = 3,
+            ["createdAt"] = "2026-12-24T10:00:00.000Z",
+            ["updatedAt"] = "2026-12-24T10:00:00.000Z",
+        };
         var mine = $"/organizations/{OrganizationId}";
         if (path == "/organizations" && method == "POST")
         {
@@ -746,12 +759,32 @@ public sealed class FakeIssuer : IDisposable
             "/setup-link/end" => Json(new JsonObject { ["ended"] = 2 }),
             "/accounts" => Json(new JsonObject { ["accounts"] = new JsonArray(account), ["page"] = 2, ["pageCount"] = 2, ["total"] = 51 }),
             "/accounts/enable" => refusal("disabled_elsewhere", 409),
+            "/scim" => Json(new JsonObject
+            {
+                ["url"] = $"{Issuer}/api/auth/scim/v2",
+                ["token"] = new JsonObject { ["createdAt"] = "2026-12-24T10:00:00.000Z", ["expiresAt"] = "2027-12-24T10:00:00.000Z", ["lastUsedAt"] = null },
+            }),
+            "/scim/token" => Json(new JsonObject { ["url"] = $"{Issuer}/api/auth/scim/v2", ["token"] = "scim_x", ["expiresAt"] = "2027-12-26T10:00:00.000Z" }, 201),
+            "/scim/token/revoke" => Json(new JsonObject { ["revoked"] = true }),
+            "/groups" => Json(new JsonObject { ["groups"] = new JsonArray(group), ["page"] = 1, ["pageCount"] = 1, ["total"] = 1 }),
+            $"/groups/{GroupId}/members" => Json(new JsonObject
+            {
+                ["group"] = group.DeepClone(),
+                ["accounts"] = new JsonArray(account),
+                ["page"] = 1,
+                ["pageCount"] = 1,
+                ["total"] = 1,
+            }),
+            $"/accounts/{Subject}/groups" => Json(new JsonObject { ["groups"] = new JsonArray(group) }),
             "/accounts/lookup" when query.Contains("elsewhere", StringComparison.Ordinal) => refusal("not_found", 404),
             "/accounts/lookup" or "/accounts/sign-out" or "/accounts/disable" or "/accounts/reset-two-factor" =>
                 Json(new JsonObject { ["account"] = account }),
             _ => refusal("not_found", 404),
         };
     }
+
+    /// <summary>The one directory group the fake organization has.</summary>
+    public const string GroupId = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a99";
 
     /// <summary>The query of the last request list asked for.</summary>
     public string? LastManagementQuery { get; private set; }

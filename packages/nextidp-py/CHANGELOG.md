@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `Organizations.directory`, `directory_token` and `revoke_directory_token` with the new `ORGANIZATIONS_DIRECTORY_SCOPE` (`organizations:directory`), and the groups its directory pushed, `groups`, `group_members` and `account_groups`, with `organizations:accounts`. New dataclasses `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.
+
+## 0.5.1
+
+- Security: a sign-in's `return_to` is checked again after it's normalised, so it always stays on this app.
+
 ## 0.5.0
 
 - `Organizations.end_setup_links(organization_id)` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live.

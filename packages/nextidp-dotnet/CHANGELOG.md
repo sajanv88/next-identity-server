@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `INextIdpOrganizations.GetDirectoryAsync`, `CreateDirectoryTokenAsync` and `RevokeDirectoryTokenAsync` with the new `OrganizationScopes.Directory` (`organizations:directory`), and the groups its directory pushed, `ListGroupsAsync`, `ListGroupMembersAsync` and `ListAccountGroupsAsync`, with `organizations:accounts`. New records `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`. An implementation of `INextIdpOrganizations` outside nextidp needs the six new members.
+
+## 0.2.1
+
+- Security: a sign-in's `returnTo` is checked again after it's normalised, so it always stays on this app.
+
 ## 0.2.0
 
 - `INextIdpOrganizations.EndSetupLinksAsync` ends every setup link an organization was given, and the setup sessions they started (`POST /:id/setup-link/end`). It answers how many were live. An implementation of `INextIdpOrganizations` outside nextidp needs it too.
