@@ -76,6 +76,7 @@ export async function latestAdminAction(
   db: Executor,
   targetUserId: string,
   action: AdminActionKind,
+  options: { exceptDirectory?: boolean } = {},
 ): Promise<
   | Pick<
       AdminAction,
@@ -92,7 +93,13 @@ export async function latestAdminAction(
       createdAt: adminActions.createdAt,
     })
     .from(adminActions)
-    .where(and(eq(adminActions.targetUserId, targetUserId), eq(adminActions.action, action)))
+    .where(
+      and(
+        eq(adminActions.targetUserId, targetUserId),
+        eq(adminActions.action, action),
+        options.exceptDirectory ? eq(adminActions.byDirectory, false) : undefined,
+      ),
+    )
     .orderBy(desc(adminActions.createdAt), desc(adminActions.id))
     .limit(1);
   return row;

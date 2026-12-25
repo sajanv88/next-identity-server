@@ -224,13 +224,15 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   /**
    * Whether the disable in force is this organization's: the latest one recorded, made by the
-   * platform. Its directory's disable is the directory's to lift.
+   * platform. Its directory's disable is the directory's to lift. Once the directory has turned
+   * the account on again, a timed disable it put back is whoever's made it.
    */
   async function disabledBy(organizationId: string, userId: string): Promise<boolean> {
-    const disabled = await latestAdminAction(database, userId, "user.disable");
-    if (disabled?.organizationId !== organizationId || disabled.byDirectory) return false;
-    // The company's directory turned it off too, while the platform's disable was in force.
-    return !(await directoryHasAccountOff(database, userId));
+    if (await directoryHasAccountOff(database, userId)) return false;
+    const disabled = await latestAdminAction(database, userId, "user.disable", {
+      exceptDirectory: true,
+    });
+    return disabled?.organizationId === organizationId;
   }
 
   /** One of the platform's organizations; any other is as good as none. */

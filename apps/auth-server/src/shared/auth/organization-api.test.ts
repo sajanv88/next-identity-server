@@ -455,6 +455,12 @@ describe("organization API", () => {
       "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
       [ada, acme],
     );
+    await h.sql("update users set directory_off = true where id = $1", [ada]);
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    // Turned on again, the admin's disable is back in force.
+    await h.sql("update users set directory_off = false where id = $1", [ada]);
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
     );
@@ -464,9 +470,14 @@ describe("organization API", () => {
       [ada, acme],
     );
     await h.sql("update users set directory_off = true where id = $1", [ada]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
+      [ada, acme],
+    );
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
     );
+    // Once the directory turns it on again, the disable it put back is the platform's to lift.
     await h.sql("update users set directory_off = false where id = $1", [ada]);
     expect((await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).status).toBe(
       200,
