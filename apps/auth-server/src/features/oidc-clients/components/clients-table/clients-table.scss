@@ -1,9 +1,17 @@
 @use "abstracts" as a;
 
 .clients-table {
+  // A link, as on the users table: the text's color, underlined, with nuvui's focus ring.
   &__name {
     margin-inline-end: a.space(2);
+    border-radius: var(--radius-sm);
+    color: var(--color-foreground);
     font-weight: var(--font-weight-medium);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+
+    @include a.focus-ring;
   }
 
   // One line each, cut short; the edit dialog shows them whole.

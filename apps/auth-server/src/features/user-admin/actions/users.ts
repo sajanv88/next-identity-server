@@ -19,6 +19,7 @@ import {
   ChangeRoleSchema,
   DeleteUserSchema,
   DisableUserSchema,
+  RemoveGrantSchema,
   RequireTwoFactorSchema,
   UserIdSchema,
 } from "../schemas/users";
@@ -28,6 +29,7 @@ import {
   deleteUser,
   disableUser,
   enableUser,
+  removeGrant,
   requireTwoFactor,
   resetUserTwoFactor,
   signOutUser,
@@ -80,6 +82,16 @@ export async function enableUserAction(userId: unknown): Promise<AdminResult> {
 
 export async function signOutUserAction(userId: unknown): Promise<AdminResult> {
   return act("admin.user.sign_out", userId, UserIdSchema, userId, signOutUser);
+}
+
+export async function removeGrantAction(userId: unknown, clientId: unknown): Promise<AdminResult> {
+  return act(
+    "admin.user.grant_remove",
+    userId,
+    RemoveGrantSchema,
+    { userId, clientId },
+    removeGrant,
+  );
 }
 
 export async function resetTwoFactorAction(userId: unknown): Promise<AdminResult> {

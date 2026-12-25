@@ -1,0 +1,29 @@
+@use "abstracts" as a;
+
+.user-grants {
+  &__badge {
+    margin-inline-start: a.space(2);
+  }
+
+  &__access {
+    display: grid;
+    gap: a.space(1);
+    margin: a.space(2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  // One line each, cut short: the title has the whole address.
+  &__api {
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__scopes {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-xs);
+  }
+}

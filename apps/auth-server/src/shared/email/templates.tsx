@@ -5,6 +5,7 @@ import type { Brand, EmailWords } from "./components/email-layout";
 import AccountDeleted, { type AccountDeletedProps } from "./emails/account-deleted";
 import AccountDisabled, { type AccountDisabledProps } from "./emails/account-disabled";
 import AccountEnabled, { type AccountEnabledProps } from "./emails/account-enabled";
+import AppAccessRemoved, { type AppAccessRemovedProps } from "./emails/app-access-removed";
 import ExistingAccount, { type ExistingAccountProps } from "./emails/existing-account";
 import MagicLink, { type MagicLinkProps } from "./emails/magic-link";
 import ManagementRequest, {
@@ -89,6 +90,14 @@ export function accountEnabledTemplate(props: AccountEnabledProps): Promise<Emai
     props,
     (words) => words.accountEnabled.subject,
     (words) => <AccountEnabled {...props} words={words} />,
+  );
+}
+
+export function appAccessRemovedTemplate(props: AppAccessRemovedProps): Promise<EmailContent> {
+  return localized(
+    props,
+    (words) => words.appAccessRemoved.subject,
+    (words) => <AppAccessRemoved {...props} words={words} />,
   );
 }
 
