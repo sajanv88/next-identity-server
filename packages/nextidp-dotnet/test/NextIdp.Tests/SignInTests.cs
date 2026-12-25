@@ -172,6 +172,9 @@ public sealed partial class SignInTests : IAsyncDisposable
     [InlineData("//evil.example/steal")]
     [InlineData("https://evil.example/")]
     [InlineData("/\\evil.example")]
+    [InlineData("/.//evil.example/login")]
+    [InlineData("/a/..//evil.example/login")]
+    [InlineData("/%2e%2e//evil.example/login")]
     public async Task ComesBackOnlyToAPathOfThisApp(string returnTo)
     {
         var browser = await StartAsync();
@@ -475,6 +478,9 @@ public sealed partial class SignInTests : IAsyncDisposable
     [InlineData("//evil.example", null)]
     [InlineData("/\\evil.example", null)]
     [InlineData("/x\ny", null)]
+    [InlineData("/.//evil.example/login", null)]
+    [InlineData("/a/..//evil.example/login", null)]
+    [InlineData("/%2e%2e//evil.example/login", null)]
     public void KeepsOnlyPathsOfThisApp(string value, string? expected) => Assert.Equal(expected, ReturnPath.Safe(value));
 
     [Fact]
