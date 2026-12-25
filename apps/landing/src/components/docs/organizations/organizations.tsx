@@ -411,7 +411,12 @@ export function OrganizationsGuide() {
             By the company's own admin, on the setup page a{" "}
             <a href="#org-setup-links">setup link</a> opens, once a domain is proven. A link offers
             this only when the platform's token that asked for it held{" "}
-            <C>organizations:directory</C>.
+            <C>organizations:directory</C>: in the SDKs,{" "}
+            <C>
+              setupLink(id, {"{"} directorySync: true {"}"})
+            </C>
+            , <C>setup_link(id, directory_sync=True)</C> or{" "}
+            <C>CreateSetupLinkAsync(id, directorySync: true)</C>.
           </li>
           <li>
             By the platform, with <C>organizations:directory</C>, through the calls below.
