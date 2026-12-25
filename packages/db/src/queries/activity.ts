@@ -31,12 +31,18 @@ export type NewActivityEvent = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Control characters out: Postgres refuses NUL in text, which would lose the whole event.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
+const CONTROL = /[\u0000-\u001f\u007f]/g;
+
 const clip = (value: string | null | undefined, length: number) =>
-  value ? value.slice(0, length) : null;
+  value ? value.replace(CONTROL, "").slice(0, length) || null : null;
 
 // Parts of a refused request are what the caller sent: kept short and few.
 const list = (values: readonly string[] | undefined) =>
-  [...new Set(values ?? [])].slice(0, 20).map((value) => value.slice(0, 512));
+  [...new Set((values ?? []).map((value) => value.replace(CONTROL, "").slice(0, 512)))]
+    .filter(Boolean)
+    .slice(0, 20);
 
 const uuidOrNull = (value: string | null | undefined) => (value && UUID.test(value) ? value : null);
 

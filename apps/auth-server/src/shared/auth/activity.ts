@@ -268,19 +268,21 @@ function tokenEvent(
 function revokeEvent(ctx: GenericEndpointContext, database: Executor, returned: unknown) {
   const token = text((ctx.body as Record<string, unknown> | undefined)?.token);
   if (!token) return undefined;
+  // Only what the endpoint accepted, and only a token this server stored for the client that
+  // asked: anything else (a JWT, which can't be revoked, or someone else's token) proves nothing.
+  if (refusalCode(returned)) return undefined;
   const request = requestOf(ctx);
-  const outcome = refusalCode(returned) ?? "ok";
+  const clientId = requestedClientId(ctx);
   return async (): Promise<Pending> => {
-    const claims = claimsOf(token);
     const value = storedValue(token);
-    const owner = claims
-      ? { userId: text(claims.sub), clientId: text(claims.client_id) }
-      : ((await storedAccessToken(database, value)) ?? (await storedRefreshToken(database, value)));
+    const owner =
+      (await storedAccessToken(database, value)) ?? (await storedRefreshToken(database, value));
+    if (!owner || owner.clientId !== clientId) return undefined;
     return {
       type: "token_revoked",
-      userId: owner?.userId,
-      clientId: owner?.clientId ?? requestedClientId(ctx),
-      outcome,
+      userId: owner.userId,
+      clientId: owner.clientId,
+      outcome: "ok",
       ...request,
     };
   };
@@ -289,7 +291,8 @@ function revokeEvent(ctx: GenericEndpointContext, database: Executor, returned: 
 function consentEvent(ctx: GenericEndpointContext, _database: Executor, returned: unknown) {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const userId = ctx.context.session?.user.id;
-  if (!userId || typeof body.accept !== "boolean") return undefined;
+  // A refused answer may carry a query whose signature didn't hold: nothing in it is vouched for.
+  if (!userId || typeof body.accept !== "boolean" || refusalCode(returned)) return undefined;
   const query = new URLSearchParams(text(body.oauth_query) ?? "");
   const event: NewActivityEvent = {
     type: body.accept ? "consent_granted" : "consent_denied",
@@ -297,7 +300,7 @@ function consentEvent(ctx: GenericEndpointContext, _database: Executor, returned
     clientId: query.get("client_id"),
     resources: query.getAll("resource"),
     scopes: body.accept ? words(body.scope ?? query.get("scope")) : words(query.get("scope")),
-    outcome: refusalCode(returned) ?? "ok",
+    outcome: "ok",
     ...requestOf(ctx),
   };
   return () => event;

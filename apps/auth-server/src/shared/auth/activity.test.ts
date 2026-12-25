@@ -294,6 +294,29 @@ describe("activity log", () => {
     ]);
   });
 
+  it("records no revocation it can't vouch for, and no consent the server refused", async () => {
+    await signIn(person);
+    const tokens = await tokensFor({}, "openid offline_access");
+    await h.sql("delete from activity_events");
+    const forged = `e30.${Buffer.from(JSON.stringify({ sub: personId, client_id: "x" })).toString("base64url")}.sig`;
+    const revoke = (token: string, client: Credentials) =>
+      person.request("POST", "/api/auth/oauth2/revoke", {
+        form: { token },
+        headers: { authorization: basic(client) },
+      });
+    // A made-up JWT, someone else's token, and a client that can't authenticate.
+    await revoke(forged, as("Agent"));
+    await revoke(tokens.refresh_token ?? "", as("Service"));
+    await revoke(tokens.refresh_token ?? "", { clientId: as("Agent").clientId, secret: "wrong" });
+    // A consent answer with a query whose signature doesn't hold.
+    await person.request("POST", "/api/auth/oauth2/consent", {
+      json: { accept: false, oauth_query: `client_id=${as("Service").clientId}&scope=tools&sig=x` },
+    });
+    expect(
+      (await events()).filter((event) => event.type !== "sign_in" && event.type !== "sign_out"),
+    ).toEqual([]);
+  });
+
   it("doesn't record a refusal that says nothing about access", async () => {
     await h.browser("192.0.2.10").request("POST", "/api/auth/oauth2/token", {
       form: { grant_type: "client_credentials", scope: "tools" },

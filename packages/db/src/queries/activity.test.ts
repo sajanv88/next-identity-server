@@ -115,6 +115,28 @@ describe("activity", () => {
     expect(row?.userAgent).toHaveLength(256);
   });
 
+  it("keeps an event whose fields hold control characters, without them", async () => {
+    const fresh = await createTestDb();
+    await recordActivity(fresh, [
+      {
+        type: "token_refused",
+        clientId: "app\u0000id",
+        scopes: ["read\u0000", "\u0000"],
+        resources: ["https://api\u0000.example.com"],
+        outcome: "invalid_scope\u0000",
+        detail: "refresh\u001ftoken",
+      },
+    ]);
+    const [row] = await listActivity(fresh, {}, { limit: 1 });
+    expect(row).toMatchObject({
+      clientId: "appid",
+      scopes: ["read"],
+      resources: ["https://api.example.com"],
+      outcome: "invalid_scope",
+      detail: "refreshtoken",
+    });
+  });
+
   it("deletes what's older than the cutoff, in batches", async () => {
     const fresh = await createTestDb();
     await recordActivity(
