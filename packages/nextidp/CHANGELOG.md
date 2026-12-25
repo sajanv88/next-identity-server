@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `organizations.directory(id)`, `directoryToken(id)` and `revokeDirectoryToken(id)` with the new `ORGANIZATION_SCOPES.directory` (`organizations:directory`), and the groups its directory pushed, `groups(id)`, `groupMembers(id, groupId)` and `accountGroups(id, userId)`, with `organizations:accounts`. New types `DirectorySync`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.
+
 ## 0.8.1
 
 - Security: a sign-in's `returnTo` is checked again after it's normalised, so it always stays on this app.

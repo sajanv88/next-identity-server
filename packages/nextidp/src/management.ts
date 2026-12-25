@@ -3,7 +3,8 @@
 // sign-out, a disable or an enable, each of which waits for an admin's approval: the answer
 // is a request to check back on, not something done. Its `organizations` group is the
 // organization API, for the platform's own client: organizations, their domains, and the
-// accounts they manage, which act at once. The service's own token (client credentials) is
+// accounts they manage, which act at once, their directory sync tokens and the groups their
+// directories pushed. The service's own token (client credentials) is
 // asked for per scope, kept, and renewed once if the API refuses it.
 import { type IdpOptions, resolveServiceConfig } from "./config.js";
 import { IdpError, isIdpError } from "./errors.js";
@@ -19,11 +20,13 @@ export const MANAGEMENT_SCOPES = {
 
 /**
  * The organization API's scopes (ORGANIZATION_API=true), for the client an admin chose as the
- * platform: changing organizations and their domains, and acting on their managed accounts.
+ * platform: changing organizations and their domains, acting on their managed accounts (and
+ * reading their directory groups), and their directory sync tokens (with SCIM=true there).
  */
 export const ORGANIZATION_SCOPES = {
   manage: "organizations:manage",
   accounts: "organizations:accounts",
+  directory: "organizations:directory",
 } as const;
 
 /** Where the API is on the auth server, after its issuer. */
@@ -149,6 +152,46 @@ export type OrganizationAccountPage = {
   total: number;
 };
 
+/** An organization's directory sync: where its identity provider sends, and the token in force. */
+export type DirectorySync = {
+  /** The SCIM base URL to give the identity provider (Okta, Entra ID). */
+  url: string;
+  /** The token in force, never the token itself; null when there's none. */
+  token: { createdAt: string; expiresAt: string; lastUsedAt: string | null } | null;
+};
+
+/** A new directory sync token, shown once: give it to the identity provider. */
+export type DirectoryToken = { url: string; token: string; expiresAt: string };
+
+/** A group an organization's directory pushed over SCIM, to map to the platform's own roles. */
+export type DirectoryGroup = {
+  id: string;
+  name: string;
+  /** The identity provider's own id for it, when it sent one. */
+  externalId: string | null;
+  /** How many members the directory pushed; the members listed are the managed ones only. */
+  members: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** One page of an organization's directory groups, by name, 50 a page. */
+export type DirectoryGroupPage = {
+  groups: DirectoryGroup[];
+  page: number;
+  pageCount: number;
+  total: number;
+};
+
+/** A directory group and one page of its members, as the account list shows accounts. */
+export type DirectoryGroupMembers = {
+  group: DirectoryGroup;
+  accounts: ManagedUser[];
+  page: number;
+  pageCount: number;
+  total: number;
+};
+
 /**
  * Who in the platform asked, sent as X-Acting-User and recorded beside the change; the auth
  * server trusts it for nothing else. Up to 200 characters, no line breaks.
@@ -244,6 +287,25 @@ export type Organizations = {
   enable(id: string, userId: string, options?: ActingAs): Promise<ManagedUser>;
   /** Turns the account's two-factor off, so it sets it up again. */
   resetTwoFactor(id: string, userId: string, options?: ActingAs): Promise<ManagedUser>;
+  /**
+   * Its directory sync: the SCIM URL and the token in force. Needs the directory scope.
+   * Undefined when there's no such organization, or directory sync is off on the auth server.
+   */
+  directory(id: string): Promise<DirectorySync | undefined>;
+  /** Makes its directory sync token, or replaces it: the one before stops at once. */
+  directoryToken(id: string, options?: ActingAs): Promise<DirectoryToken>;
+  /** Revokes its directory sync token; false when there was none. */
+  revokeDirectoryToken(id: string, options?: ActingAs): Promise<boolean>;
+  /** The groups its directory pushed, by name, 50 a page. Needs the accounts scope. */
+  groups(id: string, options?: { page?: number | undefined }): Promise<DirectoryGroupPage>;
+  /** A group and its managed members, 50 a page; undefined when it has no such group. */
+  groupMembers(
+    id: string,
+    groupId: string,
+    options?: { page?: number | undefined },
+  ): Promise<DirectoryGroupMembers | undefined>;
+  /** The groups an account it manages is in; undefined when it manages no such account. */
+  accountGroups(id: string, userId: string): Promise<DirectoryGroup[] | undefined>;
 };
 
 export type Management = {
@@ -530,6 +592,47 @@ export function management(
     enable: (id, userId, options) => account(id, "enable", { userId }, options),
 
     resetTwoFactor: (id, userId, options) => account(id, "reset-two-factor", { userId }, options),
+
+    directory: (id) => read<DirectorySync>(ORGANIZATION_SCOPES.directory, at(id, "/scim")),
+
+    directoryToken: (id, options) =>
+      change<DirectoryToken>(ORGANIZATION_SCOPES.directory, at(id, "/scim/token"), {}, options),
+
+    revokeDirectoryToken: async (id, options) =>
+      (
+        await change<{ revoked: boolean }>(
+          ORGANIZATION_SCOPES.directory,
+          at(id, "/scim/token/revoke"),
+          {},
+          options,
+        )
+      ).revoked,
+
+    async groups(id, options = {}) {
+      const query = options.page === undefined ? "" : `?page=${options.page}`;
+      const page = await read<DirectoryGroupPage>(
+        ORGANIZATION_SCOPES.accounts,
+        at(id, `/groups${query}`),
+      );
+      if (!page) throw new ManagementError("not_found", "There's no such organization.", 404);
+      return page;
+    },
+
+    groupMembers(id, groupId, options = {}) {
+      const query = options.page === undefined ? "" : `?page=${options.page}`;
+      return read<DirectoryGroupMembers>(
+        ORGANIZATION_SCOPES.accounts,
+        at(id, `/groups/${encodeURIComponent(groupId)}/members${query}`),
+      );
+    },
+
+    async accountGroups(id, userId) {
+      const data = await read<{ groups: DirectoryGroup[] }>(
+        ORGANIZATION_SCOPES.accounts,
+        at(id, `/accounts/${encodeURIComponent(userId)}/groups`),
+      );
+      return data?.groups;
+    },
   };
 
   return {

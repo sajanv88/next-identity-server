@@ -75,6 +75,17 @@ const acme = (overrides: Partial<Organization> = {}): Organization => ({
   ...overrides,
 });
 
+const SCIM_URL = `${ISSUER}/api/auth/scim/v2`;
+const GROUP_ID = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a99";
+const engineering = {
+  id: GROUP_ID,
+  name: "Engineering",
+  externalId: "ext-engineering",
+  members: 3,
+  createdAt: "2026-12-24T10:00:00.000Z",
+  updatedAt: "2026-12-24T10:00:00.000Z",
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -117,6 +128,19 @@ async function fakeManagement(request: Request): Promise<Response> {
     }
     if (path.endsWith("/accounts")) {
       return json({ accounts: [account], page: 1, pageCount: 1, total: 1 });
+    }
+    if (path.endsWith("/scim/token/revoke")) return json({ revoked: true });
+    if (path.endsWith("/scim/token")) {
+      return json({ url: SCIM_URL, token: "scim_x", expiresAt: "2027-12-26T10:00:00.000Z" }, 201);
+    }
+    if (path.endsWith("/scim")) return json({ url: SCIM_URL, token: null });
+    if (path.endsWith("/members")) {
+      return json({ group: engineering, accounts: [account], page: 1, pageCount: 1, total: 1 });
+    }
+    if (path.endsWith("/groups")) {
+      return path.includes("/accounts/")
+        ? json({ groups: [engineering] })
+        : json({ groups: [engineering], page: 1, pageCount: 1, total: 1 });
     }
     if (path.includes("/accounts")) return json({ account });
     return json({ organization: acme() });
@@ -441,5 +465,52 @@ describe("management's organizations", () => {
       await failure(organizations.signOut(ORG_ID, USER_ID, { actingUser: "ada\r\nx-evil: 1" })),
     ).toMatchObject({ code: "misconfigured" });
     expect(calls.at(-1)?.path).toBe(`/organizations/${ORG_ID}/accounts/enable`);
+  });
+
+  it("reads and changes an organization's directory sync, with the directory scope", async () => {
+    const { organizations } = management(settings);
+    expect(await organizations.directory(ORG_ID)).toEqual({ url: SCIM_URL, token: null });
+    expect(await organizations.directoryToken(ORG_ID, { actingUser: "platform-user-7" })).toEqual({
+      url: SCIM_URL,
+      token: "scim_x",
+      expiresAt: "2027-12-26T10:00:00.000Z",
+    });
+    expect(await organizations.revokeDirectoryToken(ORG_ID)).toBe(true);
+    expect(calls.map((call) => [call.method, call.path, call.actingUser])).toEqual([
+      ["GET", `/organizations/${ORG_ID}/scim`, null],
+      ["POST", `/organizations/${ORG_ID}/scim/token`, "platform-user-7"],
+      ["POST", `/organizations/${ORG_ID}/scim/token/revoke`, null],
+    ]);
+    expect(tokenRequests().map((form) => form.get("scope"))).toEqual([
+      ORGANIZATION_SCOPES.directory,
+    ]);
+    answers.set(`/organizations/${ORG_ID}/scim`, [{ status: 404, body: { error: "not_found" } }]);
+    expect(await organizations.directory(ORG_ID)).toBeUndefined();
+  });
+
+  it("reads the groups its directory pushed, with the accounts scope", async () => {
+    const { organizations } = management(settings);
+    const page = await organizations.groups(ORG_ID, { page: 2 });
+    expect(page.groups[0]).toEqual(engineering);
+    expect(calls[0]).toMatchObject({ path: `/organizations/${ORG_ID}/groups` });
+    expect(calls[0]?.query.get("page")).toBe("2");
+    const members = await organizations.groupMembers(ORG_ID, GROUP_ID);
+    expect(members?.accounts[0]?.email).toBe("ada@acme.example");
+    expect(await organizations.accountGroups(ORG_ID, USER_ID)).toEqual([engineering]);
+    expect(calls.slice(1).map((call) => call.path)).toEqual([
+      `/organizations/${ORG_ID}/groups/${GROUP_ID}/members`,
+      `/organizations/${ORG_ID}/accounts/${USER_ID}/groups`,
+    ]);
+    expect(tokenRequests().map((form) => form.get("scope"))).toEqual([
+      ORGANIZATION_SCOPES.accounts,
+    ]);
+
+    const missing = { status: 404, body: { error: "not_found" } };
+    answers.set(`/organizations/${ORG_ID}/groups/${GROUP_ID}/members`, [missing]);
+    expect(await organizations.groupMembers(ORG_ID, GROUP_ID)).toBeUndefined();
+    answers.set(`/organizations/${ORG_ID}/accounts/${USER_ID}/groups`, [missing]);
+    expect(await organizations.accountGroups(ORG_ID, USER_ID)).toBeUndefined();
+    answers.set(`/organizations/${ORG_ID}/groups`, [missing]);
+    expect(await failure(organizations.groups(ORG_ID))).toMatchObject({ refusal: "not_found" });
   });
 });
