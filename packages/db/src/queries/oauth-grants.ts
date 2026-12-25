@@ -5,6 +5,7 @@ import { oauthClients } from "../schema/oauth-clients";
 import { oauthConsents } from "../schema/oauth-consents";
 import { oauthRefreshTokens } from "../schema/oauth-refresh-tokens";
 import { users } from "../schema/users";
+import { deleteAuthorizationCodes } from "./oauth-tokens";
 
 // Who holds access to which app. A person has access to an app while it holds their consent
 // (it can sign them in again without asking) or a refresh token that still works (it can get
@@ -188,8 +189,9 @@ export async function listUserGrants(
 }
 
 /**
- * Takes a person's access away from one app: its consent goes, so it must ask again, and its
- * stored tokens for them are revoked the way the plugin marks them. Returns whether it had any.
+ * Takes a person's access away from one app: its consent goes, so it must ask again, its stored
+ * tokens for them are revoked the way the plugin marks them, and a code it hasn't exchanged yet
+ * is deleted. Returns whether it had a consent or a token.
  */
 export async function removeUserGrant(
   db: Executor,
@@ -223,6 +225,7 @@ export async function removeUserGrant(
           isNull(oauthAccessTokens.revoked),
         ),
       );
+    await deleteAuthorizationCodes(tx, userId, clientId);
     return consents.length > 0 || refresh.length > 0;
   });
 }

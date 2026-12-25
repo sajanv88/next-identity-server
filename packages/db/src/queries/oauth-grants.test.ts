@@ -4,6 +4,7 @@ import { oauthClients } from "../schema/oauth-clients";
 import { oauthConsents } from "../schema/oauth-consents";
 import { oauthRefreshTokens } from "../schema/oauth-refresh-tokens";
 import { users } from "../schema/users";
+import { verifications } from "../schema/verifications";
 import { createTestDb } from "../testing/pglite";
 import {
   countClientGrants,
@@ -106,6 +107,20 @@ describe("OAuth grants", () => {
   });
 
   it("removes one person's access to one app, and only that", async () => {
+    const code = (user: string, clientId: string) =>
+      JSON.stringify({
+        type: "authorization_code",
+        query: { client_id: clientId, scope: "openid" },
+        sessionId: "s",
+        userId: id[user] ?? "",
+      });
+    await db.insert(verifications).values([
+      { identifier: "code-ada-claude", value: code("ada", "claude"), expiresAt: later },
+      { identifier: "code-ada-web", value: code("ada", "web"), expiresAt: later },
+      { identifier: "code-cy-claude", value: code("cy", "claude"), expiresAt: later },
+      { identifier: "reset-password", value: id.ada ?? "", expiresAt: later },
+    ]);
+
     expect(await removeUserGrant(db, id.ada ?? "", "claude", now)).toBe(true);
     expect((await listUserGrants(db, id.ada ?? "", now)).map((grant) => grant.clientId)).toEqual([
       "web",
@@ -122,6 +137,13 @@ describe("OAuth grants", () => {
     const [opaque] = await db.query.oauthAccessTokens.findMany({ columns: { revoked: true } });
     expect(opaque?.revoked).toEqual(now);
     expect(await countClientGrants(db, "claude", now)).toBe(2);
+    // The code it hadn't exchanged yet is gone too, and nothing else.
+    const left = await db.query.verifications.findMany({ columns: { identifier: true } });
+    expect(left.map((row) => row.identifier).sort()).toEqual([
+      "code-ada-web",
+      "code-cy-claude",
+      "reset-password",
+    ]);
     expect(await removeUserGrant(db, id.ada ?? "", "claude", now)).toBe(false);
   });
 });
