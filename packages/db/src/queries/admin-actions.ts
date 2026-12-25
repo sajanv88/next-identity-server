@@ -80,7 +80,7 @@ export async function latestAdminAction(
 ): Promise<
   | Pick<
       AdminAction,
-      "actorUserId" | "actorClientId" | "organizationId" | "byDirectory" | "createdAt"
+      "actorUserId" | "actorClientId" | "organizationId" | "byDirectory" | "detail" | "createdAt"
     >
   | undefined
 > {
@@ -90,6 +90,7 @@ export async function latestAdminAction(
       actorClientId: adminActions.actorClientId,
       organizationId: adminActions.organizationId,
       byDirectory: adminActions.byDirectory,
+      detail: adminActions.detail,
       createdAt: adminActions.createdAt,
     })
     .from(adminActions)

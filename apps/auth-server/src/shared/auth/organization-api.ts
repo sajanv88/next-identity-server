@@ -224,15 +224,20 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   /**
    * Whether the disable in force is this organization's: the latest one recorded, made by the
-   * platform. Its directory's disable is the directory's to lift. Once the directory has turned
-   * the account on again, a timed disable it put back is whoever's made it.
+   * platform. A directory's disable is the directory's to lift, unless the directory has turned
+   * the account on again and put back the timed disable it found: that one is whoever made it.
    */
-  async function disabledBy(organizationId: string, userId: string): Promise<boolean> {
-    if (await directoryHasAccountOff(database, userId)) return false;
-    const disabled = await latestAdminAction(database, userId, "user.disable", {
+  async function disabledBy(organizationId: string, user: UserDetail): Promise<boolean> {
+    if (await directoryHasAccountOff(database, user.id)) return false;
+    const latest = await latestAdminAction(database, user.id, "user.disable");
+    if (!latest) return false;
+    if (!latest.byDirectory) return latest.organizationId === organizationId;
+    const putBack = latest.detail !== null && user.banExpires?.toISOString() === latest.detail;
+    if (!putBack) return false;
+    const before = await latestAdminAction(database, user.id, "user.disable", {
       exceptDirectory: true,
     });
-    return disabled?.organizationId === organizationId;
+    return before?.organizationId === organizationId;
   }
 
   /** One of the platform's organizations; any other is as good as none. */
@@ -691,10 +696,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const input = parse(DisableSchema, ctx.body);
           const user = await managedAccount(organization.id, input.userId);
           // A disable someone else made stays as it is: this one would shorten or replace it.
-          if (
-            userStatus(user) === "disabled" &&
-            !(await disabledBy(organization.id, input.userId))
-          ) {
+          if (userStatus(user) === "disabled" && !(await disabledBy(organization.id, user))) {
             throw refuse(
               "CONFLICT",
               "disabled_elsewhere",
@@ -749,7 +751,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             throw refuse("CONFLICT", "not_disabled", "The account isn't disabled.");
           }
           // Only a disable this organization made: an admin's, or another service's, stays.
-          if (!(await disabledBy(organization.id, userId))) {
+          if (!(await disabledBy(organization.id, user))) {
             throw refuse(
               "CONFLICT",
               "disabled_elsewhere",

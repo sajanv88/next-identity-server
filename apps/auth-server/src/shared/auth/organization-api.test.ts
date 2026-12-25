@@ -469,18 +469,33 @@ describe("organization API", () => {
       "insert into admin_actions (action, target_user_id, organization_id, actor_client_id) values ('user.disable', $1, $2, 'platform')",
       [ada, acme],
     );
-    await h.sql("update users set directory_off = true where id = $1", [ada]);
+    const until = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await h.sql("update users set directory_off = true, ban_expires = null where id = $1", [ada]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory, detail) values ('user.disable', $1, $2, true, $3)",
+      [ada, acme, until.toISOString()],
+    );
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    // Once the directory turns it on again, the timed disable it put back is the platform's.
+    await h.sql("update users set directory_off = false, ban_expires = $2 where id = $1", [
+      ada,
+      until,
+    ]);
+    expect((await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).status).toBe(
+      200,
+    );
+
+    // A directory's disable whose hold was cleared (its organization lost the domain) isn't the
+    // platform's to lift, whatever the platform once disabled and lifted.
+    await h.sql("update users set banned = true, ban_expires = null where id = $1", [ada]);
     await h.sql(
       "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
       [ada, acme],
     );
     expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
       { status: 409, body: { error: "disabled_elsewhere" } },
-    );
-    // Once the directory turns it on again, the disable it put back is the platform's to lift.
-    await h.sql("update users set directory_off = false where id = $1", [ada]);
-    expect((await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).status).toBe(
-      200,
     );
     await h.sql("update users set banned = false where id = $1", [ada]);
 
