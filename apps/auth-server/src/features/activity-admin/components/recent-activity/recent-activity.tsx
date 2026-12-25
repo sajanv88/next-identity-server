@@ -56,7 +56,6 @@ async function RecentRows({ of, returnTo }: { of: Of; returnTo: Route }) {
   );
 }
 
-/** The latest events about a person or an app, streamed in, on its admin page at `returnTo`. */
 export function RecentActivity({ of, returnTo }: { of: Of; returnTo: Route }) {
   const person = "userId" in of;
   return (

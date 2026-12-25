@@ -10,9 +10,6 @@ import { oauthClients } from "../schema/oauth-clients";
 import { ssoProviders } from "../schema/sso-providers";
 import { users } from "../schema/users";
 
-// The activity log: sign-ins and tokens, for admins. Rows are only added, and deleted once
-// they're older than the retention.
-
 export const ACTIVITY_EVENT_TYPES: readonly ActivityEventType[] = activityEventType.enumValues;
 
 export type NewActivityEvent = {
@@ -101,7 +98,6 @@ function where(filter: ActivityFilter): SQL | undefined {
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
 
-/** Newest first, with the person's and the app's names where they still exist. */
 export async function listActivity(
   db: Executor,
   filter: ActivityFilter,
@@ -159,7 +155,6 @@ export async function deleteActivityBefore(
   return deleted.length;
 }
 
-/** The organization a company identity provider signs people in for. */
 export async function ssoProviderOrganization(
   db: Executor,
   providerId: string,
