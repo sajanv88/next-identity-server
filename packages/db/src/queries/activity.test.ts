@@ -167,6 +167,7 @@ describe("activity", () => {
       sessionId: null,
       scopes: ["openid"],
       resources: [],
+      revoked: null,
     });
     expect(await storedAccessToken(db, "other")).toBeUndefined();
   });

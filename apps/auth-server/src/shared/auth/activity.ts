@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { GenericEndpointContext } from "@better-auth/core";
+import { stripAccessTokenAuthorizationScheme } from "@better-auth/core/oauth2";
 import { getIP } from "@better-auth/core/utils/ip";
 import {
   deleteActivityBefore,
@@ -169,39 +170,79 @@ async function organizationOfSession(database: Executor, sessionId: string | und
   return sessionId ? (await sessionEvidence(database, sessionId))?.ssoOrganizationId : undefined;
 }
 
-/**
- * The person a refresh token belongs to, read before the token endpoint runs: when a revoked
- * one comes back, the plugin deletes its whole family before an after hook could look.
- */
-function refreshTokenOwners(database: Executor) {
-  const owners = new Map<string, { userId: string; at: number }>();
+/** What a before hook read for the after hook of the same request, by the token's hash. */
+function remembered<T>() {
+  const entries = new Map<string, { value: T; at: number }>();
   return {
-    async remember(token: string) {
-      const key = storedValue(token);
-      const owner = await storedRefreshToken(database, key).catch(() => undefined);
-      if (!owner) return;
-      if (owners.size > 1000) {
+    set(key: string, value: T) {
+      if (entries.size > 1000) {
         const stale = Date.now() - 60_000;
-        for (const [entry, { at }] of owners) if (at < stale) owners.delete(entry);
+        for (const [entry, { at }] of entries) if (at < stale) entries.delete(entry);
       }
-      owners.set(key, { userId: owner.userId, at: Date.now() });
+      entries.set(key, { value, at: Date.now() });
     },
-    take(token: string): string | undefined {
-      const key = storedValue(token);
-      const owner = owners.get(key);
-      owners.delete(key);
-      return owner?.userId;
+    take(key: string): T | undefined {
+      const entry = entries.get(key);
+      entries.delete(key);
+      return entry?.value;
     },
   };
 }
 
-type RefreshTokenOwners = ReturnType<typeof refreshTokenOwners>;
+type RevokeTarget = { kind: "access" | "refresh"; userId: string | null; clientId: string };
+
+/**
+ * Read before the endpoints run. A refresh token's person: when a revoked one comes back, the
+ * plugin deletes its whole family before an after hook could look. A token about to be revoked:
+ * the plugin deletes an opaque access token, and answers 200 when it revoked nothing.
+ */
+function beforeEndpoints(database: Executor) {
+  const refreshOwners = remembered<string>();
+  const revokeTargets = remembered<RevokeTarget>();
+  return {
+    refreshOwners,
+    revokeTargets,
+    async rememberRefresh(token: string) {
+      const key = storedValue(token);
+      const owner = await storedRefreshToken(database, key).catch(() => undefined);
+      if (owner) refreshOwners.set(key, owner.userId);
+    },
+    async rememberRevoke(token: string) {
+      const key = storedValue(token);
+      const access = await storedAccessToken(database, key).catch(() => undefined);
+      if (access && !access.revoked) {
+        revokeTargets.set(key, {
+          kind: "access",
+          userId: access.userId,
+          clientId: access.clientId,
+        });
+        return;
+      }
+      const refresh = await storedRefreshToken(database, key).catch(() => undefined);
+      if (refresh && !refresh.revoked) {
+        revokeTargets.set(key, {
+          kind: "refresh",
+          userId: refresh.userId,
+          clientId: refresh.clientId,
+        });
+      }
+    },
+  };
+}
+
+type Memory = ReturnType<typeof beforeEndpoints>;
+
+/** The token a revocation names, as the plugin reads it: without an authorization scheme. */
+const revokedToken = (body: unknown) => {
+  const token = text((body as Record<string, unknown> | undefined)?.token);
+  return token ? stripAccessTokenAuthorizationScheme(token) : undefined;
+};
 
 function tokenEvent(
   ctx: GenericEndpointContext,
   database: Executor,
   returned: unknown,
-  owners: RefreshTokenOwners,
+  memory: Memory,
 ) {
   const body = (ctx.body ?? {}) as Record<string, unknown>;
   const grant = GRANTS[String(body.grant_type)] ?? "other";
@@ -210,7 +251,9 @@ function tokenEvent(
   const userinfo = `${ctx.context.baseURL}/oauth2/userinfo`;
 
   const refreshToken = grant === "refresh_token" ? text(body.refresh_token) : undefined;
-  const refreshOwner = refreshToken ? owners.take(refreshToken) : undefined;
+  const refreshOwner = refreshToken
+    ? memory.refreshOwners.take(storedValue(refreshToken))
+    : undefined;
   if (refusal) {
     if (!RECORDED_REFUSALS.has(refusal)) return undefined;
     return async (): Promise<Pending> => {
@@ -265,24 +308,32 @@ function tokenEvent(
   };
 }
 
-function revokeEvent(ctx: GenericEndpointContext, database: Executor, returned: unknown) {
-  const token = text((ctx.body as Record<string, unknown> | undefined)?.token);
+function revokeEvent(
+  ctx: GenericEndpointContext,
+  database: Executor,
+  returned: unknown,
+  memory: Memory,
+) {
+  const token = revokedToken(ctx.body);
   if (!token) return undefined;
-  // Only what the endpoint accepted, and only a token this server stored for the client that
-  // asked: anything else (a JWT, which can't be revoked, or someone else's token) proves nothing.
-  if (refusalCode(returned)) return undefined;
+  const key = storedValue(token);
+  const target = memory.revokeTargets.take(key);
+  if (!target || refusalCode(returned)) return undefined;
   const request = requestOf(ctx);
-  const clientId = requestedClientId(ctx);
+  // Recorded only if the token was usable before and isn't now: the plugin changes it only for
+  // the client it belongs to, so nothing else this request says needs believing.
   return async (): Promise<Pending> => {
-    const value = storedValue(token);
-    const owner =
-      (await storedAccessToken(database, value)) ?? (await storedRefreshToken(database, value));
-    if (!owner || owner.clientId !== clientId) return undefined;
+    const now =
+      target.kind === "access"
+        ? await storedAccessToken(database, key)
+        : await storedRefreshToken(database, key);
+    if (now && !now.revoked) return undefined;
     return {
       type: "token_revoked",
-      userId: owner.userId,
-      clientId: owner.clientId,
+      userId: target.userId,
+      clientId: target.clientId,
       outcome: "ok",
+      detail: target.kind,
       ...request,
     };
   };
@@ -326,17 +377,17 @@ function signInFailure(ctx: GenericEndpointContext, database: Executor, returned
 
 /** Records consent, tokens, revocations and failed sign-ins. */
 export function activityRecording(database: Executor, log: ActivityLog): BetterAuthPlugin {
-  const owners = refreshTokenOwners(database);
+  const memory = beforeEndpoints(database);
   const record = (
     event: (
       ctx: GenericEndpointContext,
       database: Executor,
       returned: unknown,
-      owners: RefreshTokenOwners,
+      memory: Memory,
     ) => (() => Pending | Promise<Pending>) | undefined,
   ) =>
     createAuthMiddleware(async (ctx) => {
-      const build = event(ctx, database, ctx.context.returned, owners);
+      const build = event(ctx, database, ctx.context.returned, memory);
       if (build) log.record(build);
     });
   return {
@@ -348,7 +399,14 @@ export function activityRecording(database: Executor, log: ActivityLog): BetterA
           handler: createAuthMiddleware(async (ctx) => {
             const body = (ctx.body ?? {}) as Record<string, unknown>;
             const token = text(body.refresh_token);
-            if (body.grant_type === "refresh_token" && token) await owners.remember(token);
+            if (body.grant_type === "refresh_token" && token) await memory.rememberRefresh(token);
+          }),
+        },
+        {
+          matcher: (ctx) => ctx.path === "/oauth2/revoke",
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = revokedToken(ctx.body);
+            if (token) await memory.rememberRevoke(token);
           }),
         },
       ],

@@ -82,6 +82,7 @@ export type StoredAccessToken = {
   sessionId: string | null;
   scopes: string[];
   resources: string[];
+  revoked: Date | null;
 };
 
 /** An opaque access token, by the value the plugin stores (its hash). */
@@ -96,6 +97,7 @@ export async function storedAccessToken(
       sessionId: oauthAccessTokens.sessionId,
       scopes: oauthAccessTokens.scopes,
       resources: oauthAccessTokens.resources,
+      revoked: oauthAccessTokens.revoked,
     })
     .from(oauthAccessTokens)
     .where(eq(oauthAccessTokens.token, storedToken));
@@ -106,12 +108,15 @@ export async function storedAccessToken(
 export async function storedRefreshToken(
   db: Executor,
   storedToken: string,
-): Promise<{ userId: string; clientId: string; sessionId: string | null } | undefined> {
+): Promise<
+  { userId: string; clientId: string; sessionId: string | null; revoked: Date | null } | undefined
+> {
   const [row] = await db
     .select({
       userId: oauthRefreshTokens.userId,
       clientId: oauthRefreshTokens.clientId,
       sessionId: oauthRefreshTokens.sessionId,
+      revoked: oauthRefreshTokens.revoked,
     })
     .from(oauthRefreshTokens)
     .where(eq(oauthRefreshTokens.token, storedToken));

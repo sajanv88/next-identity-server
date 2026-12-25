@@ -317,6 +317,31 @@ describe("activity log", () => {
     ).toEqual([]);
   });
 
+  it("records revoking an opaque access token, sent with or without a scheme", async () => {
+    await signIn(person);
+    const first = await tokensFor({}, "openid");
+    const second = await tokensFor({}, "openid");
+    await h.sql("delete from activity_events");
+    const revoke = (token: string) =>
+      person.request("POST", "/api/auth/oauth2/revoke", {
+        form: { token, token_type_hint: "access_token" },
+        headers: { authorization: basic(as("Agent")) },
+      });
+    await revoke(first.access_token);
+    await revoke(`Bearer ${second.access_token}`);
+    // Again: nothing left to revoke.
+    await revoke(first.access_token);
+    const revoked = (await events()).filter((event) => event.type === "token_revoked");
+    expect(revoked).toEqual([
+      expect.objectContaining({
+        user_id: personId,
+        client_id: as("Agent").clientId,
+        detail: "access",
+      }),
+      expect.objectContaining({ user_id: personId, detail: "access" }),
+    ]);
+  });
+
   it("doesn't record a refusal that says nothing about access", async () => {
     await h.browser("192.0.2.10").request("POST", "/api/auth/oauth2/token", {
       form: { grant_type: "client_credentials", scope: "tools" },
