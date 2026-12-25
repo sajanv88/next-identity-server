@@ -37,9 +37,9 @@ const clip = (value: string | null | undefined, length: number) =>
 
 // Parts of a refused request are what the caller sent: kept short and few.
 const list = (values: readonly string[] | undefined) =>
-  [...new Set((values ?? []).map((value) => value.replace(CONTROL, "").slice(0, 512)))]
+  [...new Set((values ?? []).map((value) => value.replace(CONTROL, "").slice(0, 256)))]
     .filter(Boolean)
-    .slice(0, 20);
+    .slice(0, 10);
 
 const uuidOrNull = (value: string | null | undefined) => (value && UUID.test(value) ? value : null);
 

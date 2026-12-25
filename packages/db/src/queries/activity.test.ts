@@ -109,8 +109,8 @@ describe("activity", () => {
     ]);
     const [row] = await listActivity(fresh, {}, { limit: 1 });
     expect(row?.clientId).toHaveLength(2048);
-    expect(row?.scopes).toHaveLength(20);
-    expect(row?.resources[0]).toHaveLength(512);
+    expect(row?.scopes).toHaveLength(10);
+    expect(row?.resources[0]).toHaveLength(256);
     expect(row?.userId).toBeNull();
     expect(row?.userAgent).toHaveLength(256);
   });

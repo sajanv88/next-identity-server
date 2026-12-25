@@ -170,4 +170,13 @@ describe("the export", () => {
     );
     expect(sheet).toContain('<autoFilter ref="A1:K2"/>');
   });
+
+  it("cuts a long cell short", () => {
+    const long = toActivityItem(row({ clientId: "c".repeat(2000), scopes: ["s".repeat(256)] }));
+    const sheet = strFromU8(
+      unzipSync(activitySheet([long]))["xl/worksheets/sheet1.xml"] ?? new Uint8Array(),
+    );
+    expect(sheet).toContain(`${"c".repeat(299)}…`);
+    expect(sheet).not.toContain("c".repeat(300));
+  });
 });

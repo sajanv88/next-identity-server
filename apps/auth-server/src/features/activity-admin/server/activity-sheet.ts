@@ -56,13 +56,17 @@ function column(index: number): string {
   return name;
 }
 
+// Every cell is cut to this, so 10,000 rows stay a sheet of a few megabytes.
+const CELL_LIMIT = 300;
+
 // Excel counts days from 30 December 1899.
 const serial = (date: Date) => date.getTime() / 86_400_000 + 25_569;
 
 function cell(ref: string, value: Cell): string {
   if ("date" in value) return `<c r="${ref}" s="2"><v>${serial(value.date)}</v></c>`;
   const [text, style] = "header" in value ? [value.header, ' s="1"'] : [value.text, ""];
-  return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(text)}</t></is></c>`;
+  const shown = text.length > CELL_LIMIT ? `${text.slice(0, CELL_LIMIT - 1)}…` : text;
+  return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xml(shown)}</t></is></c>`;
 }
 
 function sheet(items: ActivityItem[]): string {
