@@ -1,14 +1,15 @@
 @use "abstracts" as a;
 
+// Five columns, each stacking what it says, so the table fits the admin area at 1280 pixels.
 .activity-table {
-  &__when {
-    white-space: nowrap;
-  }
-
-  &__who {
+  &__stack {
     display: grid;
     gap: a.space(0.5);
-    min-inline-size: 10rem;
+    justify-items: start;
+  }
+
+  &__when {
+    white-space: nowrap;
   }
 
   // A link in a row: underlined, as color alone wouldn't tell it from the text beside it.
@@ -18,27 +19,32 @@
     font-weight: var(--font-weight-medium);
     text-decoration: underline;
     text-underline-offset: 0.2em;
-    overflow-wrap: anywhere;
 
     @include a.focus-ring;
   }
 
+  // Breaks inside a word only when nothing else fits: an email stays whole where it can.
   &__muted {
     color: var(--color-muted-foreground);
     font-size: var(--text-sm);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   &__api {
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
 
-  &__address {
+  &__address,
+  &__code {
+    color: var(--color-muted-foreground);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    white-space: nowrap;
+    font-size: var(--text-xs);
+  }
+
+  &__code {
+    overflow-wrap: anywhere;
   }
 
   &__none {

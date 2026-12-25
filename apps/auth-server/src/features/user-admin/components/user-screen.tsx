@@ -92,7 +92,6 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
         <div className="user-screen__main">
           <UserSessions user={user} name={name} page={sessionsPage} />
           <UserGrants userId={user.id} />
-          <RecentActivity of={{ userId: user.id }} returnTo={userPath(user.id)} />
           {user.isSelf ? null : (
             <>
               <UserManage user={user} name={name} />
@@ -102,6 +101,7 @@ export async function UserScreen({ id, sessionsPage }: { id: string; sessionsPag
         </div>
         <UserHistoryCard userId={user.id} name={name} />
       </div>
+      <RecentActivity of={{ userId: user.id }} returnTo={userPath(user.id)} />
     </div>
   );
 }
