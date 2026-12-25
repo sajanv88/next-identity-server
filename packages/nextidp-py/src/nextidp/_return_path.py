@@ -28,6 +28,9 @@ def safe_path(value: object) -> str | None:
     if f"{url.scheme}://{url.netloc}" != _PLACEHOLDER:
         return None
     path = quote(url.path, safe="/%:@!$&'()*+,;=-._~")
+    # Checked again once normalised: ``/.//host`` and ``/a/..//host`` become ``//host`` here.
+    if path.startswith("//"):
+        return None
     query = f"?{url.query}" if url.query else ""
     fragment = f"#{url.fragment}" if url.fragment else ""
     return f"{path}{query}{fragment}"
