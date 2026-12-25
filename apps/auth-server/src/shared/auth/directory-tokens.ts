@@ -125,18 +125,32 @@ export async function issueDirectoryToken(
     }
   }
   const issued = await api.rotateSCIMManagedCredential({ body: { ...body, connectionId } });
-  // Only the ones made before it: two requests at once then leave the later token working,
-  // rather than each revoking the other's.
-  const earlier = (await activeCredentials(api, organizationId, connectionId)).filter(
-    (credential) => madeBefore(credential, issued.credential),
+  // Every active one but the newest: two requests at once then agree on which stays, rather
+  // than each revoking the other's, and the later of their lists sees both.
+  const active = await activeCredentials(api, organizationId, connectionId);
+  const newest = active.reduce<Credential | undefined>(
+    (kept, credential) => (!kept || madeBefore(kept, credential) ? credential : kept),
+    undefined,
   );
-  await revoke(api, organizationId, connectionId, earlier, actorId);
+  await revoke(
+    api,
+    organizationId,
+    connectionId,
+    active.filter((credential) => credential !== newest),
+    actorId,
+  );
   const now = Date.now();
-  const replaced = earlier.some((credential) => credential.expiresAt.getTime() > now);
+  const replaced = active.some(
+    (credential) =>
+      madeBefore(credential, issued.credential) && credential.expiresAt.getTime() > now,
+  );
   return { token: issued.token, expiresAt: issued.credential.expiresAt, replaced };
 }
 
-function madeBefore(a: Credential, b: Issued["credential"]): boolean {
+function madeBefore(
+  a: Pick<Credential, "createdAt" | "credentialId">,
+  b: Pick<Credential, "createdAt" | "credentialId">,
+): boolean {
   const order = a.createdAt.getTime() - b.createdAt.getTime();
   return order < 0 || (order === 0 && a.credentialId < b.credentialId);
 }

@@ -267,4 +267,54 @@ describe("two tokens made at once", () => {
       ["credential-3", "active"],
     ]);
   });
+
+  it("keeps one token even when the later request's clock is behind", async () => {
+    type Stored = { credentialId: string; status: string; createdAt: Date; expiresAt: Date };
+    const credentials: Stored[] = [
+      {
+        credentialId: "credential-1",
+        status: "active",
+        createdAt: new Date(Date.UTC(2026, 0, 1)),
+        expiresAt: new Date(Date.UTC(2027, 0, 1)),
+      },
+    ];
+    // A replica whose clock is behind makes its token after the first request has listed.
+    const stamps = [Date.UTC(2026, 0, 2, 0, 0, 10), Date.UTC(2026, 0, 2, 0, 0, 5)];
+    let listed: () => void = () => undefined;
+    const firstListed = new Promise<void>((resolve) => {
+      listed = resolve;
+    });
+    let lists = 0;
+    const api: DirectoryApi = {
+      createSCIMManagedConnection: () => Promise.reject(new Error("exists")),
+      listSCIMManagedConnections: async () => ({
+        connections: [{ connectionId: "connection", status: "active" }],
+      }),
+      getSCIMManagedConnection: async () => {
+        const answer = credentials.map((credential) => ({ ...credential, lastUsedAt: null }));
+        if (++lists === 1) listed();
+        return { credentials: answer };
+      },
+      rotateSCIMManagedCredential: async ({ body }) => {
+        const n = credentials.length + 1;
+        const credential = {
+          credentialId: `credential-${n}`,
+          status: "active",
+          createdAt: new Date(stamps[n - 2] ?? 0),
+          expiresAt: body.expiresAt,
+        };
+        credentials.push(credential);
+        return { credential, token: `token-${n}` };
+      },
+      revokeSCIMManagedCredential: async ({ body }) => {
+        const credential = credentials.find((c) => c.credentialId === body.credentialId);
+        if (credential) credential.status = "revoked";
+      },
+    };
+
+    const first = issueDirectoryToken(api, "organization", "user:a");
+    await firstListed;
+    await Promise.all([first, issueDirectoryToken(api, "organization", "user:b")]);
+    expect(credentials.filter((credential) => credential.status === "active")).toHaveLength(1);
+  });
 });
