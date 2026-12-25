@@ -5,6 +5,7 @@ import {
   db,
   type Executor,
   endOrganizationSetupLinks,
+  getOrganization,
   getPlatformClientId,
   listAdminServiceClients,
   listOrganizations,
@@ -13,9 +14,17 @@ import {
   removeOrganizationDomain,
   setPlatformClient,
 } from "@repo/db";
+import {
+  type DirectoryApi,
+  type DirectoryToken,
+  directoryToken,
+  issueDirectoryToken,
+  revokeDirectoryToken,
+} from "@/shared/auth/directory-tokens";
 import type { PlatformClient } from "@/shared/auth/platform-client";
 import { requireAdmin } from "@/shared/auth/session";
-import { ORGANIZATION_SCOPES } from "@/shared/config/management";
+import { env } from "@/shared/config/env";
+import { ORGANIZATION_DIRECTORY_SCOPE, ORGANIZATION_SCOPES } from "@/shared/config/management";
 import { type PageWindow, pageOffset, pageWindow } from "@/shared/validation/paging";
 
 export const ORGANIZATIONS_PATH = "/admin/organizations";
@@ -23,20 +32,33 @@ export const ORGANIZATIONS_PATH = "/admin/organizations";
 /** Organizations a page of the list shows. */
 export const ORGANIZATIONS_PER_PAGE = 10;
 
-export type OrganizationsPage = PageWindow & { organizations: OrganizationSummary[] };
+export type OrganizationsPage = PageWindow & {
+  organizations: OrganizationSummary[];
+  /** With SCIM=true: each one's directory sync token in force, or null. */
+  directory: Map<string, DirectoryToken | null> | undefined;
+};
 
 /**
  * One page of the list, newest first. A page past the end is the last one, so the caller can
  * send the browser there. Checks the admin session itself.
  */
-export async function listOrganizationsForAdmin(page: number): Promise<OrganizationsPage> {
+export async function listOrganizationsForAdmin(
+  page: number,
+  api?: DirectoryApi,
+): Promise<OrganizationsPage> {
   await requireAdmin(ORGANIZATIONS_PATH);
   const window = pageWindow(page, await countOrganizations(db), ORGANIZATIONS_PER_PAGE);
   const organizations = await listOrganizations(db, {
     limit: ORGANIZATIONS_PER_PAGE,
     offset: pageOffset(window),
   });
-  return { ...window, organizations };
+  const directory = api
+    ? await directoryTokens(
+        api,
+        organizations.map((organization) => organization.id),
+      )
+    : undefined;
+  return { ...window, organizations, directory };
 }
 
 /**
@@ -112,9 +134,10 @@ export async function platformView(managementResource: string): Promise<Platform
       clientId: client.clientId,
       name: client.name ?? client.clientId,
       disabled: client.disabled,
-      missingScopes: Object.values(ORGANIZATION_SCOPES).filter(
-        (scope) => !client.scopes?.includes(scope),
-      ),
+      missingScopes: [
+        ...Object.values(ORGANIZATION_SCOPES),
+        ...(env().scim ? [ORGANIZATION_DIRECTORY_SCOPE] : []),
+      ].filter((scope) => !client.scopes?.includes(scope)),
       linked: client.resources.includes(managementResource),
     })),
   };
@@ -137,4 +160,49 @@ export async function choosePlatform(
   const { moved } = await setPlatformClient(deps.db, { clientId, updatedBy: deps.actorUserId });
   deps.platformClient.clear();
   return { kind: "chosen", moved };
+}
+
+export type DirectoryDeps = { db: Executor; api: DirectoryApi; actorUserId: string };
+
+/** The token in force for each of these organizations, for the list. */
+export async function directoryTokens(
+  api: DirectoryApi,
+  organizationIds: readonly string[],
+): Promise<Map<string, DirectoryToken | null>> {
+  const tokens = await Promise.all(organizationIds.map((id) => directoryToken(api, id)));
+  return new Map(organizationIds.map((id, index) => [id, tokens[index] ?? null]));
+}
+
+/**
+ * A deployment admin's directory sync token for an organization, for support: any earlier one
+ * stops working. Recorded in its history.
+ */
+export async function makeDirectoryToken(
+  deps: DirectoryDeps,
+  organizationId: string,
+): Promise<{ kind: "made"; token: string; expiresAt: Date } | { kind: "not-found" }> {
+  if (!(await getOrganization(deps.db, organizationId))) return { kind: "not-found" };
+  const issued = await issueDirectoryToken(deps.api, organizationId, `user:${deps.actorUserId}`);
+  await recordOrganizationAction(deps.db, {
+    organizationId,
+    action: issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",
+    actor: { userId: deps.actorUserId },
+  });
+  return { kind: "made", token: issued.token, expiresAt: issued.expiresAt };
+}
+
+/** Stops an organization's directory sync token, for an admin. Recorded when there was one. */
+export async function revokeOrganizationDirectoryToken(
+  deps: DirectoryDeps,
+  organizationId: string,
+): Promise<{ revoked: boolean }> {
+  const revoked = await revokeDirectoryToken(deps.api, organizationId, `user:${deps.actorUserId}`);
+  if (revoked) {
+    await recordOrganizationAction(deps.db, {
+      organizationId,
+      action: "organization.scim_token_revoke",
+      actor: { userId: deps.actorUserId },
+    });
+  }
+  return { revoked };
 }

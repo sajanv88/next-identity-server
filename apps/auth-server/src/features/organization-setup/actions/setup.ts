@@ -12,6 +12,7 @@ import { callAuth } from "@/shared/auth/server-endpoint";
 import { SETUP_PAGE } from "@/shared/auth/setup-links";
 import { formPassesTurnstile } from "@/shared/security/turnstile-form";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
+import type { MadeDirectoryToken } from "@/shared/ui/directory-token/directory-token";
 import { parseForm } from "@/shared/validation/field-errors";
 import { fieldsOf, text } from "@/shared/validation/form-data";
 import {
@@ -30,6 +31,8 @@ import {
 import {
   addProvider,
   checkRecords,
+  makeDirectoryToken,
+  revokeSetupDirectoryToken,
   type SetupProblem,
   setRequireSso,
   startTest,
@@ -51,6 +54,7 @@ const PROBLEMS: Record<SetupProblem, string> = {
   "not-tested": "Sign in through it once first, with Test sign-in.",
   "none-on": "Turn your identity provider on first.",
   unreachable: "The test couldn't start. Check the provider's settings, then try again.",
+  "directory-off": "Directory sync isn't available through this setup link.",
 };
 
 const EXPIRED = "This setup session has ended. Ask for a new setup link.";
@@ -169,4 +173,26 @@ export async function requireSsoAction(
 export async function finishSetupAction(): Promise<void> {
   await endThisSetupSession();
   redirect(`${SETUP_PAGE}?finished=1` as Route);
+}
+
+/** Its directory sync token, shown once in the dialog. No typed input, so no Turnstile. */
+export async function makeDirectoryTokenAction(): Promise<MadeDirectoryToken> {
+  const target = await currentSetup();
+  if (!target) return { ok: false, problem: EXPIRED };
+  const result = await traceFlow("setup.scim_token_create", () =>
+    makeDirectoryToken(setupDeps(), target),
+  );
+  if (!result.ok) return { ok: false, problem: problemText(result.problem) };
+  refresh();
+  return { ok: true, token: result.token, expiresAt: result.expiresAt.toISOString() };
+}
+
+export async function revokeDirectoryTokenAction(): Promise<{ ok: boolean }> {
+  const target = await currentSetup();
+  if (!target) return { ok: false };
+  const result = await traceFlow("setup.scim_token_revoke", () =>
+    revokeSetupDirectoryToken(setupDeps(), target),
+  );
+  refresh();
+  return { ok: result.ok };
 }

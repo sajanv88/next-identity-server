@@ -33,6 +33,9 @@ export const ORGANIZATION_SCOPES = {
 
 export const ORGANIZATION_SCOPE_PREFIX = "organizations:";
 
+/** The platform's say over an organization's directory sync token, with SCIM=true. */
+export const ORGANIZATION_DIRECTORY_SCOPE = "organizations:directory";
+
 /** Where the organization API is, under the management API. */
 export const ORGANIZATIONS_API_PATH = `${MANAGEMENT_PATH}/organizations`;
 

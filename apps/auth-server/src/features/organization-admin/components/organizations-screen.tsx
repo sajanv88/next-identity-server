@@ -26,10 +26,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Fragment } from "react";
 import * as v from "valibot";
+import { getAuth } from "@/shared/auth/auth";
+import { type DirectoryToken, directoryBaseUrl } from "@/shared/auth/directory-tokens";
 import { env } from "@/shared/config/env";
+import {
+  MakeDirectoryToken,
+  RevokeDirectoryToken,
+} from "@/shared/ui/directory-token/directory-token";
 import { ListPagination } from "@/shared/ui/list-pagination/list-pagination";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageNumberSchema } from "@/shared/validation/paging";
+import { makeDirectoryTokenAction, revokeDirectoryTokenAction } from "../actions/organizations";
 import {
   listOrganizationsForAdmin,
   ORGANIZATIONS_PATH,
@@ -90,6 +97,43 @@ function Providers({ providers }: { providers: OrganizationSummary["providers"] 
 }
 
 const CLIENTS_PAGE = "/admin/clients" as Route;
+
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+
+/** Its directory sync: whether a token is in force and when the IdP last used it, for support. */
+function DirectorySync({
+  organization,
+  token,
+}: {
+  organization: OrganizationSummary;
+  token: DirectoryToken | null;
+}) {
+  return (
+    <>
+      {token ? (
+        <Badge variant="outline" title={`Token works until ${day.format(token.expiresAt)} UTC`}>
+          {token.lastUsedAt
+            ? `Directory sync, last used ${day.format(token.lastUsedAt)}`
+            : "Directory sync, not used yet"}
+        </Badge>
+      ) : null}
+      <MakeDirectoryToken
+        make={makeDirectoryTokenAction.bind(null, organization.id)}
+        url={directoryBaseUrl(env().betterAuthUrl)}
+        organizationName={organization.name}
+        replacing={token !== null}
+        size="sm"
+      />
+      {token ? (
+        <RevokeDirectoryToken
+          revoke={revokeDirectoryTokenAction.bind(null, organization.id)}
+          organizationName={organization.name}
+          size="sm"
+        />
+      ) : null}
+    </>
+  );
+}
 
 /** Why the chosen client can't use the organization API yet, if it can't. */
 function platformProblems({ current, candidates }: PlatformView): string[] {
@@ -162,7 +206,10 @@ async function PlatformSection() {
  */
 export async function OrganizationsScreen({ page }: { page: string | string[] | undefined }) {
   const requested = v.parse(PageNumberSchema, page);
-  const { organizations, ...pages } = await listOrganizationsForAdmin(requested);
+  const { organizations, directory, ...pages } = await listOrganizationsForAdmin(
+    requested,
+    env().scim ? getAuth().api : undefined,
+  );
   if (pages.page !== requested) redirect(organizationsPageHref(pages.page));
   return (
     <>
@@ -211,6 +258,12 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
                   ) : (
                     <Badge variant="outline">Made with its SSO provider</Badge>
                   )}
+                  {directory ? (
+                    <DirectorySync
+                      organization={organization}
+                      token={directory.get(organization.id) ?? null}
+                    />
+                  ) : null}
                 </ItemActions>
               </Item>
             ))}

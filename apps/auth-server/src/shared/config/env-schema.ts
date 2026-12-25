@@ -6,6 +6,7 @@ import {
   isServiceOnlyScope,
   MANAGEMENT_SCOPES,
   managementResource,
+  ORGANIZATION_DIRECTORY_SCOPE,
   ORGANIZATION_SCOPES,
 } from "./management";
 
@@ -916,6 +917,9 @@ const EnvSchema = v.pipe(
           ...env.OAUTH_API_SCOPES,
           ...(env.MANAGEMENT_API ? Object.values(MANAGEMENT_SCOPES) : []),
           ...(env.MANAGEMENT_API && env.ORGANIZATION_API ? Object.values(ORGANIZATION_SCOPES) : []),
+          ...(env.MANAGEMENT_API && env.ORGANIZATION_API && env.SCIM
+            ? [ORGANIZATION_DIRECTORY_SCOPE]
+            : []),
         ],
         mcpClientHosts: env.MCP_CLIENT_HOSTS,
         clientRegistration: env.CLIENT_REGISTRATION ?? "off",

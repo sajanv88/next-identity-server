@@ -36,6 +36,7 @@ import * as v from "valibot";
 import type { ServerEnv } from "@/shared/config/env";
 import {
   managementResource,
+  ORGANIZATION_DIRECTORY_SCOPE,
   ORGANIZATION_SCOPES,
   ORGANIZATIONS_API_PATH,
 } from "@/shared/config/management";
@@ -55,6 +56,13 @@ import {
 } from "@/shared/validation/email-domains";
 import { SECURITY_PAGES } from "./account-pages";
 import { AUTH_PAGES } from "./auth-pages";
+import {
+  type DirectoryApi,
+  directoryBaseUrl,
+  directoryToken,
+  issueDirectoryToken,
+  revokeDirectoryToken,
+} from "./directory-tokens";
 import { managedUserView } from "./management-api";
 import { organizationDomainRecord, verifyOrganizationDomains } from "./organization-domains";
 import type { PlatformClient } from "./platform-client";
@@ -172,6 +180,8 @@ export type OrganizationApiDeps = {
   localeSettings: LocaleSettingsCache;
   /** DNS, for checking domains; tests pass a stub. */
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
+  /** With SCIM=true: the SCIM plugin's server calls, for the directory token endpoints. */
+  directory?: (() => DirectoryApi) | undefined;
 };
 
 /** The organization API's endpoints. Only with ORGANIZATION_API=true; after oauthProvider. */
@@ -181,7 +191,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   /** The platform's client, with the scope, and who it says asked. */
   async function platform(ctx: EndpointContext, scope: string) {
-    const { clientId } = await caller(ctx, scope);
+    const { clientId, scopes } = await caller(ctx, scope);
     const platformClientId = await platformClient.get();
     if (platformClientId === null || clientId !== platformClientId) {
       throw refuse(
@@ -190,7 +200,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         "Only the platform's client may use the organization API.",
       );
     }
-    return { clientId, actingUser: actingUserOf(ctx) };
+    return { clientId, scopes, actingUser: actingUserOf(ctx) };
   }
 
   /**
@@ -282,10 +292,78 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
   const json = { method: "POST" as const, metadata: { allowedMediaTypes: ["application/json"] } };
   const post = { method: "POST" as const };
   const base = ORGANIZATIONS_API_PATH;
+  const directory = deps.directory;
+
+  /** Directory sync: the base URL its IdP sends to, and the token in force (never the token). */
+  const directoryEndpoints = directory
+    ? {
+        organizationDirectory: createAuthEndpoint(
+          `${base}/:id/scim`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const token = await directoryToken(directory(), organization.id);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              url: directoryBaseUrl(env.betterAuthUrl),
+              token: token && {
+                createdAt: token.createdAt.toISOString(),
+                expiresAt: token.expiresAt.toISOString(),
+                lastUsedAt: token.lastUsedAt?.toISOString() ?? null,
+              },
+            });
+          },
+        ),
+
+        organizationDirectoryToken: createAuthEndpoint(
+          `${base}/:id/scim/token`,
+          post,
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const issued = await issueDirectoryToken(
+              directory(),
+              organization.id,
+              `client:${who.clientId}`,
+            );
+            await audit(
+              organization.id,
+              issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",
+              who,
+            );
+            ctx.setStatus(201);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              url: directoryBaseUrl(env.betterAuthUrl),
+              token: issued.token,
+              expiresAt: issued.expiresAt.toISOString(),
+            });
+          },
+        ),
+
+        organizationDirectoryTokenRevoke: createAuthEndpoint(
+          `${base}/:id/scim/token/revoke`,
+          post,
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const revoked = await revokeDirectoryToken(
+              directory(),
+              organization.id,
+              `client:${who.clientId}`,
+            );
+            if (revoked) await audit(organization.id, "organization.scim_token_revoke", who);
+            return ctx.json({ revoked });
+          },
+        ),
+      }
+    : {};
 
   return {
     id: "organization-api",
     endpoints: {
+      ...directoryEndpoints,
       organizationCreate: createAuthEndpoint(base, json, async (ctx) => {
         const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
         const input = parse(CreateSchema, ctx.body);
@@ -385,6 +463,8 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           expiresAt,
           createdByClient: who.clientId,
           actingUser: who.actingUser,
+          directorySync:
+            directory !== undefined && who.scopes.includes(ORGANIZATION_DIRECTORY_SCOPE),
         });
         await audit(organization.id, "organization.setup_link", who);
         ctx.setStatus(201);
