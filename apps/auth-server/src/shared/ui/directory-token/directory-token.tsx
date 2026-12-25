@@ -64,10 +64,15 @@ export function MakeDirectoryToken({
   async function makeIt() {
     setMaking(true);
     setProblem("");
-    const result = await make();
-    setMaking(false);
-    if (result.ok) setMade(result);
-    else setProblem(result.problem);
+    try {
+      const result = await make();
+      if (result.ok) setMade(result);
+      else setProblem(result.problem);
+    } catch {
+      setProblem("The token couldn't be made. Check your connection and try again.");
+    } finally {
+      setMaking(false);
+    }
   }
 
   return (
@@ -173,8 +178,14 @@ export function RevokeDirectoryToken({
     event.preventDefault();
     setRevoking(true);
     setProblem("");
-    const { ok } = await revoke();
-    setRevoking(false);
+    let ok = false;
+    try {
+      ({ ok } = await revoke());
+    } catch {
+      // Answered below like a refusal.
+    } finally {
+      setRevoking(false);
+    }
     if (ok) {
       setOpen(false);
       toast(`${organizationName}'s directory sync token is revoked.`, { intent: "success" });
