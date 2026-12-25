@@ -1,8 +1,9 @@
-import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { organizationDomains } from "../schema/organizations";
 import {
   scimConnectionBindings,
+  scimGroupMembers,
   scimGroups,
   scimIdentityTombstones,
   scimManagedConnections,
@@ -101,4 +102,83 @@ export async function directoryHasAccountOff(db: Executor, userId: string): Prom
     .from(users)
     .where(eq(users.id, userId));
   return row?.off === true;
+}
+
+/** A group an organization's directory pushed, for the platform to map to its roles. */
+export type DirectoryGroup = {
+  id: string;
+  displayName: string;
+  externalId: string | null;
+  /** Its members the directory pushed, whether or not the organization still manages them. */
+  members: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function groupColumns() {
+  return {
+    id: scimGroups.id,
+    displayName: scimGroups.displayName,
+    externalId: scimGroups.externalId,
+    members: sql<number>`(select count(*)::int from ${scimGroupMembers} where ${scimGroupMembers.groupId} = ${scimGroups.id})`,
+    createdAt: scimGroups.createdAt,
+    updatedAt: scimGroups.updatedAt,
+  };
+}
+
+/** The organization's directory groups, by name, a page at a time (at most 100). */
+export async function listDirectoryGroups(
+  db: Executor,
+  organizationId: string,
+  { limit, offset = 0 }: { limit: number; offset?: number },
+): Promise<DirectoryGroup[]> {
+  return db
+    .select(groupColumns())
+    .from(scimGroups)
+    .where(eq(scimGroups.provisioningDomainId, organizationId))
+    .orderBy(asc(scimGroups.displayName), asc(scimGroups.id))
+    .limit(Math.min(limit, 100))
+    .offset(offset);
+}
+
+export async function countDirectoryGroups(db: Executor, organizationId: string): Promise<number> {
+  const [row] = await db
+    .select({ total: count() })
+    .from(scimGroups)
+    .where(eq(scimGroups.provisioningDomainId, organizationId));
+  return row?.total ?? 0;
+}
+
+/** One of the organization's directory groups; another organization's is as good as none. */
+export async function getDirectoryGroup(
+  db: Executor,
+  organizationId: string,
+  groupId: string,
+): Promise<DirectoryGroup | undefined> {
+  const [row] = await db
+    .select(groupColumns())
+    .from(scimGroups)
+    .where(and(eq(scimGroups.id, groupId), eq(scimGroups.provisioningDomainId, organizationId)));
+  return row;
+}
+
+/** The organization's directory groups an account is in, by name. */
+export async function listAccountDirectoryGroups(
+  db: Executor,
+  organizationId: string,
+  userId: string,
+): Promise<DirectoryGroup[]> {
+  return db
+    .selectDistinct(groupColumns())
+    .from(scimGroups)
+    .innerJoin(scimGroupMembers, eq(scimGroupMembers.groupId, scimGroups.id))
+    .innerJoin(scimUsers, eq(scimUsers.id, scimGroupMembers.scimUserId))
+    .where(
+      and(
+        eq(scimGroups.provisioningDomainId, organizationId),
+        eq(scimUsers.provisioningDomainId, organizationId),
+        eq(scimUsers.userId, userId),
+      ),
+    )
+    .orderBy(asc(scimGroups.displayName), asc(scimGroups.id));
 }
