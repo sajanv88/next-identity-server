@@ -460,3 +460,66 @@ export async function captureAdmin(c: Capture): Promise<void> {
   await settle(page);
   await shoot(c, page, "admin-languages");
 }
+
+/**
+ * Directory sync on /admin/organizations: the token an admin makes for Initech, shown once, then
+ * the row once Initech's identity provider has used it (two people and a group pushed over SCIM).
+ */
+export async function captureDirectory(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await signIn(c, page);
+  await page.goto(`${c.auth}/admin/organizations`);
+  await visible(page.getByRole("heading", { level: 1, name: "Organizations" }));
+  const initech = page
+    .getByRole("list", { name: "Organizations" })
+    .locator(":scope > *")
+    .filter({ hasText: "Initech" });
+
+  const dialog = page.getByRole("dialog");
+  await openDialog(initech.getByRole("button", { name: "Make a token" }), dialog);
+  await dialog.getByRole("button", { name: "Make the token" }).click();
+  const token = dialog
+    .getByRole("button", { name: "Copy the directory sync token" })
+    .locator("xpath=..")
+    .locator("code");
+  await visible(token);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(400);
+  await shoot(c, dialog, "directory-token");
+  const bearer = (await token.textContent()) ?? "";
+
+  // Initech's identity provider, as Okta or Entra ID would: two people, then a group of them.
+  // A client of its own, without the browser's session cookie, as the identity provider has.
+  const idp = await request.newContext({ ignoreHTTPSErrors: true });
+  const scim = async (path: string, body: unknown) => {
+    const answer = await idp.post(`${c.auth}/api/auth/scim/v2${path}`, {
+      headers: { authorization: `Bearer ${bearer}`, "content-type": "application/scim+json" },
+      data: body,
+    });
+    if (!answer.ok()) throw new Error(`SCIM ${path}: ${answer.status()} ${await answer.text()}`);
+    return (await answer.json()) as { id: string };
+  };
+  const person = (given: string, family: string) =>
+    scim("/Users", {
+      schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
+      userName: `${given.toLowerCase()}@initech.com`,
+      name: { givenName: given, familyName: family },
+      emails: [{ value: `${given.toLowerCase()}@initech.com`, primary: true }],
+      active: true,
+    });
+  const members = [await person("Peter", "Gibbons"), await person("Joanna", "Mitchell")];
+  await scim("/Groups", {
+    schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+    displayName: "Engineering",
+    members: members.map(({ id }) => ({ value: id })),
+  });
+  await idp.dispose();
+
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.reload();
+  await visible(initech.getByText(/Directory sync, last used/));
+  await settle(page);
+  await shoot(c, page, "admin-organizations", { fullPage: true });
+}

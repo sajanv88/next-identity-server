@@ -13,6 +13,7 @@ import {
   type Capture,
   CRM_RESOURCE,
   captureAdmin,
+  captureDirectory,
   captureManagement,
   captureMcp,
   capturePlain,
@@ -76,6 +77,7 @@ const SETUPS = {
   ],
   sso: ["new-sso-provider", "sso-provider", "sso-provider-saml", "admin-sso", "sso-sign-in"],
   admin: ["add-origin", "admin-origins", "admin-overview", "admin-languages"],
+  directory: ["directory-token", "admin-organizations"],
 } as const;
 /** The rest are PNG. */
 const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent", "sso-sign-in"]);
@@ -453,6 +455,7 @@ async function main(): Promise<void> {
     psql("management-requests.sql");
   });
   const ssoData = once(() => psql("sso-providers.sql"));
+  const directoryData = once(() => psql("directory.sql"));
 
   const browser = await chromium.launch();
   const capture: Capture = {
@@ -514,6 +517,17 @@ async function main(): Promise<void> {
         LOCALES: "en,nl,ta",
       });
       await captureAdmin(capture);
+    }
+    if (wanted("directory")) {
+      say("With directory sync (SCIM) for organizations:");
+      directoryData();
+      await startAuth({
+        MANAGEMENT_API: "true",
+        ORGANIZATION_API: "true",
+        SCIM: "true",
+        SCIM_TOKEN_SECRET: randomBytes(32).toString("base64"),
+      });
+      await captureDirectory(capture);
     }
   } finally {
     await browser.close();
