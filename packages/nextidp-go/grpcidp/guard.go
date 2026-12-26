@@ -41,9 +41,10 @@ func Public(methods ...string) Option {
 // MaxStreamAge ends a stream after d: its handler's context is cancelled, a handler waiting to
 // receive gets DeadlineExceeded, and anything it sends or receives after that is refused. A
 // send begun before then and held up because the client stopped reading isn't cut short
-// (gRPC can't end a call while its handler sends); it sends nothing new, and the server's
-// stream limit and keepalive bound it. A stream's token is checked once, when it opens, so
-// without this a long stream outlives its token.
+// (gRPC can't end a call while its handler sends): it sends nothing new, and holds its
+// stream until the client reads, cancels or disconnects, or a timeout of the server's own
+// ends it. A stream's token is checked once, when it opens, so without this a long stream
+// outlives its token.
 func MaxStreamAge(d time.Duration) Option {
 	return func(g *Guard) { g.maxStreamAge = d }
 }
