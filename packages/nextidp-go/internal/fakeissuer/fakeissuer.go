@@ -65,6 +65,8 @@ type Issuer struct {
 	TokenForms []url.Values
 	// TokenDelay holds every token endpoint answer this long.
 	TokenDelay time.Duration
+	// RefreshAnswerDelay holds a refresh grant's answer this long after its tokens are issued.
+	RefreshAnswerDelay time.Duration
 	// IDTokenClaims are added to every ID token a code grant issues.
 	IDTokenClaims map[string]any
 	// RefreshIDTokenSub, when set, makes the refresh grant return an ID token for that sub.

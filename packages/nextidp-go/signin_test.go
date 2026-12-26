@@ -382,6 +382,66 @@ func TestASignOutEndsWhatRefreshSharingKeeps(t *testing.T) {
 	}
 }
 
+func TestASignOutEndsAWholeRefreshChain(t *testing.T) {
+	for name, signOutWith := range map[string]int{"the first cookie": 0, "the last cookie": 2} {
+		t.Run(name, func(t *testing.T) {
+			issuer := fakeissuer.New(t)
+			issuer.ExpiresIn = 30 // inside the minute before expiry, so every read refreshes
+			a := newApp(t, issuer)
+			b := newBrowser(t, a)
+			signIn(t, b, issuer, "/auth/login")
+			cookies := []string{b.header()}
+			for range 2 {
+				state, err := a.ReadSession(ctx, cookies[len(cookies)-1])
+				if err != nil || len(state.SetCookies) == 0 {
+					t.Fatalf("no refresh: %v", err)
+				}
+				cookies = append(cookies, state.CookieHeader)
+			}
+			out := newBrowser(t, a)
+			out.take(nextidp.Response{Header: http.Header{"Set-Cookie": {strings.TrimPrefix(cookies[signOutWith], "")}}})
+			out.names, out.cookies = []string{session}, map[string]string{session: strings.TrimPrefix(cookies[signOutWith], session+"=")}
+			out.post("/auth/logout", nil)
+			if got := len(issuer.Revoked()); got != 3 {
+				t.Errorf("revoked %d of the chain's 3 refresh tokens: %v", got, issuer.Revoked())
+			}
+			for n, cookie := range cookies {
+				if state, err := a.ReadSession(ctx, cookie); err != nil || state.Session != nil {
+					t.Errorf("cookie %d still signs in after the sign-out: %v", n, err)
+				}
+			}
+		})
+	}
+}
+
+func TestASignOutWhileARefreshIsUnderWay(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	issuer.ExpiresIn = 30
+	a := newApp(t, issuer)
+	b := newBrowser(t, a)
+	signIn(t, b, issuer, "/auth/login")
+	old := b.header()
+	// The refresh gets its new tokens at once, and its answer arrives after the sign-out.
+	issuer.RefreshAnswerDelay = 300 * time.Millisecond
+	read := make(chan nextidp.SessionState)
+	go func() {
+		state, _ := a.ReadSession(ctx, old)
+		read <- state
+	}()
+	time.Sleep(100 * time.Millisecond)
+	b.post("/auth/logout", nil)
+	if state := <-read; state.Session != nil {
+		t.Fatal("the refresh under way handed back a session after the sign-out")
+	}
+	if state, _ := a.ReadSession(ctx, old); state.Session != nil {
+		t.Fatal("the old cookie signs in after the sign-out")
+	}
+	revoked := issuer.Revoked()
+	if len(revoked) != 2 {
+		t.Fatalf("revoked %v: the refresh token the refresh got outlived the sign-out", revoked)
+	}
+}
+
 func TestARefreshKeepsTheSessionWhileTheServerIsDownAndEndsItOnARefusal(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	a := newApp(t, issuer)

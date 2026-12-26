@@ -39,6 +39,9 @@ type sharedRefresh struct {
 	result *storedSession
 	err    error
 	until  time.Time
+	// signedOut is set by a sign-out while the refresh is under way: it then answers with
+	// errSignedOut, and the refresh token it got is revoked.
+	signedOut bool
 }
 
 func newSignInState(i *Idp) *signInState {
@@ -474,16 +477,17 @@ func (i *Idp) logout(ctx context.Context, r Request, _ url.Values) Response {
 		cleared = append(cleared, marker...)
 	}
 	home := s.appURL + s.afterSignOut
+	var revoke []string
+	if loaded != nil && loaded.stored.RefreshToken != "" {
+		revoke = append([]string{loaded.stored.RefreshToken}, i.endSharedRefreshes(loaded.stored.RefreshToken)...)
+	}
 	discovery, err := i.discovery(ctx)
 	if err != nil {
 		i.report(err)
 		return redirect(home, http.StatusSeeOther, cleared)
 	}
-	if loaded != nil && loaded.stored.RefreshToken != "" {
-		i.revoke(ctx, discovery, loaded.stored.RefreshToken)
-		for _, newer := range i.endSharedRefreshes(ctx, loaded.stored.RefreshToken) {
-			i.revoke(ctx, discovery, newer)
-		}
+	for _, token := range revoke {
+		i.revoke(ctx, discovery, token)
 	}
 	if signOutOfIdP && loaded != nil && loaded.stored.IDToken != "" && discovery.EndSessionEndpoint != "" {
 		location := withQuery(discovery.EndSessionEndpoint, url.Values{
@@ -606,16 +610,32 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 	}
 	// Not this request's context: others wait on this refresh, and once the auth server has
 	// rotated the token, its answer must not be lost.
-	fresh, err := i.refreshed(context.WithoutCancel(ctx), stored, token)
+	detached := context.WithoutCancel(ctx)
+	fresh, err := i.refreshed(detached, stored, token)
 	s.mu.Lock()
+	revoke := ""
+	if entry.signedOut {
+		if err == nil {
+			revoke = fresh.RefreshToken
+		}
+		fresh, err = nil, errSignedOut
+	}
 	entry.result, entry.err = fresh, err
-	if err != nil {
+	switch {
+	case entry.signedOut:
+		entry.until = i.now().Add(refreshShareFor)
+	case err != nil:
 		delete(s.refreshing, token)
-	} else {
+	default:
 		entry.until = i.now().Add(refreshShareFor)
 	}
 	s.mu.Unlock()
 	close(entry.done)
+	if revoke != "" {
+		if discovery, err := i.discovery(detached); err == nil {
+			i.revoke(detached, discovery, revoke)
+		}
+	}
 	return fresh, err
 }
 
@@ -623,41 +643,57 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 // session ends wherever its old cookie is still sent.
 var errSignedOut = &Error{Code: CodeRefreshFailed, Message: "The session was signed out.", Status: http.StatusUnauthorized}
 
-// endSharedRefreshes ends what refresh sharing keeps for a session that signs out with token:
-// it waits for a refresh of token under way, then leaves a refusal in place of every refresh of
-// token and every refresh that led to it, until they'd have been dropped anyway. Without this,
-// an old cookie would be handed the refreshed session for 30 seconds after the sign-out. It
-// returns the refresh tokens those refreshes got, newer than token, to revoke as well.
-func (i *Idp) endSharedRefreshes(ctx context.Context, token string) []string {
+// endSharedRefreshes ends what refresh sharing keeps for a session that signs out with token.
+// Every refresh linked to it, before or after, is replaced by a refusal until it would have
+// been dropped anyway, and one still under way is marked to answer with the refusal when it
+// finishes; without this, an old cookie would get the refreshed session for 30 seconds after
+// the sign-out. It returns the chain's other refresh tokens, to revoke as well.
+func (i *Idp) endSharedRefreshes(token string) []string {
 	s := i.signIn
 	s.mu.Lock()
-	pending := s.refreshing[token]
-	s.mu.Unlock()
-	if pending != nil {
-		select {
-		case <-pending.done:
-		case <-ctx.Done():
+	defer s.mu.Unlock()
+	chain := map[string]bool{token: true}
+	for grown := true; grown; {
+		grown = false
+		for key, entry := range s.refreshing {
+			next := resultToken(entry)
+			if !chain[key] && (next == "" || !chain[next]) {
+				continue
+			}
+			for _, linked := range []string{key, next} {
+				if linked != "" && !chain[linked] {
+					chain[linked], grown = true, true
+				}
+			}
 		}
 	}
 	signedOut := &sharedRefresh{done: make(chan struct{}), err: errSignedOut, until: i.now().Add(refreshShareFor)}
 	close(signedOut.done)
-	var newer []string
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	for key, entry := range s.refreshing {
-		if !finished(entry) {
+		if !chain[key] {
 			continue
 		}
-		result := entry.result
-		if key != token && (result == nil || result.RefreshToken != token) {
-			continue
+		if finished(entry) {
+			s.refreshing[key] = signedOut
+		} else {
+			entry.signedOut = true
 		}
-		if result != nil && result.RefreshToken != "" && result.RefreshToken != token {
-			newer = append(newer, result.RefreshToken)
-		}
-		s.refreshing[key] = signedOut
 	}
-	return newer
+	var others []string
+	for linked := range chain {
+		if linked != token {
+			others = append(others, linked)
+		}
+	}
+	return others
+}
+
+// resultToken is the refresh token a finished refresh got, or "".
+func resultToken(entry *sharedRefresh) string {
+	if !finished(entry) || entry.result == nil {
+		return ""
+	}
+	return entry.result.RefreshToken
 }
 
 func finished(entry *sharedRefresh) bool {

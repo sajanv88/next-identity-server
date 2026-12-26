@@ -195,6 +195,10 @@ func (i *Issuer) refreshGrant(w http.ResponseWriter, r *http.Request, clientID s
 	if idTokenSub != "" {
 		body["id_token"] = i.IDToken(clientID, map[string]any{"sub": idTokenSub})
 	}
+	i.mu.Lock()
+	delay := i.RefreshAnswerDelay
+	i.mu.Unlock()
+	time.Sleep(delay)
 	write(w, http.StatusOK, body)
 }
 
