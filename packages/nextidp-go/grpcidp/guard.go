@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	nextidp "github.com/sajanv88/next-identity-server/packages/nextidp-go"
@@ -35,9 +37,10 @@ func Public(methods ...string) Option {
 	return func(g *Guard) { g.public = append(g.public, methods...) }
 }
 
-// MaxStreamAge ends a stream after d: its context is cancelled, and sending or receiving
-// on it is refused with DeadlineExceeded. A stream's token is checked once, when it opens,
-// so without this a long stream outlives its token.
+// MaxStreamAge ends a stream after d with DeadlineExceeded, even while its handler waits on
+// it: the handler's context is cancelled, the call ends, and anything it sends or receives
+// after that is refused. A send already under way is let finish first. A stream's token is
+// checked once, when it opens, so without this a long stream outlives its token.
 func MaxStreamAge(d time.Duration) Option {
 	return func(g *Guard) { g.maxStreamAge = d }
 }
@@ -100,29 +103,68 @@ func (g *Guard) Stream() grpc.StreamServerInterceptor {
 			return err
 		}
 		guarded := &guardedStream{ServerStream: stream, ctx: checked}
-		if g.maxStreamAge > 0 {
-			var cancel context.CancelFunc
-			guarded.until = time.Now().Add(g.maxStreamAge)
-			guarded.ctx, cancel = context.WithDeadline(checked, guarded.until)
-			defer cancel()
+		if g.maxStreamAge <= 0 {
+			return handler(srv, guarded)
 		}
-		return handler(srv, guarded)
+		var cancel context.CancelFunc
+		guarded.until = time.Now().Add(g.maxStreamAge)
+		guarded.ctx, cancel = context.WithDeadline(checked, guarded.until)
+		defer cancel()
+		// The handler runs apart, so the call can end while it waits in RecvMsg: returning
+		// writes the status, which ends the stream and wakes the receive.
+		done := make(chan error, 1)
+		go func() { done <- handler(srv, guarded) }()
+		select {
+		case err := <-done:
+			return err
+		case <-guarded.ctx.Done():
+			guarded.end()
+			select {
+			case err := <-done:
+				return err
+			default:
+				return errStreamExpired
+			}
+		}
 	}
 }
+
+var errStreamExpired = status.Error(codes.DeadlineExceeded, "stream_expired")
 
 type guardedStream struct {
 	grpc.ServerStream
 	ctx   context.Context
 	until time.Time
+	// sending is held while a message or header goes out, so nothing is sent once the call
+	// has ended.
+	sending sync.Mutex
+	ended   atomic.Bool
 }
 
 func (s *guardedStream) Context() context.Context { return s.ctx }
 
+func (s *guardedStream) end() {
+	s.sending.Lock()
+	s.ended.Store(true)
+	s.sending.Unlock()
+}
+
 func (s *guardedStream) SendMsg(m any) error {
+	s.sending.Lock()
+	defer s.sending.Unlock()
 	if err := s.expired(); err != nil {
 		return err
 	}
 	return s.ServerStream.SendMsg(m)
+}
+
+func (s *guardedStream) SendHeader(header metadata.MD) error {
+	s.sending.Lock()
+	defer s.sending.Unlock()
+	if err := s.expired(); err != nil {
+		return err
+	}
+	return s.ServerStream.SendHeader(header)
 }
 
 // RecvMsg checks again after a message arrives, so one received past the age isn't handed on.
@@ -137,8 +179,8 @@ func (s *guardedStream) RecvMsg(m any) error {
 }
 
 func (s *guardedStream) expired() error {
-	if !s.until.IsZero() && !time.Now().Before(s.until) {
-		return status.Error(codes.DeadlineExceeded, "stream_expired")
+	if s.ended.Load() || (!s.until.IsZero() && !time.Now().Before(s.until)) {
+		return errStreamExpired
 	}
 	return nil
 }

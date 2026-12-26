@@ -52,6 +52,11 @@ func serveHealth(t *testing.T, guard *grpcidp.Guard, seen func(context.Context))
 
 func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), served healthpb.HealthServer) healthpb.HealthClient {
 	t.Helper()
+	return healthpb.NewHealthClient(serveWith(t, guard, seen, func(server *grpc.Server) { healthpb.RegisterHealthServer(server, served) }))
+}
+
+func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), register func(*grpc.Server)) *grpc.ClientConn {
+	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(guard.Unary(), func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -62,7 +67,7 @@ func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Conte
 		}),
 		grpc.ChainStreamInterceptor(guard.Stream()),
 	)
-	healthpb.RegisterHealthServer(server, served)
+	register(server)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -72,7 +77,7 @@ func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Conte
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return healthpb.NewHealthClient(conn)
+	return conn
 }
 
 func withToken(token string) context.Context {
@@ -204,6 +209,43 @@ func TestMaxStreamAgeEndsAHandlerThatIgnoresItsContext(t *testing.T) {
 	}
 }
 
+const idleChat = "/test.Idle/Chat"
+
+// idleService has one two-way stream whose handler only waits to receive.
+var idleService = grpc.ServiceDesc{
+	ServiceName: "test.Idle",
+	HandlerType: (*any)(nil),
+	Streams: []grpc.StreamDesc{{
+		StreamName:    "Chat",
+		ServerStreams: true,
+		ClientStreams: true,
+		Handler: func(_ any, stream grpc.ServerStream) error {
+			for {
+				if err := stream.RecvMsg(&healthpb.HealthCheckRequest{}); err != nil {
+					return err
+				}
+			}
+		},
+	}},
+}
+
+func TestMaxStreamAgeEndsAnIdleStream(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{idleChat: nil}, grpcidp.MaxStreamAge(200*time.Millisecond))
+	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&idleService, struct{}{}) })
+	ctx, cancel := context.WithTimeout(withToken(issuer.AccessToken(nil)), 5*time.Second)
+	defer cancel()
+	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, idleChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	err = stream.RecvMsg(&healthpb.HealthCheckResponse{})
+	if status.Code(err) != codes.DeadlineExceeded || time.Since(started) > 2*time.Second {
+		t.Fatalf("an idle stream after %v: %v", time.Since(started), err)
+	}
+}
+
 // recordingServer is a health server on a TCP listener that records each call's Authorization.
 func recordingServer(t *testing.T, creds credentials.TransportCredentials, address string) (string, func() []string) {
 	t.Helper()
@@ -224,6 +266,17 @@ func recordingServer(t *testing.T, creds credentials.TransportCredentials, addre
 			return nil, status.Error(codes.Unauthenticated, "invalid_token")
 		}
 		return handler(ctx, req)
+	}), grpc.StreamInterceptor(func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		md, _ := metadata.FromIncomingContext(stream.Context())
+		mu.Lock()
+		seen = append(seen, strings.Join(md.Get("authorization"), ","))
+		if refuse {
+			refuse = false
+			mu.Unlock()
+			return status.Error(codes.Unauthenticated, "invalid_token")
+		}
+		mu.Unlock()
+		return handler(srv, stream)
 	})}
 	if creds != nil {
 		options = append(options, grpc.Creds(creds))
@@ -267,6 +320,42 @@ func TestServiceCredentialsOverTLS(t *testing.T) {
 		t.Fatalf("the first call: %v", err)
 	}
 	if _, err := client.Check(context.Background(), &healthpb.HealthCheckRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := seen(); len(got) != 2 || got[0] != "Bearer service-1" || got[1] != "Bearer service-2" {
+		t.Fatalf("%q: a refused token wasn't dropped", got)
+	}
+}
+
+func TestServiceCredentialsDropATokenAStreamRefused(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	serverTLS, clientTLS := testCertificates(t)
+	address, seen := recordingServer(t, credentials.NewTLS(serverTLS), "127.0.0.1:0")
+	creds := grpcidp.ServiceCredentials(newService(t, issuer), nextidp.Scopes("orders:read"))
+	conn, err := grpc.NewClient(address,
+		grpc.WithTransportCredentials(credentials.NewTLS(clientTLS)),
+		grpc.WithPerRPCCredentials(creds),
+		grpc.WithChainStreamInterceptor(creds.StreamInterceptor()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	client := healthpb.NewHealthClient(conn)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	first, err := client.Watch(ctx, &healthpb.HealthCheckRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Recv(); status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("the first stream: %v", err)
+	}
+	second, err := client.Watch(ctx, &healthpb.HealthCheckRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.Recv(); err != nil {
 		t.Fatal(err)
 	}
 	if got := seen(); len(got) != 2 || got[0] != "Bearer service-1" || got[1] != "Bearer service-2" {

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -80,13 +81,34 @@ func (c *Credentials) UnaryInterceptor() grpc.UnaryClientInterceptor {
 	}
 }
 
-// StreamInterceptor drops the token when a stream can't open because it was Unauthenticated.
+// StreamInterceptor drops the token after a stream refused as Unauthenticated, whether it
+// couldn't open or the refusal came with its first answer, as it usually does.
 func (c *Credentials) StreamInterceptor() grpc.StreamClientInterceptor {
 	return func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
 		stream, err := streamer(ctx, desc, cc, method, opts...)
-		c.dropOn(err)
-		return stream, err
+		if err != nil {
+			c.dropOn(err)
+			return nil, err
+		}
+		return &watchedStream{ClientStream: stream, creds: c}, nil
 	}
+}
+
+type watchedStream struct {
+	grpc.ClientStream
+	creds *Credentials
+}
+
+func (s *watchedStream) Header() (metadata.MD, error) {
+	header, err := s.ClientStream.Header()
+	s.creds.dropOn(err)
+	return header, err
+}
+
+func (s *watchedStream) RecvMsg(m any) error {
+	err := s.ClientStream.RecvMsg(m)
+	s.creds.dropOn(err)
+	return err
 }
 
 func (c *Credentials) dropOn(err error) {
