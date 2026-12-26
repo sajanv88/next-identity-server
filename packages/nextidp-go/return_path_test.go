@@ -33,6 +33,28 @@ func TestSafePath(t *testing.T) {
 	}
 }
 
+func TestRemoveDotSegments(t *testing.T) {
+	// RFC 3986 5.4's examples, and the empty segments a browser keeps.
+	cases := map[string]string{
+		"/a/b/c/./../../g":   "/a/g",
+		"mid/content=5/../6": "mid/6",
+		"/./g":               "/g",
+		"/../g":              "/g",
+		"/g/.":               "/g/",
+		"/g/..":              "/",
+		"/a/..//evil":        "//evil",
+		"/.//evil":           "//evil",
+		"/a//b/../c":         "/a//c",
+		"/%2e%2e/x":          "/%2e%2e/x",
+		"":                   "",
+	}
+	for in, want := range cases {
+		if got := removeDotSegments(in); got != want {
+			t.Errorf("removeDotSegments(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestPromptFrom(t *testing.T) {
 	cases := map[string]string{
 		"login":                  "login",

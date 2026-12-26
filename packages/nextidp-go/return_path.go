@@ -10,8 +10,6 @@ import (
 
 // What sign-in takes from the browser, each by the npm and Python packages' rules.
 
-var returnPathBase = &url.URL{Scheme: "http", Host: "nextidp.invalid"}
-
 // safePath is a path of this app, or false. Where a sign-in returns to comes from the browser,
 // so anything that could lead to another site is refused: //evil.example, /\evil.example,
 // https://..., javascript:... and control characters.
@@ -20,15 +18,13 @@ func safePath(value string) (string, bool) {
 		strings.ContainsFunc(value, isControl) {
 		return "", false
 	}
-	ref, err := url.Parse(value)
-	if err != nil {
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil {
 		return "", false
 	}
-	u := returnPathBase.ResolveReference(ref)
-	if u.Scheme != returnPathBase.Scheme || u.Host != returnPathBase.Host || u.User != nil {
-		return "", false
-	}
-	path := u.EscapedPath()
+	// Dot segments are removed here, by RFC 3986 5.2.4, not by url.ResolveReference, whose
+	// handling of empty segments differs between Go releases.
+	path := removeDotSegments(u.EscapedPath())
 	// Checked again once normalised: /.//host and /a/..//host become //host here.
 	if strings.HasPrefix(path, "//") {
 		return "", false
@@ -43,6 +39,49 @@ func safePath(value string) (string, bool) {
 }
 
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+// removeDotSegments is RFC 3986 5.2.4, as a browser's URL parser applies it: empty segments
+// are kept, so /a/..//host is //host.
+func removeDotSegments(input string) string {
+	var output string
+	dropLast := func() {
+		if at := strings.LastIndex(output, "/"); at >= 0 {
+			output = output[:at]
+		} else {
+			output = ""
+		}
+	}
+	for input != "" {
+		switch {
+		case strings.HasPrefix(input, "../"):
+			input = input[3:]
+		case strings.HasPrefix(input, "./"):
+			input = input[2:]
+		case strings.HasPrefix(input, "/./"):
+			input = input[2:]
+		case input == "/.":
+			input = "/"
+		case strings.HasPrefix(input, "/../"):
+			input = input[3:]
+			dropLast()
+		case input == "/..":
+			input = "/"
+			dropLast()
+		case input == "." || input == "..":
+			input = ""
+		default:
+			end := strings.IndexByte(input[1:], '/')
+			if end < 0 {
+				output += input
+				input = ""
+			} else {
+				output += input[:end+1]
+				input = input[end+1:]
+			}
+		}
+	}
+	return output
+}
 
 var prompts = []string{"login", "consent", "select_account", "create"}
 
