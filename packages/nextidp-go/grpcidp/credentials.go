@@ -22,9 +22,33 @@ type Credentials struct {
 	token    func(context.Context) (string, error)
 	drop     func(string)
 	insecure bool
+}
 
-	mu   sync.Mutex
-	last string
+// sentKey keys the token a call sent, in the call's context: gRPC hands that context to
+// GetRequestMetadata, so a refusal drops the token its own call sent and no other.
+type sentKey struct{}
+
+type sentToken struct {
+	mu      sync.Mutex
+	token   string
+	dropped bool
+}
+
+func (s *sentToken) set(token string) {
+	s.mu.Lock()
+	s.token = token
+	s.mu.Unlock()
+}
+
+// take is the token to drop, once.
+func (s *sentToken) take() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dropped || s.token == "" {
+		return ""
+	}
+	s.dropped = true
+	return s.token
 }
 
 // ServiceCredentials send this service's own token, from Idp.ServiceToken with opts, kept
@@ -63,9 +87,9 @@ func (c *Credentials) GetRequestMetadata(ctx context.Context, uri ...string) (ma
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "no access token")
 	}
-	c.mu.Lock()
-	c.last = token
-	c.mu.Unlock()
+	if sent, ok := ctx.Value(sentKey{}).(*sentToken); ok {
+		sent.set(token)
+	}
 	return map[string]string{"authorization": "Bearer " + token}, nil
 }
 
@@ -75,8 +99,9 @@ func (c *Credentials) RequireTransportSecurity() bool { return !c.insecure }
 // UnaryInterceptor drops the token after a call refused as Unauthenticated.
 func (c *Credentials) UnaryInterceptor() grpc.UnaryClientInterceptor {
 	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		err := invoker(ctx, method, req, reply, cc, opts...)
-		c.dropOn(err)
+		sent := &sentToken{}
+		err := invoker(context.WithValue(ctx, sentKey{}, sent), method, req, reply, cc, opts...)
+		c.dropOn(err, sent)
 		return err
 	}
 }
@@ -85,41 +110,40 @@ func (c *Credentials) UnaryInterceptor() grpc.UnaryClientInterceptor {
 // couldn't open or the refusal came with its first answer, as it usually does.
 func (c *Credentials) StreamInterceptor() grpc.StreamClientInterceptor {
 	return func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
-		stream, err := streamer(ctx, desc, cc, method, opts...)
+		sent := &sentToken{}
+		stream, err := streamer(context.WithValue(ctx, sentKey{}, sent), desc, cc, method, opts...)
 		if err != nil {
-			c.dropOn(err)
+			c.dropOn(err, sent)
 			return nil, err
 		}
-		return &watchedStream{ClientStream: stream, creds: c}, nil
+		return &watchedStream{ClientStream: stream, creds: c, sent: sent}, nil
 	}
 }
 
 type watchedStream struct {
 	grpc.ClientStream
 	creds *Credentials
+	sent  *sentToken
 }
 
 func (s *watchedStream) Header() (metadata.MD, error) {
 	header, err := s.ClientStream.Header()
-	s.creds.dropOn(err)
+	s.creds.dropOn(err, s.sent)
 	return header, err
 }
 
 func (s *watchedStream) RecvMsg(m any) error {
 	err := s.ClientStream.RecvMsg(m)
-	s.creds.dropOn(err)
+	s.creds.dropOn(err, s.sent)
 	return err
 }
 
-func (c *Credentials) dropOn(err error) {
+func (c *Credentials) dropOn(err error, sent *sentToken) {
 	if status.Code(err) != codes.Unauthenticated {
 		return
 	}
-	c.mu.Lock()
-	last := c.last
-	c.mu.Unlock()
-	if last != "" {
-		c.drop(last)
+	if token := sent.take(); token != "" {
+		c.drop(token)
 	}
 }
 

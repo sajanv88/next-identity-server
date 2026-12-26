@@ -5,8 +5,8 @@ package grpcidp
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 // Methods are the token requirements per full method name, such as
@@ -37,10 +38,10 @@ func Public(methods ...string) Option {
 	return func(g *Guard) { g.public = append(g.public, methods...) }
 }
 
-// MaxStreamAge ends a stream after d with DeadlineExceeded, even while its handler waits on
-// it: the handler's context is cancelled, the call ends, and anything it sends or receives
-// after that is refused. A send already under way is let finish first. A stream's token is
-// checked once, when it opens, so without this a long stream outlives its token.
+// MaxStreamAge ends a stream after d: its handler's context is cancelled, a handler waiting to
+// receive gets DeadlineExceeded, and anything it sends or receives after that is refused. A
+// stream's token is checked once, when it opens, so without this a long stream outlives its
+// token.
 func MaxStreamAge(d time.Duration) Option {
 	return func(g *Guard) { g.maxStreamAge = d }
 }
@@ -103,29 +104,13 @@ func (g *Guard) Stream() grpc.StreamServerInterceptor {
 			return err
 		}
 		guarded := &guardedStream{ServerStream: stream, ctx: checked}
-		if g.maxStreamAge <= 0 {
-			return handler(srv, guarded)
+		if g.maxStreamAge > 0 {
+			var cancel context.CancelFunc
+			guarded.until = time.Now().Add(g.maxStreamAge)
+			guarded.ctx, cancel = context.WithDeadline(checked, guarded.until)
+			defer cancel()
 		}
-		var cancel context.CancelFunc
-		guarded.until = time.Now().Add(g.maxStreamAge)
-		guarded.ctx, cancel = context.WithDeadline(checked, guarded.until)
-		defer cancel()
-		// The handler runs apart, so the call can end while it waits in RecvMsg: returning
-		// writes the status, which ends the stream and wakes the receive.
-		done := make(chan error, 1)
-		go func() { done <- handler(srv, guarded) }()
-		select {
-		case err := <-done:
-			return err
-		case <-guarded.ctx.Done():
-			guarded.end()
-			select {
-			case err := <-done:
-				return err
-			default:
-				return errStreamExpired
-			}
-		}
+		return handler(srv, guarded)
 	}
 }
 
@@ -135,23 +120,14 @@ type guardedStream struct {
 	grpc.ServerStream
 	ctx   context.Context
 	until time.Time
-	// sending is held while a message or header goes out, so nothing is sent once the call
-	// has ended.
-	sending sync.Mutex
-	ended   atomic.Bool
+	// ended is set once a receive gave up waiting: one may still be under way, and gRPC
+	// allows one at a time.
+	ended atomic.Bool
 }
 
 func (s *guardedStream) Context() context.Context { return s.ctx }
 
-func (s *guardedStream) end() {
-	s.sending.Lock()
-	s.ended.Store(true)
-	s.sending.Unlock()
-}
-
 func (s *guardedStream) SendMsg(m any) error {
-	s.sending.Lock()
-	defer s.sending.Unlock()
 	if err := s.expired(); err != nil {
 		return err
 	}
@@ -159,29 +135,70 @@ func (s *guardedStream) SendMsg(m any) error {
 }
 
 func (s *guardedStream) SendHeader(header metadata.MD) error {
-	s.sending.Lock()
-	defer s.sending.Unlock()
 	if err := s.expired(); err != nil {
 		return err
 	}
 	return s.ServerStream.SendHeader(header)
 }
 
-// RecvMsg checks again after a message arrives, so one received past the age isn't handed on.
+// RecvMsg with an age waits for the message apart, into a fresh one, so a handler waiting to
+// receive gets DeadlineExceeded at the deadline. Its handler then returns, which ends the
+// call, and that ends the receive still under way.
 func (s *guardedStream) RecvMsg(m any) error {
 	if err := s.expired(); err != nil {
 		return err
 	}
-	if err := s.ServerStream.RecvMsg(m); err != nil {
-		return err
+	if s.until.IsZero() {
+		return s.ServerStream.RecvMsg(m)
 	}
-	return s.expired()
+	into := freshLike(m)
+	received := make(chan error, 1)
+	go func() { received <- s.ServerStream.RecvMsg(into) }()
+	select {
+	case err := <-received:
+		if err != nil {
+			return err
+		}
+		if err := s.expired(); err != nil {
+			return err
+		}
+		return copyMessage(m, into)
+	case <-s.ctx.Done():
+		s.ended.Store(true)
+		if errors.Is(s.ctx.Err(), context.DeadlineExceeded) {
+			return errStreamExpired
+		}
+		return status.FromContextError(s.ctx.Err()).Err()
+	}
 }
 
 func (s *guardedStream) expired() error {
 	if s.ended.Load() || (!s.until.IsZero() && !time.Now().Before(s.until)) {
 		return errStreamExpired
 	}
+	return nil
+}
+
+// freshLike is a new message of m's type, for a receive that may finish after its caller
+// stopped waiting. m is normally a pointer to a message; anything else is used as it is.
+func freshLike(m any) any {
+	t := reflect.TypeOf(m)
+	if t == nil || t.Kind() != reflect.Pointer || reflect.ValueOf(m).IsNil() {
+		return m
+	}
+	return reflect.New(t.Elem()).Interface()
+}
+
+func copyMessage(m, received any) error {
+	if m == received {
+		return nil
+	}
+	if to, ok := m.(proto.Message); ok {
+		proto.Reset(to)
+		proto.Merge(to, received.(proto.Message))
+		return nil
+	}
+	reflect.ValueOf(m).Elem().Set(reflect.ValueOf(received).Elem())
 	return nil
 }
 

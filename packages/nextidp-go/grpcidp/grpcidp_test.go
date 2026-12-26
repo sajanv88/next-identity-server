@@ -55,7 +55,7 @@ func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Conte
 	return healthpb.NewHealthClient(serveWith(t, guard, seen, func(server *grpc.Server) { healthpb.RegisterHealthServer(server, served) }))
 }
 
-func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), register func(*grpc.Server)) *grpc.ClientConn {
+func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), register func(*grpc.Server), outer ...grpc.StreamServerInterceptor) *grpc.ClientConn {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer(
@@ -65,7 +65,7 @@ func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), r
 			}
 			return handler(ctx, req)
 		}),
-		grpc.ChainStreamInterceptor(guard.Stream()),
+		grpc.ChainStreamInterceptor(append(outer, guard.Stream())...),
 	)
 	register(server)
 	go func() { _ = server.Serve(listener) }()
@@ -243,6 +243,83 @@ func TestMaxStreamAgeEndsAnIdleStream(t *testing.T) {
 	err = stream.RecvMsg(&healthpb.HealthCheckResponse{})
 	if status.Code(err) != codes.DeadlineExceeded || time.Since(started) > 2*time.Second {
 		t.Fatalf("an idle stream after %v: %v", time.Since(started), err)
+	}
+}
+
+func TestMaxStreamAgeKeepsAPanicWithinReachOfRecovery(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{panicky: nil}, grpcidp.MaxStreamAge(time.Minute))
+	recovery := func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+		defer func() {
+			if recover() != nil {
+				err = status.Error(codes.Internal, "recovered")
+			}
+		}()
+		return handler(srv, stream)
+	}
+	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&panickyService, struct{}{}) }, recovery)
+	stream, err := conn.NewStream(withToken(issuer.AccessToken(nil)), &grpc.StreamDesc{ServerStreams: true}, panicky)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stream.CloseSend()
+	if err := stream.RecvMsg(&healthpb.HealthCheckResponse{}); status.Code(err) != codes.Internal {
+		t.Fatalf("got %v", err)
+	}
+}
+
+const panicky = "/test.Panicky/Watch"
+
+var panickyService = grpc.ServiceDesc{
+	ServiceName: "test.Panicky",
+	HandlerType: (*any)(nil),
+	Streams: []grpc.StreamDesc{{
+		StreamName:    "Watch",
+		ServerStreams: true,
+		Handler:       func(any, grpc.ServerStream) error { panic("a handler's bug") },
+	}},
+}
+
+// refusedStream is a stream whose answer is Unauthenticated.
+type refusedStream struct{ grpc.ClientStream }
+
+func (refusedStream) RecvMsg(any) error { return status.Error(codes.Unauthenticated, "invalid_token") }
+
+func TestCredentialsDropOnlyTheTokenTheirCallSent(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	creds := grpcidp.ServiceCredentials(newService(t, issuer))
+	const uri = "https://orders.example.com/orders.v1.Orders"
+	sent := func(ctx context.Context) string {
+		md, err := creds.GetRequestMetadata(ctx, uri)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return md["authorization"]
+	}
+	refused := status.Error(codes.Unauthenticated, "invalid_token")
+
+	var opened string
+	stream, _ := creds.StreamInterceptor()(context.Background(), &grpc.StreamDesc{ServerStreams: true}, nil, "/m",
+		func(ctx context.Context, _ *grpc.StreamDesc, _ *grpc.ClientConn, _ string, _ ...grpc.CallOption) (grpc.ClientStream, error) {
+			opened = sent(ctx)
+			return refusedStream{}, nil
+		})
+	_ = creds.UnaryInterceptor()(context.Background(), "/m", nil, nil, nil,
+		func(ctx context.Context, _ string, _, _ any, _ *grpc.ClientConn, _ ...grpc.CallOption) error {
+			if got := sent(ctx); got != opened {
+				t.Fatalf("%s then %s", opened, got)
+			}
+			return refused
+		})
+	fresh := sent(context.Background())
+	if fresh == opened {
+		t.Fatal("the unary refusal didn't drop its token")
+	}
+	// The older stream's refusal comes after: it drops its own token, which is gone, not the fresh one.
+	_ = stream.RecvMsg(nil)
+	_ = stream.RecvMsg(nil)
+	if got := sent(context.Background()); got != fresh {
+		t.Fatalf("an older stream's refusal dropped the fresh token: %s, then %s", fresh, got)
 	}
 }
 
