@@ -69,11 +69,11 @@ func (t *serviceTransport) RoundTrip(request *http.Request) (*http.Response, err
 	if err != nil || response.StatusCode != http.StatusUnauthorized {
 		return response, err
 	}
+	t.idp.DropServiceToken(token)
 	body, replayable := replayBody(request)
 	if !replayable {
 		return response, nil
 	}
-	t.idp.DropServiceToken(token)
 	fresh, err := t.idp.ServiceToken(request.Context(), t.opts...)
 	if err != nil {
 		closeReader(body)

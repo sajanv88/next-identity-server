@@ -209,18 +209,29 @@ func TestServiceTransport(t *testing.T) {
 func TestServiceTransportDoesntResendABodyItCantReplay(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	svc, _ := newService(t, issuer)
-	calls := 0
+	var sent []string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
+		sent = append(sent, r.Header.Get("Authorization"))
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(api.Close)
 	transport, _ := svc.ServiceTransport(nil, nextidp.Origins(api.URL))
+	client := &http.Client{Transport: transport}
 	request, _ := http.NewRequest(http.MethodPost, api.URL, io.NopCloser(strings.NewReader("once")))
 	request.GetBody = nil
-	response, err := (&http.Client{Transport: transport}).Do(request)
-	if err != nil || response.StatusCode != 401 || calls != 1 {
-		t.Fatalf("%v %d calls", err, calls)
+	response, err := client.Do(request)
+	if err != nil || response.StatusCode != 401 || len(sent) != 1 {
+		t.Fatalf("%v %q", err, sent)
 	}
 	_ = response.Body.Close()
+
+	// The refused token was dropped all the same: the next request gets a new one.
+	response, err = client.Get(api.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if len(sent) < 2 || sent[1] == sent[0] {
+		t.Fatalf("the refused token was sent again: %q", sent)
+	}
 }
