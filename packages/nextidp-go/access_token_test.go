@@ -41,6 +41,7 @@ func TestRefusesTokensThatArentForThisAPI(t *testing.T) {
 		"an ID token":              issuer.Sign(rsa, map[string]any{"iss": issuer.URL, "aud": fakeissuer.API, "exp": now.Add(time.Minute).Unix()}, nil),
 		"another issuer":           issuer.AccessToken(map[string]any{"iss": "https://elsewhere.test"}),
 		"another API":              issuer.AccessToken(map[string]any{"aud": "https://other.example.test"}),
+		"this API inside one aud":  issuer.AccessToken(map[string]any{"aud": fakeissuer.API + " https://other.example.test"}),
 		"expired past the skew":    issuer.AccessToken(map[string]any{"exp": now.Add(-61 * time.Second).Unix()}),
 		"no expiry":                issuer.AccessToken(map[string]any{"exp": nil}),
 		"not valid yet":            issuer.AccessToken(map[string]any{"nbf": now.Add(2 * time.Minute).Unix()}),
@@ -230,6 +231,8 @@ func TestIntrospection(t *testing.T) {
 	}
 	issuer.Introspected["for-another-api"] = map[string]any{"active": true, "aud": "https://other.test", "client_id": fakeissuer.ClientID}
 	issuer.Introspected["from-elsewhere"] = map[string]any{"active": true, "aud": fakeissuer.API, "iss": "https://elsewhere.test"}
+	issuer.Introspected["inside-one-aud"] = map[string]any{"active": true, "aud": fakeissuer.API + " https://other.test"}
+	issuer.Introspected["in-a-list"] = map[string]any{"active": true, "aud": []any{"https://other.test", fakeissuer.API}}
 
 	token, err := api.VerifyAccessToken(ctx, "opaque-1", nextidp.Scopes("orders:read"))
 	if err != nil || token.Subject != "user-1" || token.Raw != "opaque-1" {
@@ -251,7 +254,10 @@ func TestIntrospection(t *testing.T) {
 		t.Fatalf("kept past a minute: %d", got)
 	}
 
-	for _, refused := range []string{"inactive", "for-another-api", "from-elsewhere"} {
+	if _, err := api.VerifyAccessToken(ctx, "in-a-list"); err != nil {
+		t.Errorf("one of a list of audiences: %v", err)
+	}
+	for _, refused := range []string{"inactive", "for-another-api", "from-elsewhere", "inside-one-aud"} {
 		if _, err := api.VerifyAccessToken(ctx, refused); codeOf(err) != nextidp.CodeInvalidToken {
 			t.Errorf("%s: %v", refused, err)
 		}

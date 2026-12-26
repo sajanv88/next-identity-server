@@ -197,7 +197,7 @@ func (i *Idp) verifyJWT(ctx context.Context, token, jwksURI string) (*AccessToke
 	iss, _ := claims["iss"].(string)
 	switch {
 	case iss != i.settings.issuer,
-		!slices.Contains(stringList(claims["aud"]), i.settings.audience),
+		!slices.Contains(audienceOf(claims["aud"]), i.settings.audience),
 		!hasExp || !now.Before(exp.Add(clockSkew)):
 		return nil, refused
 	}
@@ -216,6 +216,14 @@ func numericDate(value any) (time.Time, bool) {
 	}
 	seconds, fraction := math.Modf(n)
 	return time.Unix(int64(seconds), int64(fraction*1e9)), true
+}
+
+// audienceOf reads aud as RFC 7519 has it: a string is one audience, spaces and all.
+func audienceOf(value any) []string {
+	if s, ok := value.(string); ok {
+		return []string{s}
+	}
+	return stringList(value)
 }
 
 func stringList(value any) []string {
@@ -245,7 +253,7 @@ func toAccessToken(claims map[string]any) *AccessToken {
 		ClientID:  clientID,
 		IsService: subject != "" && subject == clientID,
 		Scopes:    strings.Fields(stringOr(claims["scope"])),
-		Audience:  stringList(claims["aud"]),
+		Audience:  audienceOf(claims["aud"]),
 		Claims:    claims,
 	}
 	if _, isList := claims["scope"].([]any); isList {
