@@ -1,0 +1,123 @@
+package nextidp
+
+import (
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// What sign-in takes from the browser, each by the npm and Python packages' rules.
+
+var returnPathBase = &url.URL{Scheme: "http", Host: "nextidp.invalid"}
+
+// safePath is a path of this app, or false. Where a sign-in returns to comes from the browser,
+// so anything that could lead to another site is refused: //evil.example, /\evil.example,
+// https://..., javascript:... and control characters.
+func safePath(value string) (string, bool) {
+	if !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") || strings.Contains(value, `\`) ||
+		strings.ContainsFunc(value, isControl) {
+		return "", false
+	}
+	ref, err := url.Parse(value)
+	if err != nil {
+		return "", false
+	}
+	u := returnPathBase.ResolveReference(ref)
+	if u.Scheme != returnPathBase.Scheme || u.Host != returnPathBase.Host || u.User != nil {
+		return "", false
+	}
+	path := u.EscapedPath()
+	// Checked again once normalised: /.//host and /a/..//host become //host here.
+	if strings.HasPrefix(path, "//") {
+		return "", false
+	}
+	if u.RawQuery != "" {
+		path += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		path += "#" + u.EscapedFragment()
+	}
+	return path, true
+}
+
+func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
+
+var prompts = []string{"login", "consent", "select_account", "create"}
+
+// promptFrom is prompt when every value in it is login, consent, select_account or create,
+// each once; else "". none isn't allowed: its errors would need handling here.
+func promptFrom(value string) string {
+	values := strings.Fields(value)
+	if len(values) == 0 {
+		return ""
+	}
+	var kept []string
+	for _, each := range values {
+		if !slices.Contains(prompts, each) {
+			return ""
+		}
+		if !slices.Contains(kept, each) {
+			kept = append(kept, each)
+		}
+	}
+	return strings.Join(kept, " ")
+}
+
+// maxLoginHint is the longest an email address may be (RFC 5321).
+const maxLoginHint = 254
+
+// loginHintFrom is login_hint as an app may pass it on: one line, no longer than an email
+// address; else "".
+func loginHintFrom(value string) string {
+	hint := strings.TrimSpace(value)
+	if hint == "" || len([]rune(hint)) > maxLoginHint || strings.ContainsFunc(hint, unicode.IsControl) {
+		return ""
+	}
+	return hint
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// organizationFrom is organization: a UUID, lowercased, as Next-Identity Server keeps
+// organizations; else "".
+func organizationFrom(value string) string {
+	organization := strings.TrimSpace(value)
+	if !uuidPattern.MatchString(organization) {
+		return ""
+	}
+	return strings.ToLower(organization)
+}
+
+const (
+	maxUILocales      = 10
+	maxLanguageTagLen = 35
+)
+
+var languageTag = regexp.MustCompile(`^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$`)
+
+// uiLocalesFrom is ui_locales: up to 10 tags shaped like nl or nl-BE, space-separated, each
+// once; anything else and "".
+func uiLocalesFrom(tags []string) string {
+	var kept []string
+	for _, tag := range tags {
+		if tag == "" {
+			continue
+		}
+		if len(tag) > maxLanguageTagLen || !languageTag.MatchString(tag) {
+			return ""
+		}
+		kept = append(kept, tag)
+	}
+	if len(kept) == 0 || len(kept) > maxUILocales {
+		return ""
+	}
+	var unique []string
+	for _, tag := range kept {
+		if !slices.Contains(unique, tag) {
+			unique = append(unique, tag)
+		}
+	}
+	return strings.Join(unique, " ")
+}

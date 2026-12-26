@@ -27,7 +27,47 @@ const (
 	// CodeTokenExchangeFailed means the token endpoint refused a token exchange (RFC 8693),
 	// or didn't answer.
 	CodeTokenExchangeFailed ErrorCode = "token_exchange_failed"
+	// CodeTokenFailed means the token endpoint refused a sign-in's code, or didn't answer.
+	CodeTokenFailed ErrorCode = "token_failed"
+	// CodeInvalidIDToken means an ID token didn't verify, or none came back.
+	CodeInvalidIDToken ErrorCode = "invalid_id_token"
+	// CodeRefreshFailed means a session couldn't be refreshed.
+	CodeRefreshFailed ErrorCode = "refresh_failed"
+	// CodeUserinfoFailed means the userinfo endpoint refused or didn't answer.
+	CodeUserinfoFailed ErrorCode = "userinfo_failed"
+	// CodePushedAuthorizationFailed means a sign-in's parameters couldn't be pushed (RFC 9126).
+	CodePushedAuthorizationFailed ErrorCode = "pushed_authorization_failed"
 )
+
+// SignInError is the word a failed sign-in lands on ErrorPath with, as ?error=<word>.
+type SignInError string
+
+const (
+	// SignInAccessDenied: the person said no at the auth server.
+	SignInAccessDenied SignInError = "access_denied"
+	// SignInExpired: the sign-in took too long, or its cookie is gone (another browser, or
+	// the back button after it finished).
+	SignInExpired SignInError = "expired"
+	// SignInStateMismatch: the answer doesn't belong to this browser's sign-in.
+	SignInStateMismatch SignInError = "state_mismatch"
+	// SignInTokenFailed: the code couldn't be redeemed.
+	SignInTokenFailed SignInError = "token_failed"
+	// SignInInvalidIDToken: the ID token didn't verify.
+	SignInInvalidIDToken SignInError = "invalid_id_token"
+	// SignInRefreshFailed: the session couldn't be refreshed.
+	SignInRefreshFailed SignInError = "refresh_failed"
+)
+
+// IsSignInError reports whether value is one of the words a failed sign-in lands with, so an
+// error page shows only those, never what a link made up.
+func IsSignInError(value string) bool {
+	switch SignInError(value) {
+	case SignInAccessDenied, SignInExpired, SignInStateMismatch, SignInTokenFailed,
+		SignInInvalidIDToken, SignInRefreshFailed:
+		return true
+	}
+	return false
+}
 
 // Error is every error nextidp returns. Its message never holds a token, a secret or a
 // claim. Use [errors.As] to read it.
