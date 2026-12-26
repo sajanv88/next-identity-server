@@ -1,0 +1,52 @@
+{
+  "note": "Signed by the npm package jose (see nextidp-go access token tests). Public keys only; they expire in 2100.",
+  "issuer": "https://auth.example.test",
+  "audience": "https://api.example.test",
+  "jwks": {
+    "keys": [
+      {
+        "kty": "RSA",
+        "n": "m7PSmIptbxlDybOitX-YGP8zwaQ7js1HlqZqIcJYOFn5R3Thf6RxHAvv9yZ8F2ITJ5ME2if6ekCbJDe75D8yTMF0fVaJtwkLO9CAP1CZHUiG5my28m-aVf0rKZYZiu1Zk6PpP6ysH-SgPTveD9KM2DPm0Np6vwSFftuvwkWijG1gw_o8L6tZwLoD0suAqOyNH4ABa2F-usSt2Wl28MYjXXtzkXUMvgdFVOLRPzS8WAOdqgvBo9LI8pPA8sHZtWNLCNJ1Y7Etm3cAwKtafBFLdu4bpnNM67CQkMwhYi6MIQlbRQwQmNVa7El_ocuuuxC8kZVEsKN6jtf6QAOCM7O0VQ",
+        "e": "AQAB",
+        "kid": "jose-rs256",
+        "use": "sig"
+      },
+      {
+        "kty": "RSA",
+        "n": "jdC8PYKODJkDktb8qGqvQa72f9f2HtPH1xQ0f_0__6lcIH8WCAgaLOVg9XmEX1RYR-19ltTFBbdTeiYPRvlmKKkH5gVq5Q6ndAVWt1gDPDXMXwZUh4E2cnNIp_tq92eY7D3ELv635sQ3qpymHPN8lipRuRMTuKMtkLWaTuB6w5GmNAWoAYCiNXcyNR0J8z_gC84b1tX4mQ__FmyG1icoYsLtTUkm7QlOebvy3bXG657Q3DXSkxq_VhOMPpfup7kyxBH2Vr99WhCit_HOS4Wnein1gorbSlXVxichMf8lZQ6dXKumbOg36fcszugEC7tK6oIldjhjrjx43jiqqJtgww",
+        "e": "AQAB",
+        "kid": "jose-ps256",
+        "use": "sig"
+      },
+      {
+        "kty": "EC",
+        "x": "N2zKrYBnItoVIsr6DVD6yi87geXqBGwOSLh2lVDr2zk",
+        "y": "qHrM31S1jnpo32m6dTfAsoyNdVNhqVeJVdl71OKBVcU",
+        "crv": "P-256",
+        "kid": "jose-es256",
+        "use": "sig"
+      },
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "52HqbrXi_MNCDKnFfOG3NYpappNfskCv3ZyL9M4pnzU",
+        "kid": "jose-ed25519",
+        "use": "sig"
+      },
+      {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "x": "dBG6ESY84OZlXe8VzNsKAgT5I1jppzvcsC6nLpIlPrY",
+        "kid": "jose-eddsa",
+        "use": "sig"
+      }
+    ]
+  },
+  "tokens": {
+    "RS256": "eyJhbGciOiJSUzI1NiIsImtpZCI6Impvc2UtcnMyNTYiLCJ0eXAiOiJhdCtqd3QifQ.eyJzY29wZSI6Im9yZGVyczpyZWFkIiwiY2xpZW50X2lkIjoiYXBwLTEiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjQxMDI0NDQ4MDB9.HIfna0k16syj_6k_2vIYYgLLFIOAY-mN8H0zo3kwdUZakQ2pvDW2hvWPu0kPpq_1GT2RlokZ5jOzH5m-cpzQTLNxwVh1YNOxbOANJfm5Es6JkjENS2PLN7d9k1hDB2WLu2CoKHZcdPYVeMh4n2mknhZm4lUkjKvry8CESNYZGBDKP5L-G5hrVt7WW9o7vofZ9jS8KrSIWPHo1ooJcR-xB1HXLtQcK1aolv52ID1aRTaBlSzTEDYQ5NUgQQyvn0qy3Hlha0OETEOcdRgSm_WMph-o2B3N50Kt-mzMq4nuwIG5gn1ZGKZu8RHxoPaJMWKTeSKfhuoGmDwB40f2zQ9laQ",
+    "PS256": "eyJhbGciOiJQUzI1NiIsImtpZCI6Impvc2UtcHMyNTYiLCJ0eXAiOiJhdCtqd3QifQ.eyJzY29wZSI6Im9yZGVyczpyZWFkIiwiY2xpZW50X2lkIjoiYXBwLTEiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjQxMDI0NDQ4MDB9.Uq2fV9oZu7iX7Pyy1gwMyR4qHctCR3tk6Pl9Sj-hg_tYkV3BJkTbs5gBJVlCyEBibUV8M5IKgoWevsQPpH_q06vqreB8dNkxEwYkzfsSZ1tB8kK2nIrxovkDuJSi4W6XDhDyOrAj1rMUanH41EigaDDzd7iQtrEn1YQd05WHtaMbeC7xKJorvz0JnVnqmSUDyPJyoqdAuFgvL7PYxDr4V0LrAFUOjIyBckeXTYf3FoT8rdIw5OOdTkBja2_Ps3c0wvFkfc3AY5gKAH8p00hHkg0tObsZQdOnkD9n6PX4Xd8Nxrk_7IlCsMa68RMAt4pCIas3tt-WFkr7qA0y_cpsPg",
+    "ES256": "eyJhbGciOiJFUzI1NiIsImtpZCI6Impvc2UtZXMyNTYiLCJ0eXAiOiJhdCtqd3QifQ.eyJzY29wZSI6Im9yZGVyczpyZWFkIiwiY2xpZW50X2lkIjoiYXBwLTEiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjQxMDI0NDQ4MDB9.gGXWQtcZeE4soSnXScnSzJZOXiKw6dDq2iCSJcp3dugykfjdH99AOpeZMbEq7W8zkdr1tzG5dJ9c0C63UaaD3A",
+    "Ed25519": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiam9zZS1lZDI1NTE5IiwidHlwIjoiYXQrand0In0.eyJzY29wZSI6Im9yZGVyczpyZWFkIiwiY2xpZW50X2lkIjoiYXBwLTEiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjQxMDI0NDQ4MDB9.S10NvsuNWCaMWMBvExPbYvJGDS2V5DETFgcnoBtaGUt4VZMlSQReT7YRB8Kj7EKiaFI0DZu-oaiw2DjJCSEUCA",
+    "EdDSA": "eyJhbGciOiJFZERTQSIsImtpZCI6Impvc2UtZWRkc2EiLCJ0eXAiOiJhdCtqd3QifQ.eyJzY29wZSI6Im9yZGVyczpyZWFkIiwiY2xpZW50X2lkIjoiYXBwLTEiLCJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS50ZXN0IiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0Iiwic3ViIjoidXNlci0xIiwiaWF0IjoxNzY3MjI1NjAwLCJleHAiOjQxMDI0NDQ4MDB9.Bef1ygbZdELv_Sh_gI75cwrEvvWwV3aAj0B32rBVZ2vPBwU1-PR26w5BtXkGITMU88MWscUojDOHSu1f4OP-Cw"
+  }
+}

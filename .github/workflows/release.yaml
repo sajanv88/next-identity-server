@@ -61,7 +61,7 @@ jobs:
           # What main.yaml's paths-ignore leaves out of the image; keep the two alike.
           in_image() {
             case "$1" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* | packages/nextidp-py/* | packages/nextidp-dotnet/* | *.md |                 .github/workflows/pages.yaml | .github/workflows/e2e.yaml | .github/workflows/nightly.yaml |                 .github/workflows/nextidp-release.yaml | .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml) return 1 ;;
+              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* | packages/nextidp-py/* | packages/nextidp-dotnet/* | packages/nextidp-go/* | apps/example-go/* | *.md |                 .github/workflows/pages.yaml | .github/workflows/e2e.yaml | .github/workflows/nightly.yaml |                 .github/workflows/nextidp-release.yaml | .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/nextidp-go-release.yaml) return 1 ;;
               *) return 0 ;;
             esac
           }

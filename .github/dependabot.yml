@@ -1,6 +1,7 @@
 # Keeps the SHA-pinned actions in .github/workflows current: one PR a week with the new
 # commit SHA and the version comment updated together. The Python package's lockfile and the .NET
 # package's versions the same way, waiting two weeks after a release as its exclude-newer does.
+# The Go module the same way, with Fiber and fasthttp, and gRPC and protobuf, grouped.
 # The .NET package stays on Microsoft.Extensions 10 so .NET 10 apps aren't forced up, so no major
 # versions for Microsoft's packages there.
 version: 2
@@ -47,3 +48,16 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+  - package-ecosystem: gomod
+    directory: /packages/nextidp-go
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      fiber:
+        patterns: ["github.com/gofiber/*", "github.com/valyala/*"]
+      grpc:
+        patterns: ["google.golang.org/grpc", "google.golang.org/protobuf", "google.golang.org/genproto/*"]
+      nextidp-go:
+        patterns: ["*"]
