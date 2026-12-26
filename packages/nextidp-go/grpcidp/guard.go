@@ -40,8 +40,10 @@ func Public(methods ...string) Option {
 
 // MaxStreamAge ends a stream after d: its handler's context is cancelled, a handler waiting to
 // receive gets DeadlineExceeded, and anything it sends or receives after that is refused. A
-// stream's token is checked once, when it opens, so without this a long stream outlives its
-// token.
+// send begun before then and held up because the client stopped reading isn't cut short
+// (gRPC can't end a call while its handler sends); it sends nothing new, and the server's
+// stream limit and keepalive bound it. A stream's token is checked once, when it opens, so
+// without this a long stream outlives its token.
 func MaxStreamAge(d time.Duration) Option {
 	return func(g *Guard) { g.maxStreamAge = d }
 }
@@ -152,11 +154,23 @@ func (s *guardedStream) RecvMsg(m any) error {
 		return s.ServerStream.RecvMsg(m)
 	}
 	into := freshLike(m)
-	received := make(chan error, 1)
-	go func() { received <- s.ServerStream.RecvMsg(into) }()
+	received := make(chan receipt, 1)
+	go func() {
+		// A panic while decoding goes back to the handler's goroutine, within reach of a
+		// recovery interceptor; one after the handler stopped waiting is dropped.
+		defer func() {
+			if p := recover(); p != nil {
+				received <- receipt{panicked: true, panic: p}
+			}
+		}()
+		received <- receipt{err: s.ServerStream.RecvMsg(into)}
+	}()
 	select {
-	case err := <-received:
-		if err != nil {
+	case got := <-received:
+		if got.panicked {
+			panic(got.panic)
+		}
+		if err := got.err; err != nil {
 			return err
 		}
 		if err := s.expired(); err != nil {
@@ -172,6 +186,12 @@ func (s *guardedStream) RecvMsg(m any) error {
 	}
 }
 
+type receipt struct {
+	err      error
+	panicked bool
+	panic    any
+}
+
 func (s *guardedStream) expired() error {
 	if s.ended.Load() || (!s.until.IsZero() && !time.Now().Before(s.until)) {
 		return errStreamExpired
@@ -182,6 +202,10 @@ func (s *guardedStream) expired() error {
 // freshLike is a new message of m's type, for a receive that may finish after its caller
 // stopped waiting. m is normally a pointer to a message; anything else is used as it is.
 func freshLike(m any) any {
+	if message, ok := m.(proto.Message); ok {
+		// Through its descriptor, which a dynamic message needs.
+		return message.ProtoReflect().New().Interface()
+	}
 	t := reflect.TypeOf(m)
 	if t == nil || t.Kind() != reflect.Pointer || reflect.ValueOf(m).IsNil() {
 		return m

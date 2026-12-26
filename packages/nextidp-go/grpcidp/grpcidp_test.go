@@ -22,11 +22,14 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/encoding"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/dynamicpb"
 )
 
 const (
@@ -55,18 +58,19 @@ func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Conte
 	return healthpb.NewHealthClient(serveWith(t, guard, seen, func(server *grpc.Server) { healthpb.RegisterHealthServer(server, served) }))
 }
 
-func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), register func(*grpc.Server), outer ...grpc.StreamServerInterceptor) *grpc.ClientConn {
+// serveWith serves the guard; options come first, so their interceptors run outside it.
+func serveWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), register func(*grpc.Server), options ...grpc.ServerOption) *grpc.ClientConn {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
-	server := grpc.NewServer(
+	server := grpc.NewServer(append(options,
 		grpc.ChainUnaryInterceptor(guard.Unary(), func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 			if seen != nil {
 				seen(ctx)
 			}
 			return handler(ctx, req)
 		}),
-		grpc.ChainStreamInterceptor(append(outer, guard.Stream())...),
-	)
+		grpc.ChainStreamInterceptor(guard.Stream()),
+	)...)
 	register(server)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
@@ -249,21 +253,84 @@ func TestMaxStreamAgeEndsAnIdleStream(t *testing.T) {
 func TestMaxStreamAgeKeepsAPanicWithinReachOfRecovery(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{panicky: nil}, grpcidp.MaxStreamAge(time.Minute))
-	recovery := func(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
-		defer func() {
-			if recover() != nil {
-				err = status.Error(codes.Internal, "recovered")
-			}
-		}()
-		return handler(srv, stream)
-	}
-	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&panickyService, struct{}{}) }, recovery)
+	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&panickyService, struct{}{}) },
+		grpc.ChainStreamInterceptor(recovery))
 	stream, err := conn.NewStream(withToken(issuer.AccessToken(nil)), &grpc.StreamDesc{ServerStreams: true}, panicky)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = stream.CloseSend()
 	if err := stream.RecvMsg(&healthpb.HealthCheckResponse{}); status.Code(err) != codes.Internal {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func recovery(srv any, stream grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = status.Error(codes.Internal, "recovered")
+		}
+	}()
+	return handler(srv, stream)
+}
+
+// panickyCodec panics while decoding a message, as a broken codec might.
+type panickyCodec struct{ encoding.CodecV2 }
+
+func (panickyCodec) Unmarshal(mem.BufferSlice, any) error { panic("a codec's bug") }
+
+func TestMaxStreamAgeKeepsAPanicWhileReceivingWithinReachOfRecovery(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{idleChat: nil}, grpcidp.MaxStreamAge(time.Minute))
+	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&idleService, struct{}{}) },
+		grpc.ChainStreamInterceptor(recovery), grpc.ForceServerCodecV2(panickyCodec{encoding.GetCodecV2("proto")}))
+	stream, err := conn.NewStream(withToken(issuer.AccessToken(nil)), &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, idleChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.SendMsg(&healthpb.HealthCheckRequest{Service: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.RecvMsg(&healthpb.HealthCheckResponse{}); status.Code(err) != codes.Internal {
+		t.Fatalf("got %v", err)
+	}
+}
+
+const echo = "/test.Echo/Chat"
+
+// echoService answers each message with its service name, received into a dynamic message.
+var echoService = grpc.ServiceDesc{
+	ServiceName: "test.Echo",
+	HandlerType: (*any)(nil),
+	Streams: []grpc.StreamDesc{{
+		StreamName:    "Chat",
+		ServerStreams: true,
+		ClientStreams: true,
+		Handler: func(_ any, stream grpc.ServerStream) error {
+			descriptor := (&healthpb.HealthCheckRequest{}).ProtoReflect().Descriptor()
+			request := dynamicpb.NewMessage(descriptor)
+			if err := stream.RecvMsg(request); err != nil {
+				return err
+			}
+			service := request.Get(descriptor.Fields().ByName("service")).String()
+			return status.Error(codes.FailedPrecondition, service)
+		},
+	}},
+}
+
+func TestMaxStreamAgeReceivesDynamicMessages(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{echo: nil}, grpcidp.MaxStreamAge(time.Minute))
+	conn := serveWith(t, guard, nil, func(server *grpc.Server) { server.RegisterService(&echoService, struct{}{}) })
+	stream, err := conn.NewStream(withToken(issuer.AccessToken(nil)), &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, echo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stream.SendMsg(&healthpb.HealthCheckRequest{Service: "orders"}); err != nil {
+		t.Fatal(err)
+	}
+	err = stream.RecvMsg(&healthpb.HealthCheckResponse{})
+	if status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != "orders" {
 		t.Fatalf("got %v", err)
 	}
 }
