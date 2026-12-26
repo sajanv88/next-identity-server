@@ -100,7 +100,18 @@ const CLIENTS_PAGE = "/admin/clients" as Route;
 
 const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
-/** Its directory sync: whether a token is in force and when the IdP last used it, for support. */
+/** Whether its directory sync has a token in force, and when the IdP last used it. */
+function DirectorySyncBadge({ token }: { token: DirectoryToken }) {
+  return (
+    <Badge variant="outline" title={`Token works until ${day.format(token.expiresAt)} UTC`}>
+      {token.lastUsedAt
+        ? `Directory sync, last used ${day.format(token.lastUsedAt)}`
+        : "Directory sync, not used yet"}
+    </Badge>
+  );
+}
+
+/** Its directory sync's token: make one, replace it, or revoke it, for support. */
 function DirectorySync({
   organization,
   token,
@@ -110,13 +121,6 @@ function DirectorySync({
 }) {
   return (
     <>
-      {token ? (
-        <Badge variant="outline" title={`Token works until ${day.format(token.expiresAt)} UTC`}>
-          {token.lastUsedAt
-            ? `Directory sync, last used ${day.format(token.lastUsedAt)}`
-            : "Directory sync, not used yet"}
-        </Badge>
-      ) : null}
       <MakeDirectoryToken
         make={makeDirectoryTokenAction.bind(null, organization.id)}
         url={directoryBaseUrl(env().betterAuthUrl)}
@@ -221,52 +225,53 @@ export async function OrganizationsScreen({ page }: { page: string | string[] | 
       {organizations.length > 0 ? (
         <>
           <ItemGroup variant="outline" aria-label="Organizations">
-            {organizations.map((organization) => (
-              <Item key={organization.id}>
-                <ItemContent>
-                  <ItemTitle>{organization.name}</ItemTitle>
-                  <ItemDescription>
-                    <Providers providers={organization.providers} />
-                  </ItemDescription>
-                  <Domains organization={organization} />
-                </ItemContent>
-                <ItemActions>
-                  {organization.requireSso ? (
-                    <Badge
-                      intent="primary"
-                      title="Its people at its domains sign in through its SSO"
-                    >
-                      Requires single sign-on
-                    </Badge>
-                  ) : null}
-                  {organization.requireTwoFactor ? (
-                    <Badge
-                      intent="primary"
-                      title="Its people at its domains must have two-factor, unless they use its SSO"
-                    >
-                      Requires two-factor
-                    </Badge>
-                  ) : null}
-                  {organization.createdByClient ? (
-                    <>
-                      <Badge variant="outline">From the platform</Badge>
+            {organizations.map((organization) => {
+              const token = directory?.get(organization.id) ?? null;
+              return (
+                <Item key={organization.id}>
+                  <ItemContent>
+                    <ItemTitle>{organization.name}</ItemTitle>
+                    <ItemDescription>
+                      <Providers providers={organization.providers} />
+                    </ItemDescription>
+                    <Domains organization={organization} />
+                    <div className="organizations-screen__badges">
+                      {organization.requireSso ? (
+                        <Badge
+                          intent="primary"
+                          title="Its people at its domains sign in through its SSO"
+                        >
+                          Requires single sign-on
+                        </Badge>
+                      ) : null}
+                      {organization.requireTwoFactor ? (
+                        <Badge
+                          intent="primary"
+                          title="Its people at its domains must have two-factor, unless they use its SSO"
+                        >
+                          Requires two-factor
+                        </Badge>
+                      ) : null}
+                      {organization.createdByClient ? (
+                        <Badge variant="outline">From the platform</Badge>
+                      ) : (
+                        <Badge variant="outline">Made with its SSO provider</Badge>
+                      )}
+                      {token ? <DirectorySyncBadge token={token} /> : null}
+                    </div>
+                  </ItemContent>
+                  <ItemActions className="organizations-screen__actions">
+                    {organization.createdByClient ? (
                       <EndSetupLinksButton
                         organizationId={organization.id}
                         organizationName={organization.name}
                       />
-                    </>
-                  ) : (
-                    <Badge variant="outline">Made with its SSO provider</Badge>
-                  )}
-                  {directory ? (
-                    <DirectorySync
-                      organization={organization}
-                      token={directory.get(organization.id) ?? null}
-                    />
-                  ) : null}
-                </ItemActions>
-              </Item>
-            ))}
+                    ) : null}
+                    {directory ? <DirectorySync organization={organization} token={token} /> : null}
+                  </ItemActions>
+                </Item>
+              );
+            })}
           </ItemGroup>
           {pages.pageCount > 1 ? (
             <ListPagination {...pages} things="organizations" hrefFor={organizationsPageHref} />
