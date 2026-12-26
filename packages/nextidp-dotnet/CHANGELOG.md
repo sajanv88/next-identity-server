@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
-- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `INextIdpOrganizations.GetDirectoryAsync`, `CreateDirectoryTokenAsync` and `RevokeDirectoryTokenAsync` with the new `OrganizationScopes.Directory` (`organizations:directory`), and the groups its directory pushed, `ListGroupsAsync`, `ListGroupMembersAsync` and `ListAccountGroupsAsync`, with `organizations:accounts`. New records `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`. - `CreateSetupLinkAsync(id, directorySync: true)` asks for the link with the directory scope too, so the setup page offers directory sync.
+- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `INextIdpOrganizations.GetDirectoryAsync`, `CreateDirectoryTokenAsync` and `RevokeDirectoryTokenAsync` with the new `OrganizationScopes.Directory` (`organizations:directory`), and the groups its directory pushed, `ListGroupsAsync`, `ListGroupMembersAsync` and `ListAccountGroupsAsync`, with `organizations:accounts`. New records `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.
+- `CreateSetupLinkAsync(id, directorySync: true)` asks for the link with the directory scope too, so the setup page offers directory sync.
 - An implementation of `INextIdpOrganizations` outside nextidp needs the seven new members.
 
 ## 0.2.1

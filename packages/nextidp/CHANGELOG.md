@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - The organization API's directory sync (SCIM, on a server with `SCIM=true`): `organizations.directory(id)`, `directoryToken(id)` and `revokeDirectoryToken(id)` with the new `ORGANIZATION_SCOPES.directory` (`organizations:directory`), and the groups its directory pushed, `groups(id)`, `groupMembers(id, groupId)` and `accountGroups(id, userId)`, with `organizations:accounts`. New types `DirectorySync`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.
 - `setupLink(id, { directorySync: true })` asks for the link with the directory scope too, so the setup page offers directory sync. New type `SetupLinkOptions`.
