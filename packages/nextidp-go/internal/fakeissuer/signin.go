@@ -240,9 +240,13 @@ func (i *Issuer) revoke(w http.ResponseWriter, r *http.Request) {
 	i.mu.Lock()
 	s := i.signInState()
 	s.revoked = append(s.revoked, token)
-	delete(s.refresh, token)
+	status := i.RevocationStatus
+	if status == 0 {
+		status = http.StatusOK
+		delete(s.refresh, token)
+	}
 	i.mu.Unlock()
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 }
 
 func (i *Issuer) userinfo(w http.ResponseWriter, r *http.Request) {

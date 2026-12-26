@@ -201,6 +201,46 @@ func TestTheCallbackRefuses(t *testing.T) {
 	}
 }
 
+func TestASignInReplacesAFlowCookieAnEarlierOneLeft(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	b := newBrowser(t, newApp(t, issuer))
+	b.get("/auth/login") // abandoned: its flow cookie stays whole
+	long := "/search?q=" + strings.Repeat("a", 4000)
+	response := signIn(t, b, issuer, "/auth/login?returnTo="+url.QueryEscape(long))
+	if got := location(t, response); got != appURL+long {
+		t.Fatalf("landed on %.80s", got)
+	}
+}
+
+func TestTheErrorLandsInErrorPathsQuery(t *testing.T) {
+	cases := map[string]string{
+		"/oops?lang=nl#top":   appURL + "/oops?error=expired&lang=nl#top",
+		"/oops?error=earlier": appURL + "/oops?error=expired",
+		"/":                   appURL + "/?error=expired",
+	}
+	for errorPath, want := range cases {
+		issuer := fakeissuer.New(t)
+		b := newBrowser(t, newApp(t, issuer, func(c *nextidp.Config) { c.ErrorPath = errorPath }))
+		if got := location(t, b.get("/auth/callback?state=x&code=y")); got != want {
+			t.Errorf("ErrorPath %s: %s, want %s", errorPath, got, want)
+		}
+	}
+}
+
+func TestAFailedRevocationIsReportedAndTheSessionStillEnds(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	issuer.RevocationStatus = http.StatusServiceUnavailable
+	a := newApp(t, issuer)
+	b := newBrowser(t, a)
+	signIn(t, b, issuer, "/auth/login")
+	if got := location(t, b.post("/auth/logout", nil)); got != appURL+"/" || b.has(session) {
+		t.Fatalf("%s, cookies %s", got, b.header())
+	}
+	if !slices.Contains(a.codes(), nextidp.CodeRevocationFailed) {
+		t.Fatalf("reported %v", a.codes())
+	}
+}
+
 func TestTheSessionCookie(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	a := newApp(t, issuer)
@@ -411,6 +451,20 @@ func TestASignOutEndsAWholeRefreshChain(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestACookieFromBeforeASignOutIsRefusedBeforeTheRevocationArrives(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	issuer.ExpiresIn = 30 // inside the minute before expiry, so the old cookie is due a refresh
+	a := newApp(t, issuer)
+	b := newBrowser(t, a)
+	signIn(t, b, issuer, "/auth/login")
+	old := b.header()
+	issuer.RevocationStatus = http.StatusServiceUnavailable // the token stays good at the server
+	b.post("/auth/logout", nil)
+	if state, _ := a.ReadSession(ctx, old); state.Session != nil {
+		t.Fatal("a copy of the signed-out cookie refreshed its way back in")
 	}
 }
 

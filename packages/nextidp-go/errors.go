@@ -37,6 +37,9 @@ const (
 	CodeUserinfoFailed ErrorCode = "userinfo_failed"
 	// CodePushedAuthorizationFailed means a sign-in's parameters couldn't be pushed (RFC 9126).
 	CodePushedAuthorizationFailed ErrorCode = "pushed_authorization_failed"
+	// CodeRevocationFailed means a sign-out's refresh token couldn't be revoked; the session
+	// ended in the app all the same.
+	CodeRevocationFailed ErrorCode = "revocation_failed"
 )
 
 // SignInError is the word a failed sign-in lands on ErrorPath with, as ?error=<word>.

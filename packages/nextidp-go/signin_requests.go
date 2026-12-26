@@ -53,12 +53,18 @@ func (i *Idp) fetchUserinfo(ctx context.Context, discovery *discoveryDocument, a
 	return answer, nil
 }
 
-// revoke revokes a refresh token at sign-out, when the auth server offers revocation. It
-// never fails: the session ends here either way.
+// revoke revokes a refresh token at sign-out, when the auth server offers revocation. The
+// session ends here either way; a failure is only reported.
 func (i *Idp) revoke(ctx context.Context, discovery *discoveryDocument, refreshToken string) {
 	if discovery.RevocationEndpoint == "" {
 		return
 	}
 	form := url.Values{"token": {refreshToken}, "token_type_hint": {"refresh_token"}}
-	_, _ = i.http.postForm(ctx, discovery.RevocationEndpoint, form, i.authenticate(form))
+	got, err := i.http.postForm(ctx, discovery.RevocationEndpoint, form, i.authenticate(form))
+	switch {
+	case err != nil:
+		i.report(newError(CodeRevocationFailed, "The revocation endpoint didn't answer."))
+	case !got.ok():
+		i.report(&Error{Code: CodeRevocationFailed, Message: "The revocation endpoint answered " + strconv.Itoa(got.status) + ".", Status: got.status})
+	}
 }

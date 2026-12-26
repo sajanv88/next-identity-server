@@ -292,12 +292,14 @@ func challengeFor(verifier string) string {
 
 func (i *Idp) errorRedirect(code SignInError, setCookies []string) Response {
 	s := i.settings.signIn
-	target := s.appURL + s.errorPath
-	separator := "?"
-	if strings.Contains(s.errorPath, "?") {
-		separator = "&"
+	target, err := url.Parse(s.appURL + s.errorPath)
+	if err != nil {
+		target, _ = url.Parse(s.appURL + "/")
 	}
-	return redirect(target+separator+url.Values{"error": {string(code)}}.Encode(), http.StatusSeeOther, setCookies)
+	query := target.Query()
+	query.Set("error", string(code))
+	target.RawQuery = query.Encode()
+	return redirect(target.String(), http.StatusSeeOther, setCookies)
 }
 
 // fromThisApp is a POST's origin check: Origin is AppURL's, or, without Origin, the browser
@@ -385,7 +387,10 @@ func (i *Idp) login(ctx context.Context, r Request, query url.Values) Response {
 		i.report(err)
 		return unavailable()
 	}
-	flowCookie, _ := cookieJar{}.writeCookie(s.cookies.flow, sealed, cookieOptions{secure: s.secure, maxAge: int(flowMaxAge.Seconds())})
+	// With the request's cookies, so a flow cookie left by an earlier sign-in is replaced, chunks
+	// and all, and never read in place of this one.
+	flowCookie, _ := parseCookies(r.cookieHeader()).writeCookie(s.cookies.flow, sealed,
+		cookieOptions{secure: s.secure, maxAge: int(flowMaxAge.Seconds())})
 	return redirect(location, http.StatusFound, append(flowCookie, setCookies...))
 }
 
@@ -629,8 +634,9 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 	default:
 		entry.until = i.now().Add(refreshShareFor)
 	}
-	s.mu.Unlock()
+	// Finished under the lock, so a sign-out sees it either under way (and marks it) or done.
 	close(entry.done)
+	s.mu.Unlock()
 	if revoke != "" {
 		if discovery, err := i.discovery(detached); err == nil {
 			i.revoke(detached, discovery, revoke)
@@ -669,15 +675,14 @@ func (i *Idp) endSharedRefreshes(token string) []string {
 	}
 	signedOut := &sharedRefresh{done: make(chan struct{}), err: errSignedOut, until: i.now().Add(refreshShareFor)}
 	close(signedOut.done)
-	for key, entry := range s.refreshing {
-		if !chain[key] {
+	// Under every token of the chain, the signing-out one too: a request still carrying one is
+	// refused here, even before the revocations reach the auth server.
+	for linked := range chain {
+		if entry, ok := s.refreshing[linked]; ok && !finished(entry) {
+			entry.signedOut = true
 			continue
 		}
-		if finished(entry) {
-			s.refreshing[key] = signedOut
-		} else {
-			entry.signedOut = true
-		}
+		s.refreshing[linked] = signedOut
 	}
 	var others []string
 	for linked := range chain {
