@@ -3,6 +3,7 @@ package nextidp
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSafePath(t *testing.T) {
@@ -52,6 +53,22 @@ func TestRemoveDotSegments(t *testing.T) {
 		if got := removeDotSegments(in); got != want {
 			t.Errorf("removeDotSegments(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestALongReturnPathIsRefusedAtOnceAndAShortOneKept(t *testing.T) {
+	long := "/search?q=" + strings.Repeat("a", maxReturnPath-len("/search?q="))
+	if got, ok := safePath(long); !ok || got != long {
+		t.Fatal("a long search URL within the limit was refused")
+	}
+	if _, ok := safePath(long + "a"); ok {
+		t.Fatal("a return path past the limit was taken")
+	}
+	huge := strings.Repeat("/a", 1<<19)
+	started := time.Now()
+	removeDotSegments(huge)
+	if took := time.Since(started); took > time.Second {
+		t.Fatalf("1 MB of segments took %v: removing dot segments isn't linear", took)
 	}
 }
 

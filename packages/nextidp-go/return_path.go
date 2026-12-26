@@ -10,11 +10,15 @@ import (
 
 // What sign-in takes from the browser, each by the npm and Python packages' rules.
 
+// maxReturnPath is the longest return path taken: a long search URL fits, and anything longer
+// is refused before it's parsed.
+const maxReturnPath = 8 << 10
+
 // safePath is a path of this app, or false. Where a sign-in returns to comes from the browser,
 // so anything that could lead to another site is refused: //evil.example, /\evil.example,
 // https://..., javascript:... and control characters.
 func safePath(value string) (string, bool) {
-	if !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") || strings.Contains(value, `\`) ||
+	if len(value) > maxReturnPath || !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") || strings.Contains(value, `\`) ||
 		strings.ContainsFunc(value, isControl) {
 		return "", false
 	}
@@ -41,14 +45,14 @@ func safePath(value string) (string, bool) {
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
 
 // removeDotSegments is RFC 3986 5.2.4, as a browser's URL parser applies it: empty segments
-// are kept, so /a/..//host is //host.
+// are kept, so /a/..//host is //host. One pass, appending to and cutting one buffer.
 func removeDotSegments(input string) string {
-	var output string
+	output := make([]byte, 0, len(input))
 	dropLast := func() {
-		if at := strings.LastIndex(output, "/"); at >= 0 {
+		if at := lastSlash(output); at >= 0 {
 			output = output[:at]
 		} else {
-			output = ""
+			output = output[:0]
 		}
 	}
 	for input != "" {
@@ -72,15 +76,24 @@ func removeDotSegments(input string) string {
 		default:
 			end := strings.IndexByte(input[1:], '/')
 			if end < 0 {
-				output += input
+				output = append(output, input...)
 				input = ""
 			} else {
-				output += input[:end+1]
+				output = append(output, input[:end+1]...)
 				input = input[end+1:]
 			}
 		}
 	}
-	return output
+	return string(output)
+}
+
+func lastSlash(b []byte) int {
+	for at := len(b) - 1; at >= 0; at-- {
+		if b[at] == '/' {
+			return at
+		}
+	}
+	return -1
 }
 
 var prompts = []string{"login", "consent", "select_account", "create"}
