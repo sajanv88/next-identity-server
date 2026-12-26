@@ -1,13 +1,11 @@
 # nextidp for Go
 
-Checks access tokens in Go APIs, gRPC services and MCP servers, and gets tokens for services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider. It's the Go port of [`nextidp`](../nextidp) for Node.js, with the same behaviour and settings.
-
-Signing people in to Go web apps comes next; this first part covers APIs and services.
+Signs people in to Go web apps, checks access tokens in Go APIs, gRPC services and MCP servers, and gets tokens for services, against [Next-Identity Server](https://github.com/sajanv88/next-identity-server) or any OpenID provider. It's the Go port of [`nextidp`](../nextidp) for Node.js, with the same behaviour and settings, and the same cookies: a Go app reads a session a Node or Python app wrote.
 
 | Package | For |
 | --- | --- |
 | `nextidp` | The core, on `net/http`: chi, `http.ServeMux`, gorilla/mux |
-| `nextidp/fiberidp` | Fiber v3, on Fiber's own context |
+| `nextidp/fiberidp` | Fiber v3, on Fiber's own context: sign-in and APIs |
 | `nextidp/grpcidp` | gRPC servers (a guard with scopes per method) and clients (call credentials) |
 | `nextidp/mcpidp` | MCP servers on the [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk) |
 
@@ -20,6 +18,53 @@ go get github.com/sajanv88/next-identity-server/packages/nextidp-go
 ```go
 import nextidp "github.com/sajanv88/next-identity-server/packages/nextidp-go"
 ```
+
+## Signing people in
+
+### chi and net/http
+
+```go
+idp, err := nextidp.New(nextidp.ConfigFromEnv()) // IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL, IDP_SECRET
+if err != nil {
+	log.Fatal(err) // names every setting that's wrong
+}
+
+r := chi.NewRouter()
+r.Use(idp.Middleware)          // reads each request's session, refreshing it when due
+r.Mount("/auth", idp.Routes()) // /auth/login, /auth/callback, /auth/logout, /auth/refresh
+r.With(idp.RequireSession).Get("/dashboard", dashboard)
+
+func dashboard(w http.ResponseWriter, r *http.Request) {
+	session := nextidp.SessionFrom(r.Context()) // nil when signed out
+	fmt.Fprintf(w, "Hello, %s", session.User.Name)
+}
+```
+
+On an `http.ServeMux`: `mux.Handle("/auth/", idp.Routes())`, `mux.Handle("/dashboard", idp.RequireSession(dashboard))`, and serve `idp.Middleware(mux)`.
+
+- The app's client is registered with the redirect URI `<AppURL>/auth/callback`. `Routes` reads the whole path, so never put it behind `http.StripPrefix`.
+- A sign-in is the authorization code flow with PKCE (S256), a state and a nonce, kept in a sealed cookie for ten minutes. The ID token is checked (signature, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, the nonce) before the session starts.
+- Links: `idp.SignInPath("/orders")` is `/auth/login?returnTo=%2Forders`. It takes `nextidp.Prompt("create")` (an invitation, which opens sign-up), `nextidp.LoginHint(email)`, `nextidp.UILocales("nl-BE", "nl")`, `nextidp.Organization(id)`, and `nextidp.Reauthenticate(false)` for a "Create account" link. `GET /auth/login` passes these on by the same rules, and nothing else from the query. `returnTo` must be a path of this app, checked again once normalised, so `/a/..//evil.example` lands on `AfterSignIn`.
+- Sign-out is a form: `<form method="post" action="/auth/logout">`, with `signOutOfIdp=true` to sign out of the auth server too (RP-initiated logout, with the ID token as `id_token_hint` and `AfterSignOut` as the way back). It checks `Origin`, revokes the refresh token, and with `ReauthenticateAfterSignOut` makes the next sign-in ask for the password again.
+- The session is the person (`User`: `ID`, `Email`, `EmailVerified`, `Name`, `Picture`), the ID token's `Claims`, and an `AccessToken` for calling APIs as them. With `Userinfo`, the email, name and picture come from userinfo. The refresh token stays inside nextidp.
+- `Middleware` refreshes a session a minute before its access token expires, and sets the new cookies before the handler writes, so a rotated refresh token always reaches the browser. Requests carrying the same refresh token share one refresh, and its result for 30 seconds. Only a refusal (400 or 401) ends the session; while the auth server is down it stays.
+- `RequireSession` sends a signed-out `GET` to sign in and back; anything else is 401.
+- A failed sign-in lands on `ErrorPath` with `?error=` one of the `nextidp.SignInError` words: `access_denied`, `expired`, `state_mismatch`, `token_failed`, `invalid_id_token`, `refresh_failed`. Show only those (`nextidp.IsSignInError`); `OnError` gets the full `*nextidp.Error`.
+- Sessions live in their own cookie (`__Host-nextidp.session` on https), encrypted with `Secrets` and split across cookies past 3800 bytes. Every app sharing a domain and a secret reads the same cookies, whether it runs on Go, Node.js or Python.
+- `PushedAuthorization` pushes each sign-in's parameters first (RFC 9126): `PushedAuthorizationAuto` when discovery advertises it, `PushedAuthorizationAlways` to require it. The browser then carries only `client_id` and `request_uri`. A refused push is 503, never an ordinary sign-in.
+
+### Fiber v3
+
+```go
+app := fiber.New(fiber.Config{ReadBufferSize: fiberidp.MinReadBufferSize})
+app.Use(fiberidp.Middleware(idp)) // answers /auth/*, reads and refreshes the session
+app.Get("/dashboard", fiberidp.RequireSession(idp), func(c fiber.Ctx) error {
+	return c.SendString("Hello, " + fiberidp.SessionFrom(c).User.Name)
+})
+```
+
+- `ReadBufferSize`: a session split across cookies makes a Cookie header past Fiber's default of 8 KB, which Fiber refuses with 431. `fiberidp.MinReadBufferSize` (16 KB, Node's limit too) fits it; `Middleware` logs a warning once when the app's is smaller.
+- The session is also in `c.Context()`, so `nextidp.SessionFrom(c.Context())` works in code shared with a chi app.
 
 ## APIs
 
@@ -163,10 +208,22 @@ token, err := svc.ServiceToken(ctx, nextidp.Scopes("orders:read")) // or by hand
 | `AcceptOwnTokens` | | Accept an opaque token issued to this very client, without `Audience`. |
 | `HTTPClient` | | Makes every request to the auth server. Default: a 10-second timeout. |
 | `Logger` | | Gets error codes only, never tokens or secrets. Default `slog.Default()`. |
+| `AppURL` | `IDP_APP_URL` | Turns sign-in on: this app's origin. Requests are rebuilt on it, never on the Host header. |
+| `Secrets` | `IDP_SECRET` (comma-separated) | Encrypt the cookies, each at least 32 characters. The first encrypts and every one decrypts, so a secret can be rotated. |
+| `Scopes` | `IDP_SCOPES` | What sign-in asks for. Default `openid profile email offline_access`. |
+| `BasePath` | | Where sign-in's routes live. Default `/auth`. |
+| `AfterSignIn`, `AfterSignOut`, `ErrorPath` | | Paths of this app. Default `/`. |
+| `SignOutOfIdP` | | Sign out of the auth server too, by default. |
+| `ReauthenticateAfterSignOut` | | The next sign-in after a sign-out asks for the password. |
+| `Userinfo` | | Read the email, name and picture from userinfo. |
+| `PushedAuthorization` | | `PushedAuthorizationOff` (default), `Auto` or `Always`. |
+| `SessionMaxAge` | | How long a session lasts without a refresh. Default 7 days. |
+| `CookiePrefix` | | The start of the cookie names. Default `nextidp`. |
+| `OnError` | | Told about every sign-in step that failed. Default: a log line with its code. |
 
 ## Errors
 
-Every error is a `*nextidp.Error` with a `Code`; read it with `errors.As`. `nextidp.IsTokenError(err)` is true for a refused token (`missing_token`, `invalid_token`, `insufficient_scope`); any other error means the token couldn't be checked. Messages never hold a token, a secret or a claim, and `AccessToken` leaves its `Raw` token out of `String`, `%#v` and `slog`.
+Every error is a `*nextidp.Error` with a `Code`; read it with `errors.As`. `nextidp.IsTokenError(err)` is true for a refused token (`missing_token`, `invalid_token`, `insufficient_scope`); any other error means the token couldn't be checked. Messages never hold a token, a secret or a claim, and `AccessToken` and `Session` leave their tokens out of `String`, `%#v` and `slog`.
 
 ## Development
 
@@ -177,7 +234,7 @@ go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 ```
 
-The tests run against a fake auth server (`internal/fakeissuer`), real chi, Fiber, gRPC and MCP servers, and tokens signed by `jose`, the npm package's library (`testdata/jose_vectors.json`).
+The tests run against a fake auth server (`internal/fakeissuer`), real chi, Fiber, gRPC and MCP servers, tokens signed by `jose`, the npm package's library (`testdata/jose_vectors.json`), and cookies it sealed (`testdata/sealed_vectors.json`, the same file as the Python package's).
 
 Releases are tagged `packages/nextidp-go/vX.Y.Z`: Go requires the tag to start with the module's directory.
 
