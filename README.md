@@ -21,9 +21,10 @@
 **For the people signing in**
 - Sign-up with email confirmation, passwords, magic links and password reset
 - Two-factor authentication with an authenticator app, and backup codes
+- Passkeys: sign in with a fingerprint, face or PIN instead of a password
 - Sign-in with Google, Microsoft, GitHub or any OpenID Connect provider
 - Single sign-on for companies: each signs its people in through its own identity provider (Okta, Entra ID, Google Workspace, Keycloak), over SAML or OpenID Connect
-- A profile page to change the password, manage two-factor and sign out of any device
+- A profile page to change the password, manage two-factor and passkeys, and sign out of any device
 
 **For your apps and APIs**
 - OpenID Connect: the code flow with PKCE, rotating refresh tokens, consent, pushed authorization requests and logout
@@ -34,9 +35,11 @@
 **For your admins**
 - One admin area: an overview of every part, and a sidebar to each
 - Users: disable, sign out everywhere, require or reset two-factor, change roles, delete, with a history of every change
-- Apps (OIDC clients) and companies' identity providers, each on its own page
+- Apps (OIDC clients) and companies' identity providers, each on its own page, with who has access to each app and a Remove access button
+- An activity log: sign-ins, failed sign-ins, consent and tokens, filtered by person, app and outcome, and exported to Excel
 - Trusted origins: add the app origins that may call the server, beside the deployment's
 - A management API for your own products, where every change waits for an admin's approval
+- Organizations, for a product whose customers are companies: it creates them through an API, each proves its email domains with DNS, its own IT admin connects their company sign-in through a one-time setup link, and their Okta or Entra ID can create and turn off accounts over SCIM
 
 **For running it**
 - One Docker image (amd64 and arm64) and a Helm chart, made for Argo CD
@@ -114,6 +117,9 @@ Without an SDK, any OpenID Connect library works: point it at the issuer (your `
 | **MCP clients**: Claude, Cursor and other agents signing in to your MCP servers | [Guide: MCP clients](https://sajanv88.github.io/next-identity-server/docs/#resources-mcp) · [token exchange](#token-exchange) |
 | **Single sign-on**: a company's people signing in through its identity provider | [Guide: single sign-on](https://sajanv88.github.io/next-identity-server/docs/#sso) |
 | **Social sign-in**: Google, Microsoft, GitHub or your own provider | [Guide: social sign-in](https://sajanv88.github.io/next-identity-server/docs/#social) |
+| **Organizations and directory sync**: a platform's customer companies, their setup links, policies and SCIM | [Guide: organizations](https://sajanv88.github.io/next-identity-server/docs/organizations/) · [reference](#management-api) |
+| **Passkeys**: turning them on, and what protects them | [Guide: passkeys](https://sajanv88.github.io/next-identity-server/docs/#security-passkeys) |
+| **Who has access, and the activity log** | [Guide: access and activity](https://sajanv88.github.io/next-identity-server/docs/#security-activity) |
 | **The management API**: your products managing accounts, with an admin's approval | [Guide](https://sajanv88.github.io/next-identity-server/docs/#security-management) · [reference](#management-api) |
 | **Security**: what's on by default and what's yours to set | [Guide: security](https://sajanv88.github.io/next-identity-server/docs/#security) |
 
@@ -199,6 +205,7 @@ charts/auth-server       the Helm chart
 | `PASSKEYS`, `PASSKEY_RP_ID` | config | `true` lets people add passkeys on My profile and sign in with them. Passkeys are tied to the host of `BETTER_AUTH_URL` (or `PASSKEY_RP_ID`, a parent domain of it), so changing it later stops every passkey working. |
 | `SCIM` | config | `true` serves directory sync (SCIM 2.0) at `/api/auth/scim/v2` for organizations' identity providers. Needs `ORGANIZATION_API=true`. |
 | `SCIM_TOKEN_SECRET` | **secret** | With `SCIM=true`: at least 32 random characters, not `BETTER_AUTH_SECRET`. It keys the stored digests of the directories' tokens, so changing it stops every token working. |
+| `ACTIVITY_RETENTION_DAYS` | config | How many days the activity log on **/admin/activity** keeps events, 1 to 365; 90 by default. Older ones are deleted every hour. |
 | `LOCALES`, `DEFAULT_LOCALE` | config | The languages people may see, of those shipped (`en`, `nl`, `ta`), and the default; English only by default. Admins change them on **/admin/languages**. |
 | `APP_NAME`, `LOGO_URL` | config | Your product's name and a square logo (https), on every page and in the emails. |
 | `EMAIL_LOGO_URL` | config | The logo in the emails when `LOGO_URL` is an SVG, which Gmail and Outlook don't show. |
@@ -207,10 +214,17 @@ charts/auth-server       the Helm chart
 | `MCP_CLIENT_HOSTS` | config | The hosts whose MCP clients may sign in with a Client ID Metadata Document, such as `claude.ai`; `*` for any public host. |
 | `CLIENT_REGISTRATION` | config | Whether MCP clients may register themselves, as Cursor does: `off` (the default), `token` (with a registration token from **/admin/clients**) or `open`. |
 | `MANAGEMENT_API`, `MANAGEMENT_TOKEN_LIFETIME` | config | `true` serves the [management API](#management-api); its tokens last `5m` by default. |
+| `ORGANIZATION_API` | config | `true` serves the [organization API](#management-api) for a platform whose customers are companies. Needs `MANAGEMENT_API=true`; admins choose which service is the platform on **/admin/organizations**. |
 | `ACCESS_TOKEN_LIFETIME`, `ID_TOKEN_LIFETIME`, `REFRESH_TOKEN_LIFETIME` | config | As `15m`, `8h` or `30d`. Access and ID tokens 10 minutes by default, refresh tokens 30 days. |
-| `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Each sign-in button is on when its client ID and its `*_CLIENT_SECRET` are both set. Companies' identity providers aren't settings: admins add them on **/admin/sso**. |
+| `GOOGLE_*`, `MICROSOFT_*`, `GITHUB_*`, `SSO_*` | config, **secret** | Each sign-in button is on when its client ID and its `*_CLIENT_SECRET` are both set. Register `<BETTER_AUTH_URL>/api/auth/callback/<google, microsoft, github or sso>` with the provider. Companies' identity providers aren't settings: admins add them on **/admin/sso**. |
+| `MICROSOFT_TENANT_ID` | config | `common` (the default), `organizations`, `consumers` or your tenant's ID. A work account's email is trusted only from that one tenant, or when the app registration adds the `xms_edov` claim. |
+| `SSO_NAME`, `SSO_DISCOVERY_URL` | config | One more OpenID Connect provider (Okta, Keycloak, Auth0): the button says "Continue with `SSO_NAME`". All four `SSO_*` settings, or none. |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | config, **secret** | Cloudflare Turnstile, both or neither. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | config | An OpenTelemetry collector. No email addresses, passwords or tokens are recorded. |
+| `PROVISION_ADMIN_EMAIL` | script | The admin `pnpm clients:provision <file>` acts as, to create the clients a file declares ([example](apps/auth-server/scripts/clients.example.json)). |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | script, local | The admin `pnpm db:seed` creates (a password of 12 characters or more). The seed refuses to run in production. |
+
+The `EXAMPLE_*` settings in [.env.example](.env.example) are only for the example apps.
 
 </details>
 
@@ -226,7 +240,10 @@ charts/auth-server       the Helm chart
 | `POST /api/auth/oauth2/token` | A code, a refresh token or client credentials for tokens; token exchange (RFC 8693) |
 | `GET /api/auth/oauth2/userinfo` | The signed-in user's claims |
 | `POST /api/auth/oauth2/revoke`, `/introspect` | Revokes a token; says whether one is active |
+| `POST /api/auth/oauth2/register` | Dynamic client registration (RFC 7591), unless `CLIENT_REGISTRATION` is `off` |
 | `GET /api/auth/oauth2/end-session` | Signs the user out here too, back to a registered post-logout address |
+| `/api/auth/management/*` | The [management API](#management-api), with `MANAGEMENT_API=true`; the organization API under `/organizations` |
+| `/api/auth/scim/v2/*` | Directory sync (SCIM 2.0), with `SCIM=true`, for an organization's identity provider |
 | `GET /api/health` | Liveness and startup probes; never touches the database |
 | `GET /api/ready` | Readiness probe: 503 while the database doesn't answer |
 
