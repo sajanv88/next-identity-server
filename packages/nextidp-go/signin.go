@@ -593,12 +593,7 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 	}
 	s := i.signIn
 	s.mu.Lock()
-	now := i.now()
-	for key, entry := range s.refreshing {
-		if !entry.until.IsZero() && !now.Before(entry.until) {
-			delete(s.refreshing, key)
-		}
-	}
+	s.prune(i.now())
 	entry, shared := s.refreshing[token]
 	if !shared {
 		entry = &sharedRefresh{done: make(chan struct{})}
@@ -658,6 +653,7 @@ func (i *Idp) endSharedRefreshes(token string) []string {
 	s := i.signIn
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.prune(i.now())
 	chain := map[string]bool{token: true}
 	for grown := true; grown; {
 		grown = false
@@ -691,6 +687,16 @@ func (i *Idp) endSharedRefreshes(token string) []string {
 		}
 	}
 	return others
+}
+
+// prune drops what's past its 30 seconds; a refresh under way has no end yet and stays. The
+// caller holds mu.
+func (s *signInState) prune(now time.Time) {
+	for key, entry := range s.refreshing {
+		if !entry.until.IsZero() && !now.Before(entry.until) {
+			delete(s.refreshing, key)
+		}
+	}
 }
 
 // resultToken is the refresh token a finished refresh got, or "".

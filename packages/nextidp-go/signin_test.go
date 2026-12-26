@@ -468,6 +468,20 @@ func TestACookieFromBeforeASignOutIsRefusedBeforeTheRevocationArrives(t *testing
 	}
 }
 
+func TestSignOutsDontPileUp(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	a := newApp(t, issuer)
+	for range 5 {
+		b := newBrowser(t, a)
+		signIn(t, b, issuer, "/auth/login")
+		b.post("/auth/logout", nil)
+		a.clock.Advance(31 * time.Second)
+	}
+	if kept := nextidp.SharedRefreshes(a.Idp); kept != 1 {
+		t.Fatalf("%d refusals kept: past ones weren't dropped", kept)
+	}
+}
+
 func TestASignOutWhileARefreshIsUnderWay(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	issuer.ExpiresIn = 30
