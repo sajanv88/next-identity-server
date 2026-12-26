@@ -98,8 +98,7 @@ func (i *Idp) verifySignature(ctx context.Context, token, jwksURI string) ([]byt
 	}
 	candidates := keysFor(set, header)
 	if len(candidates) == 0 && header.Kid != "" && i.keys.mayRefetch(i.now()) {
-		i.keys.shared.forget()
-		if set, err = i.keys.shared.get(ctx, i.now(), fetch); err != nil {
+		if set, err = i.keys.shared.refresh(ctx, i.now(), fetch); err != nil {
 			return nil, header, errKeysUnavailable
 		}
 		candidates = keysFor(set, header)

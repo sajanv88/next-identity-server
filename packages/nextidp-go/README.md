@@ -113,7 +113,7 @@ func (s *orders) List(ctx context.Context, req *ordersv1.ListRequest) (*ordersv1
 - A method in neither `Methods` nor `Public` is refused (`PermissionDenied`, `method_not_allowed`), so a new RPC added without a scope entry can't go out open.
 - A missing or bad token is `Unauthenticated`, a missing scope `PermissionDenied`, and a token that can't be checked `Unavailable`. The status message is the error code alone; the challenge goes in the `www-authenticate` trailer.
 - `HealthMethods` makes Kubernetes' gRPC probes work without a token.
-- A stream's token is checked once, when it opens. `grpcidp.MaxStreamAge(d)` ends a stream's context after `d`, for streams that shouldn't outlive their token.
+- A stream's token is checked once, when it opens. `grpcidp.MaxStreamAge(d)` ends a stream after `d` (its context is cancelled, and sending or receiving is refused with `DeadlineExceeded`), for streams that shouldn't outlive their token.
 
 ### Clients
 

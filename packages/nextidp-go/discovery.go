@@ -94,8 +94,22 @@ type pendingFetch[T any] struct {
 func (s *shared[T]) get(ctx context.Context, now time.Time,
 	fetch func(context.Context) (T, time.Duration, error),
 ) (T, error) {
+	return s.load(ctx, now, fetch, false)
+}
+
+// refresh fetches again even while the kept value is current, and replaces it only when
+// the fetch succeeds.
+func (s *shared[T]) refresh(ctx context.Context, now time.Time,
+	fetch func(context.Context) (T, time.Duration, error),
+) (T, error) {
+	return s.load(ctx, now, fetch, true)
+}
+
+func (s *shared[T]) load(ctx context.Context, now time.Time,
+	fetch func(context.Context) (T, time.Duration, error), force bool,
+) (T, error) {
 	s.mu.Lock()
-	if now.Before(s.until) {
+	if !force && now.Before(s.until) {
 		value := s.value
 		s.mu.Unlock()
 		return value, nil
@@ -104,8 +118,8 @@ func (s *shared[T]) get(ctx context.Context, now time.Time,
 	if p == nil {
 		p = &pendingFetch[T]{done: make(chan struct{})}
 		s.pending = p
-		// Not the first caller's context: the others wait on this fetch too, and the HTTP
-		// client's timeout bounds it.
+		// Not the first caller's context: the others wait on this fetch too, and the
+		// request timeout bounds it.
 		go func(ctx context.Context) {
 			value, lifetime, err := fetch(ctx)
 			s.mu.Lock()
@@ -126,11 +140,4 @@ func (s *shared[T]) get(ctx context.Context, now time.Time,
 		var zero T
 		return zero, newError(CodeDiscoveryFailed, "The request was cancelled.")
 	}
-}
-
-// forget makes the next get fetch again.
-func (s *shared[T]) forget() {
-	s.mu.Lock()
-	s.until = time.Time{}
-	s.mu.Unlock()
 }

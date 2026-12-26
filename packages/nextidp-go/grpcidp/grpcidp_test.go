@@ -47,6 +47,11 @@ func newAPI(t *testing.T, issuer *fakeissuer.Issuer) *nextidp.Idp {
 // and List is left out of Methods, so it must be refused.
 func serveHealth(t *testing.T, guard *grpcidp.Guard, seen func(context.Context)) healthpb.HealthClient {
 	t.Helper()
+	return serveHealthWith(t, guard, seen, health.NewServer())
+}
+
+func serveHealthWith(t *testing.T, guard *grpcidp.Guard, seen func(context.Context), served healthpb.HealthServer) healthpb.HealthClient {
+	t.Helper()
 	listener := bufconn.Listen(1 << 20)
 	server := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(guard.Unary(), func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -57,7 +62,7 @@ func serveHealth(t *testing.T, guard *grpcidp.Guard, seen func(context.Context))
 		}),
 		grpc.ChainStreamInterceptor(guard.Stream()),
 	)
-	healthpb.RegisterHealthServer(server, health.NewServer())
+	healthpb.RegisterHealthServer(server, served)
 	go func() { _ = server.Serve(listener) }()
 	t.Cleanup(server.Stop)
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -159,6 +164,43 @@ func TestMaxStreamAge(t *testing.T) {
 	}
 	if _, err := stream.Recv(); status.Code(err) != codes.DeadlineExceeded && status.Code(err) != codes.Canceled {
 		t.Fatalf("the stream outlived its age: %v", err)
+	}
+}
+
+// heedlessHealth's Watch sends until sending fails, never looking at its context.
+type heedlessHealth struct {
+	healthpb.UnimplementedHealthServer
+}
+
+func (heedlessHealth) Watch(_ *healthpb.HealthCheckRequest, stream healthpb.Health_WatchServer) error {
+	for {
+		if err := stream.Send(&healthpb.HealthCheckResponse{Status: healthpb.HealthCheckResponse_SERVING}); err != nil {
+			return err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestMaxStreamAgeEndsAHandlerThatIgnoresItsContext(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	guard, _ := grpcidp.NewGuard(newAPI(t, issuer), grpcidp.Methods{watch: nil}, grpcidp.MaxStreamAge(200*time.Millisecond))
+	stream, err := serveHealthWith(t, guard, nil, heedlessHealth{}).Watch(withToken(issuer.AccessToken(nil)), &healthpb.HealthCheckRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	for {
+		_, err := stream.Recv()
+		if err == nil {
+			if time.Since(started) > 2*time.Second {
+				t.Fatal("the stream outlived its age")
+			}
+			continue
+		}
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("got %v", err)
+		}
+		break
 	}
 }
 

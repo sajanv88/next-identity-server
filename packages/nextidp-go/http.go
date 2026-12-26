@@ -35,13 +35,16 @@ func (a answer) ok() bool { return a.status >= 200 && a.status < 300 }
 // json decodes the answer's body into v.
 func (a answer) json(v any) error { return json.Unmarshal(a.body, v) }
 
-type httpClient struct{ client *http.Client }
+type httpClient struct {
+	client  *http.Client
+	timeout time.Duration
+}
 
 func newHTTPClient(client *http.Client) httpClient {
 	if client == nil {
 		client = &http.Client{Timeout: requestTimeout}
 	}
-	return httpClient{client: client}
+	return httpClient{client: client, timeout: requestTimeout}
 }
 
 func (h httpClient) get(ctx context.Context, target string) (answer, error) {
@@ -68,6 +71,8 @@ func (h httpClient) postForm(ctx context.Context, target string, form url.Values
 }
 
 func (h httpClient) send(ctx context.Context, method, target string, body io.Reader, header http.Header) (answer, error) {
+	ctx, cancel := context.WithTimeout(ctx, h.timeout)
+	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, method, target, body)
 	if err != nil {
 		return answer{}, errors.New("the request couldn't be made")

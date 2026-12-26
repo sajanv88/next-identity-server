@@ -35,8 +35,9 @@ func Public(methods ...string) Option {
 	return func(g *Guard) { g.public = append(g.public, methods...) }
 }
 
-// MaxStreamAge ends a stream's context after d. A stream's token is checked once, when it
-// opens, so without this a long stream outlives its token.
+// MaxStreamAge ends a stream after d: its context is cancelled, and sending or receiving
+// on it is refused with DeadlineExceeded. A stream's token is checked once, when it opens,
+// so without this a long stream outlives its token.
 func MaxStreamAge(d time.Duration) Option {
 	return func(g *Guard) { g.maxStreamAge = d }
 }
@@ -98,21 +99,49 @@ func (g *Guard) Stream() grpc.StreamServerInterceptor {
 			}
 			return err
 		}
+		guarded := &guardedStream{ServerStream: stream, ctx: checked}
 		if g.maxStreamAge > 0 {
 			var cancel context.CancelFunc
-			checked, cancel = context.WithTimeout(checked, g.maxStreamAge)
+			guarded.until = time.Now().Add(g.maxStreamAge)
+			guarded.ctx, cancel = context.WithDeadline(checked, guarded.until)
 			defer cancel()
 		}
-		return handler(srv, &guardedStream{ServerStream: stream, ctx: checked})
+		return handler(srv, guarded)
 	}
 }
 
 type guardedStream struct {
 	grpc.ServerStream
-	ctx context.Context
+	ctx   context.Context
+	until time.Time
 }
 
 func (s *guardedStream) Context() context.Context { return s.ctx }
+
+func (s *guardedStream) SendMsg(m any) error {
+	if err := s.expired(); err != nil {
+		return err
+	}
+	return s.ServerStream.SendMsg(m)
+}
+
+// RecvMsg checks again after a message arrives, so one received past the age isn't handed on.
+func (s *guardedStream) RecvMsg(m any) error {
+	if err := s.expired(); err != nil {
+		return err
+	}
+	if err := s.ServerStream.RecvMsg(m); err != nil {
+		return err
+	}
+	return s.expired()
+}
+
+func (s *guardedStream) expired() error {
+	if !s.until.IsZero() && !time.Now().Before(s.until) {
+		return status.Error(codes.DeadlineExceeded, "stream_expired")
+	}
+	return nil
+}
 
 // check is the call's context with its token, or the status to refuse it with and the
 // trailer carrying the challenge.

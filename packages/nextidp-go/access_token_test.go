@@ -3,6 +3,7 @@ package nextidp_test
 import (
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +151,53 @@ func TestKeysAreKeptAndRefetchedForANewKeyAtMostOnceAMinute(t *testing.T) {
 	}
 	if got := issuer.Requests("/jwks"); got != 2 {
 		t.Fatalf("made-up key IDs fetched the keys %d times", got)
+	}
+}
+
+func TestAFailedRefetchKeepsTheKeys(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	api, clock := newAPI(t, issuer)
+	known := issuer.AccessToken(nil)
+	if _, err := api.VerifyAccessToken(ctx, known); err != nil {
+		t.Fatal(err)
+	}
+	clock.Advance(2 * time.Minute)
+	issuer.Down.Store(true)
+	unknown := issuer.AccessTokenWith(issuer.NewKey("made-up", "RS256"), nil)
+	if _, err := api.VerifyAccessToken(ctx, unknown); codeOf(err) != nextidp.CodeDiscoveryFailed {
+		t.Fatalf("an unknown key while the keys can't be fetched: %v", err)
+	}
+	if _, err := api.VerifyAccessToken(ctx, known); err != nil {
+		t.Fatalf("the kept keys were dropped: %v", err)
+	}
+}
+
+// hangingTransport answers nothing until the request is cancelled.
+type hangingTransport struct{}
+
+func (hangingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+func TestEachRequestIsTimedOutWhateverTheClient(t *testing.T) {
+	api, err := nextidp.New(nextidp.Config{
+		Issuer:     "https://auth.example.test",
+		Audience:   fakeissuer.API,
+		HTTPClient: &http.Client{Transport: hangingTransport{}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextidp.SetRequestTimeout(api, 50*time.Millisecond)
+	for range 2 {
+		started := time.Now()
+		if _, err := api.VerifyAccessToken(ctx, "a.b.c"); codeOf(err) != nextidp.CodeDiscoveryFailed {
+			t.Fatalf("got %v", err)
+		}
+		if took := time.Since(started); took > 5*time.Second {
+			t.Fatalf("took %v", took)
+		}
 	}
 }
 
