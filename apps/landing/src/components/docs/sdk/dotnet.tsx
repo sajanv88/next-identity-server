@@ -373,7 +373,7 @@ public sealed class Chargebacks(INextIdpManagement accounts)
         />
         <p className="article__text">
           For a platform with company customers, <C>INextIdpOrganizations</C> is the organization
-          API:
+          API, its directory sync included:
           <DocsLink page="organizations" id="org-nextidp">
             Organizations
           </DocsLink>

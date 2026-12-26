@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "directory_off_by" text;

@@ -19,6 +19,7 @@ export * from "./oauth-resources";
 export * from "./organizations";
 export * from "./passkeys";
 export * from "./rate-limits";
+export * from "./scim";
 export * from "./sessions";
 export * from "./sso-providers";
 export * from "./trusted-origins";

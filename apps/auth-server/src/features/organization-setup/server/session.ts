@@ -1,14 +1,19 @@
 import "server-only";
 import { db, endSetupSession } from "@repo/db";
 import { cookies } from "next/headers";
-import { endOrganizationPolicySessions, getPlatformClient } from "@/shared/auth/auth";
+import { endOrganizationPolicySessions, getAuth, getPlatformClient } from "@/shared/auth/auth";
 import { hashSetupSecret, SETUP_COOKIE, SETUP_PAGE } from "@/shared/auth/setup-links";
 import { env } from "@/shared/config/env";
 import { type SetupDeps, type SetupTarget, sessionTarget } from "./setup";
 
 /** The app's dependencies for the setup page's work. */
 export function setupDeps(): SetupDeps {
-  return { db, env: env(), endPolicySessions: endOrganizationPolicySessions };
+  return {
+    db,
+    env: env(),
+    endPolicySessions: endOrganizationPolicySessions,
+    directory: env().scim ? getAuth().api : undefined,
+  };
 }
 
 /** The platform's client while the organization API is on: only its links work. */

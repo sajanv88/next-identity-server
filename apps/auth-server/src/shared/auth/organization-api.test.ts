@@ -450,6 +450,53 @@ describe("organization API", () => {
         until: new Date(Date.now() + 60_000).toISOString(),
       }),
     ).toMatchObject({ status: 409, body: { error: "disabled_elsewhere" } });
+    // Its own directory's disable is the directory's to lift, though it's the same organization.
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
+      [ada, acme],
+    );
+    await h.sql("update users set directory_off = true where id = $1", [ada]);
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    // Turned on again, the admin's disable is back in force.
+    await h.sql("update users set directory_off = false where id = $1", [ada]);
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    // Nor one of its own while the company's directory has the account off.
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, actor_client_id) values ('user.disable', $1, $2, 'platform')",
+      [ada, acme],
+    );
+    const until = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await h.sql("update users set directory_off = true, ban_expires = null where id = $1", [ada]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory, detail) values ('user.disable', $1, $2, true, $3)",
+      [ada, acme, until.toISOString()],
+    );
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
+    // Once the directory turns it on again, the timed disable it put back is the platform's.
+    await h.sql("update users set directory_off = false, ban_expires = $2 where id = $1", [
+      ada,
+      until,
+    ]);
+    expect((await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).status).toBe(
+      200,
+    );
+
+    // A directory's disable whose hold was cleared (its organization lost the domain) isn't the
+    // platform's to lift, whatever the platform once disabled and lifted.
+    await h.sql("update users set banned = true, ban_expires = null where id = $1", [ada]);
+    await h.sql(
+      "insert into admin_actions (action, target_user_id, organization_id, by_directory) values ('user.disable', $1, $2, true)",
+      [ada, acme],
+    );
+    expect(await call("POST", `/${acme}/accounts/enable`, platform, { userId: ada })).toMatchObject(
+      { status: 409, body: { error: "disabled_elsewhere" } },
+    );
     await h.sql("update users set banned = false where id = $1", [ada]);
 
     expect(
@@ -509,5 +556,17 @@ describe("organization API", () => {
     );
     const location = response.headers.get("location") ?? "";
     expect(response.status === 400 || location.includes("error=")).toBe(true);
+  });
+
+  it("has no directory sync endpoints without SCIM", async () => {
+    // Not there at all: an unknown route, not the API's own not_found.
+    for (const [method, path] of [
+      ["GET", `/${globex}/scim`],
+      ["POST", `/${globex}/scim/token`],
+    ] as const) {
+      const response = await call(method, path, platform);
+      expect(response.status).toBe(404);
+      expect(response.body.error).toBeUndefined();
+    }
   });
 });

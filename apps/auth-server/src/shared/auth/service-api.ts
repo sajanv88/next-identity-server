@@ -56,7 +56,10 @@ export function serviceCaller(resource: string) {
    * The calling service, from its Bearer token: ours, active, for this API, a service's own
    * (not a person's), from a client that still exists and isn't disabled, with `scope`.
    */
-  async function caller(ctx: EndpointContext, scope: string): Promise<{ clientId: string }> {
+  async function caller(
+    ctx: EndpointContext,
+    scope: string,
+  ): Promise<{ clientId: string; scopes: readonly string[] }> {
     const header = ctx.request?.headers.get("authorization") ?? ctx.headers?.get("authorization");
     const token = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/i.exec(header ?? "")?.[1];
     if (!token)
@@ -98,7 +101,7 @@ export function serviceCaller(resource: string) {
     if (!scopes.includes(scope)) {
       throw challenge("FORBIDDEN", "insufficient_scope", `The token needs ${scope}.`, scope);
     }
-    return { clientId };
+    return { clientId, scopes };
   }
   return caller;
 }

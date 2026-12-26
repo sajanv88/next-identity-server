@@ -33,6 +33,7 @@ const STRUCTURED_DATA = JSON.stringify({
     "OpenID Connect and OAuth 2.0 with PKCE and pushed authorization requests",
     "Single sign-on for companies over SAML and OpenID Connect",
     "Organizations for business customers, set up from a link",
+    "Directory sync over SCIM 2.0 from Okta and Entra ID",
     "Two-factor authentication",
     "Sign-in for MCP servers and AI agents, with token exchange",
     "SDKs for Node.js, Python and .NET",

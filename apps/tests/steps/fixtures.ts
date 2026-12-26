@@ -37,6 +37,9 @@ export type World = {
   shown?: string[];
   /** The file the last download gave. */
   download?: Download;
+  /** An organization's directory sync token, and the SCIM ids of the people its directory made. */
+  directoryToken?: string;
+  directoryUsers?: Record<string, string>;
 };
 
 type Fixtures = {

@@ -19,8 +19,11 @@ public static class OrganizationScopes
     /// <summary>Creating, reading, renaming and deleting organizations, and setting and checking their domains.</summary>
     public const string Manage = "organizations:manage";
 
-    /// <summary>Listing, looking up, signing out, disabling, enabling and resetting the accounts an organization manages.</summary>
+    /// <summary>Listing, looking up, signing out, disabling, enabling and resetting the accounts an organization manages, and reading its directory groups.</summary>
     public const string Accounts = "organizations:accounts";
+
+    /// <summary>An organization's directory sync token (SCIM=true on the auth server).</summary>
+    public const string Directory = "organizations:directory";
 }
 
 /// <summary>The values of <see cref="ManagedUser.Status"/>.</summary>
@@ -299,5 +302,104 @@ public sealed record OrganizationAccountPage
     public required int PageCount { get; init; }
 
     /// <summary>How many accounts it manages.</summary>
+    public required int Total { get; init; }
+}
+
+/// <summary>The directory sync token in force, never the token itself.</summary>
+public sealed record DirectoryTokenInfo
+{
+    /// <summary>When it was made.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When it stops working.</summary>
+    public required DateTimeOffset ExpiresAt { get; init; }
+
+    /// <summary>When the identity provider last used it; null when it hasn't.</summary>
+    public DateTimeOffset? LastUsedAt { get; init; }
+}
+
+/// <summary>An organization's directory sync: where its identity provider sends, and the token in force.</summary>
+public sealed record DirectorySync
+{
+    /// <summary>The SCIM base URL to give the identity provider (Okta, Entra ID).</summary>
+    public required Uri Url { get; init; }
+
+    /// <summary>The token in force; null when there's none.</summary>
+    public DirectoryTokenInfo? Token { get; init; }
+}
+
+/// <summary>A new directory sync token, shown once: give it to the identity provider.</summary>
+public sealed record DirectoryToken
+{
+    /// <summary>The SCIM base URL to give the identity provider.</summary>
+    public required Uri Url { get; init; }
+
+    /// <summary>The token. Never in <see cref="ToString"/>, so a log line can't show it.</summary>
+    public required string Token { get; init; }
+
+    /// <summary>When it stops working.</summary>
+    public required DateTimeOffset ExpiresAt { get; init; }
+
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Url = ").Append(Url).Append(", Token = [hidden], ExpiresAt = ").Append(ExpiresAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return true;
+    }
+}
+
+/// <summary>A group an organization's directory pushed over SCIM, to map to the platform's own roles.</summary>
+public sealed record DirectoryGroup
+{
+    /// <summary>Its id on the auth server.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Its name, as the directory sent it.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The identity provider's own id for it, when it sent one.</summary>
+    public string? ExternalId { get; init; }
+
+    /// <summary>How many members the directory pushed; the members listed are the managed ones only.</summary>
+    public required int Members { get; init; }
+
+    /// <summary>When the directory pushed it.</summary>
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>When the directory last changed it.</summary>
+    public required DateTimeOffset UpdatedAt { get; init; }
+}
+
+/// <summary>One page of an organization's directory groups, by name, 50 a page.</summary>
+public sealed record DirectoryGroupPage
+{
+    /// <summary>The groups on this page.</summary>
+    public required IReadOnlyList<DirectoryGroup> Groups { get; init; }
+
+    /// <summary>This page's number, from 1.</summary>
+    public required int Page { get; init; }
+
+    /// <summary>How many pages there are.</summary>
+    public required int PageCount { get; init; }
+
+    /// <summary>How many groups there are.</summary>
+    public required int Total { get; init; }
+}
+
+/// <summary>A directory group and one page of its members, as the account list shows accounts.</summary>
+public sealed record DirectoryGroupMembers
+{
+    /// <summary>The group.</summary>
+    public required DirectoryGroup Group { get; init; }
+
+    /// <summary>Its managed members on this page.</summary>
+    public required IReadOnlyList<ManagedUser> Accounts { get; init; }
+
+    /// <summary>This page's number, from 1.</summary>
+    public required int Page { get; init; }
+
+    /// <summary>How many pages there are.</summary>
+    public required int PageCount { get; init; }
+
+    /// <summary>How many managed members it has.</summary>
     public required int Total { get; init; }
 }

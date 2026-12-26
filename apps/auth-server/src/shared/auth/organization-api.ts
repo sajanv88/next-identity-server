@@ -1,17 +1,23 @@
 import {
+  countDirectoryGroups,
   countPasskeys,
   countUsers,
   createOrganization,
   createSetupLink,
+  type DirectoryGroup,
   deleteOrganization,
   deleteSsoProvider,
+  directoryHasAccountOff,
   type Executor,
   emailInSsoDomains,
   endOrganizationSetupLinks,
+  getDirectoryGroup,
   getOrganization,
   getUserDetail,
   getUserSecurityByEmail,
   latestAdminAction,
+  listAccountDirectoryGroups,
+  listDirectoryGroups,
   listUsers,
   type OrganizationActionKind,
   type OrganizationSummary,
@@ -35,6 +41,7 @@ import * as v from "valibot";
 import type { ServerEnv } from "@/shared/config/env";
 import {
   managementResource,
+  ORGANIZATION_DIRECTORY_SCOPE,
   ORGANIZATION_SCOPES,
   ORGANIZATIONS_API_PATH,
 } from "@/shared/config/management";
@@ -54,6 +61,14 @@ import {
 } from "@/shared/validation/email-domains";
 import { SECURITY_PAGES } from "./account-pages";
 import { AUTH_PAGES } from "./auth-pages";
+import {
+  type DirectoryApi,
+  DirectoryTokenRace,
+  directoryBaseUrl,
+  directoryToken,
+  issueDirectoryToken,
+  revokeDirectoryToken,
+} from "./directory-tokens";
 import { managedUserView } from "./management-api";
 import { organizationDomainRecord, verifyOrganizationDomains } from "./organization-domains";
 import type { PlatformClient } from "./platform-client";
@@ -80,6 +95,20 @@ const LONGEST_DISABLE_SECONDS = 365 * 24 * 60 * 60;
 
 /** Managed accounts one page of the list holds. */
 export const ACCOUNTS_PER_PAGE = 50;
+
+/** Directory groups one page of the list holds. */
+export const GROUPS_PER_PAGE = 50;
+
+function groupView(group: DirectoryGroup) {
+  return {
+    id: group.id,
+    name: group.displayName,
+    externalId: group.externalId,
+    members: group.members,
+    createdAt: group.createdAt.toISOString(),
+    updatedAt: group.updatedAt.toISOString(),
+  };
+}
 
 const IdSchema = v.pipe(v.string(), v.uuid("must be an id"));
 
@@ -171,6 +200,8 @@ export type OrganizationApiDeps = {
   localeSettings: LocaleSettingsCache;
   /** DNS, for checking domains; tests pass a stub. */
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
+  /** With SCIM=true: the SCIM plugin's server calls, for the directory token endpoints. */
+  directory?: (() => DirectoryApi) | undefined;
 };
 
 /** The organization API's endpoints. Only with ORGANIZATION_API=true; after oauthProvider. */
@@ -180,7 +211,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   /** The platform's client, with the scope, and who it says asked. */
   async function platform(ctx: EndpointContext, scope: string) {
-    const { clientId } = await caller(ctx, scope);
+    const { clientId, scopes } = await caller(ctx, scope);
     const platformClientId = await platformClient.get();
     if (platformClientId === null || clientId !== platformClientId) {
       throw refuse(
@@ -189,13 +220,25 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         "Only the platform's client may use the organization API.",
       );
     }
-    return { clientId, actingUser: actingUserOf(ctx) };
+    return { clientId, scopes, actingUser: actingUserOf(ctx) };
   }
 
-  /** Whether the disable in force is this organization's: the latest one recorded. */
-  async function disabledBy(organizationId: string, userId: string): Promise<boolean> {
-    const disabled = await latestAdminAction(database, userId, "user.disable");
-    return disabled?.organizationId === organizationId;
+  /**
+   * Whether the disable in force is this organization's: the latest one recorded, made by the
+   * platform. A directory's disable is the directory's to lift, unless the directory has turned
+   * the account on again and put back the timed disable it found: that one is whoever made it.
+   */
+  async function disabledBy(organizationId: string, user: UserDetail): Promise<boolean> {
+    if (await directoryHasAccountOff(database, user.id)) return false;
+    const latest = await latestAdminAction(database, user.id, "user.disable");
+    if (!latest) return false;
+    if (!latest.byDirectory) return latest.organizationId === organizationId;
+    const putBack = latest.detail !== null && user.banExpires?.toISOString() === latest.detail;
+    if (!putBack) return false;
+    const before = await latestAdminAction(database, user.id, "user.disable", {
+      exceptDirectory: true,
+    });
+    return before?.organizationId === organizationId;
   }
 
   /** One of the platform's organizations; any other is as good as none. */
@@ -276,10 +319,157 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
   const json = { method: "POST" as const, metadata: { allowedMediaTypes: ["application/json"] } };
   const post = { method: "POST" as const };
   const base = ORGANIZATIONS_API_PATH;
+  const directory = deps.directory;
+
+  /** Directory sync: the base URL its IdP sends to, and the token in force (never the token). */
+  const directoryEndpoints = directory
+    ? {
+        organizationDirectory: createAuthEndpoint(
+          `${base}/:id/scim`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const token = await directoryToken(directory(), organization.id);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              url: directoryBaseUrl(env.betterAuthUrl),
+              token: token && {
+                createdAt: token.createdAt.toISOString(),
+                expiresAt: token.expiresAt.toISOString(),
+                lastUsedAt: token.lastUsedAt?.toISOString() ?? null,
+              },
+            });
+          },
+        ),
+
+        organizationDirectoryToken: createAuthEndpoint(
+          `${base}/:id/scim/token`,
+          post,
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const issued = await issueDirectoryToken(
+              directory(),
+              organization.id,
+              `client:${who.clientId}`,
+            ).catch((error: unknown) => {
+              if (!(error instanceof DirectoryTokenRace)) throw error;
+              throw refuse(
+                "CONFLICT",
+                "token_race",
+                "Another token was made at the same moment, and it's the one in force.",
+              );
+            });
+            await audit(
+              organization.id,
+              issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",
+              who,
+            );
+            ctx.setStatus(201);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              url: directoryBaseUrl(env.betterAuthUrl),
+              token: issued.token,
+              expiresAt: issued.expiresAt.toISOString(),
+            });
+          },
+        ),
+
+        organizationDirectoryTokenRevoke: createAuthEndpoint(
+          `${base}/:id/scim/token/revoke`,
+          post,
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_DIRECTORY_SCOPE);
+            const organization = await own(who.clientId, ctx.params.id);
+            const revoked = await revokeDirectoryToken(
+              directory(),
+              organization.id,
+              `client:${who.clientId}`,
+            );
+            if (revoked) await audit(organization.id, "organization.scim_token_revoke", who);
+            return ctx.json({ revoked });
+          },
+        ),
+
+        // The groups its directory pushed, for the platform to map to its own roles. Read only:
+        // what a group means is the platform's to decide.
+        organizationGroups: createAuthEndpoint(
+          `${base}/:id/groups`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const { page } = parse(PageSchema, ctx.query);
+            const total = await countDirectoryGroups(database, organization.id);
+            const groups = await listDirectoryGroups(database, organization.id, {
+              limit: GROUPS_PER_PAGE,
+              offset: (page - 1) * GROUPS_PER_PAGE,
+            });
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              groups: groups.map(groupView),
+              page,
+              pageCount: Math.max(1, Math.ceil(total / GROUPS_PER_PAGE)),
+              total,
+            });
+          },
+        ),
+
+        organizationGroupMembers: createAuthEndpoint(
+          `${base}/:id/groups/:groupId/members`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const groupId = parse(IdSchema, ctx.params.groupId);
+            const { page } = parse(PageSchema, ctx.query);
+            const group = await getDirectoryGroup(database, organization.id, groupId);
+            if (!group) throw refuse("NOT_FOUND", "not_found", "There's no such group.");
+            // As the account list shows them: managed accounts only, never an admin's.
+            const filter = {
+              domains: await verifiedDomainsOf(database, organization.id),
+              directoryGroup: { organizationId: organization.id, groupId },
+            };
+            const total = await countUsers(database, filter);
+            const accounts = await listUsers(database, {
+              ...filter,
+              limit: ACCOUNTS_PER_PAGE,
+              offset: (page - 1) * ACCOUNTS_PER_PAGE,
+            });
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({
+              group: groupView(group),
+              accounts: accounts.map((user) =>
+                managedUserView({ ...user, banReason: null, locale: null }),
+              ),
+              page,
+              pageCount: Math.max(1, Math.ceil(total / ACCOUNTS_PER_PAGE)),
+              total,
+            });
+          },
+        ),
+
+        organizationAccountGroups: createAuthEndpoint(
+          `${base}/:id/accounts/:userId/groups`,
+          { method: "GET" },
+          async (ctx) => {
+            const who = await platform(ctx, ORGANIZATION_SCOPES.accounts);
+            const organization = await own(who.clientId, ctx.params.id);
+            const userId = parse(IdSchema, ctx.params.userId);
+            await managedAccount(organization.id, userId);
+            const groups = await listAccountDirectoryGroups(database, organization.id, userId);
+            ctx.setHeader("Cache-Control", "no-store");
+            return ctx.json({ groups: groups.map(groupView) });
+          },
+        ),
+      }
+    : {};
 
   return {
     id: "organization-api",
     endpoints: {
+      ...directoryEndpoints,
       organizationCreate: createAuthEndpoint(base, json, async (ctx) => {
         const who = await platform(ctx, ORGANIZATION_SCOPES.manage);
         const input = parse(CreateSchema, ctx.body);
@@ -379,6 +569,8 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           expiresAt,
           createdByClient: who.clientId,
           actingUser: who.actingUser,
+          directorySync:
+            directory !== undefined && who.scopes.includes(ORGANIZATION_DIRECTORY_SCOPE),
         });
         await audit(organization.id, "organization.setup_link", who);
         ctx.setStatus(201);
@@ -512,10 +704,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const input = parse(DisableSchema, ctx.body);
           const user = await managedAccount(organization.id, input.userId);
           // A disable someone else made stays as it is: this one would shorten or replace it.
-          if (
-            userStatus(user) === "disabled" &&
-            !(await disabledBy(organization.id, input.userId))
-          ) {
+          if (userStatus(user) === "disabled" && !(await disabledBy(organization.id, user))) {
             throw refuse(
               "CONFLICT",
               "disabled_elsewhere",
@@ -570,7 +759,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             throw refuse("CONFLICT", "not_disabled", "The account isn't disabled.");
           }
           // Only a disable this organization made: an admin's, or another service's, stays.
-          if (!(await disabledBy(organization.id, userId))) {
+          if (!(await disabledBy(organization.id, user))) {
             throw refuse(
               "CONFLICT",
               "disabled_elsewhere",

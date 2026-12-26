@@ -1,0 +1,1 @@
+ALTER TABLE "organization_setup_links" ADD COLUMN "directory_sync" boolean DEFAULT false NOT NULL;

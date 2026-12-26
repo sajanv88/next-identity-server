@@ -61,6 +61,8 @@ jobs:
       MANAGEMENT_API: "true"
       # The organization API, with the operator console as the platform (16-organizations.feature).
       ORGANIZATION_API: "true"
+      # Directory sync (SCIM), its token secret made for the run below (20-directory-sync.feature).
+      SCIM: "true"
       # Passkeys, with Chromium's virtual authenticator as the device (18-passkeys.feature).
       PASSKEYS: "true"
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
@@ -104,7 +106,7 @@ jobs:
 
       - name: Make throwaway secrets for this run
         run: |
-          for name in BETTER_AUTH_SECRET EXAMPLE_SESSION_SECRET SEED_ADMIN_PASSWORD; do
+          for name in BETTER_AUTH_SECRET EXAMPLE_SESSION_SECRET SEED_ADMIN_PASSWORD SCIM_TOKEN_SECRET; do
             value="$(openssl rand -base64 32)"
             echo "::add-mask::${value}"
             echo "${name}=${value}" >> "$GITHUB_ENV"

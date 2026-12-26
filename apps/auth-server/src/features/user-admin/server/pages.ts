@@ -67,8 +67,9 @@ export function toUserRow(
   };
 }
 
-/** Who did it: an admin, a service, or an admin approving a service's request. */
+/** Who did it: an admin, a service, an admin approving a service's request, or a directory. */
 function historyActor(entry: AdminActionEntry): string {
+  if (entry.byDirectory) return "The company's directory";
   if (!entry.actorClientId) return entry.actorName ?? "A former admin";
   if (!entry.actorUserId) return "A service";
   return `${entry.actorName ?? "A former admin"}, approving a service's request`;

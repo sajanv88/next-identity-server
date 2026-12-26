@@ -22,6 +22,15 @@ import {
   providerView,
   type SsoProblem,
 } from "@/features/sso-admin";
+import {
+  type DirectoryApi,
+  type DirectoryToken,
+  DirectoryTokenRace,
+  directoryBaseUrl,
+  directoryToken,
+  issueDirectoryToken,
+  revokeDirectoryToken,
+} from "@/shared/auth/directory-tokens";
 import type { AuthCaller } from "@/shared/auth/endpoint";
 import type { IdpFetch } from "@/shared/auth/idp-documents";
 import {
@@ -45,6 +54,8 @@ export type SetupDeps = {
   endPolicySessions: (organizationId: string) => Promise<unknown>;
   fetchIdp?: IdpFetch;
   resolveTxt?: (name: string) => Promise<string[][]>;
+  /** With SCIM=true: the SCIM plugin's server calls, for the directory sync step. */
+  directory?: DirectoryApi | undefined;
 };
 
 export type { SetupTarget };
@@ -113,6 +124,8 @@ export type SetupView = {
   providers: SetupProvider[];
   /** The id a new provider gets, and the addresses its IdP needs before it's added. */
   next: { providerId: string } & ReturnType<typeof providerAddresses>;
+  /** With SCIM=true: where its IdP sends, and the token in force (never the token itself). */
+  directory: { url: string; token: DirectoryToken | null } | undefined;
 };
 
 /** Everything the page shows: this organization's domains and providers, and nothing else. */
@@ -150,6 +163,13 @@ export async function setupView(deps: SetupDeps, target: SetupTarget): Promise<S
     })),
     providers: providers.filter((provider) => provider !== undefined),
     next: { providerId, ...providerAddresses(deps.env.betterAuthUrl, providerId) },
+    directory:
+      deps.directory && target.directorySync
+        ? {
+            url: directoryBaseUrl(deps.env.betterAuthUrl),
+            token: await directoryToken(deps.directory, organization.id),
+          }
+        : undefined,
   };
 }
 
@@ -160,7 +180,10 @@ function record(
     | "organization.domains_verified"
     | "organization.provider_add"
     | "organization.provider_on"
-    | "organization.require_sso",
+    | "organization.require_sso"
+    | "organization.scim_token_create"
+    | "organization.scim_token_rotate"
+    | "organization.scim_token_revoke",
   detail?: string,
 ) {
   if (!target.createdByClient) return Promise.resolve();
@@ -207,7 +230,9 @@ export type SetupProblem =
   | "not-verified"
   | "not-tested"
   | "none-on"
-  | "unreachable";
+  | "unreachable"
+  | "directory-off"
+  | "token-race";
 
 /** Its company's identity provider, off until it's tested. One per organization here. */
 export async function addProvider(
@@ -309,6 +334,51 @@ export async function setRequireSso(
     await setOrganizationRequireSso(deps.db, organization.id, requireSso);
     await record(deps, target, "organization.require_sso", requireSso ? "on" : "off");
     if (requireSso) await deps.endPolicySessions(organization.id);
+  }
+  return { ok: true };
+}
+
+/** Who the plugin records for a change made here: the platform whose link this was. */
+function setupActor(target: SetupTarget) {
+  return `setup:${target.createdByClient ?? "unknown"}`;
+}
+
+/**
+ * Its directory sync token, shown once: once a domain is proven, since the directory reaches
+ * only the accounts at proven domains. Any earlier token stops working.
+ */
+export async function makeDirectoryToken(
+  deps: SetupDeps,
+  target: SetupTarget,
+): Promise<{ ok: true; token: string; expiresAt: Date } | { ok: false; problem: SetupProblem }> {
+  if (!deps.directory || !target.directorySync) return { ok: false, problem: "directory-off" };
+  const organization = await getOrganization(deps.db, target.organizationId);
+  if (!organization?.domains.some((domain) => domain.verified)) {
+    return { ok: false, problem: "not-verified" };
+  }
+  let issued: Awaited<ReturnType<typeof issueDirectoryToken>>;
+  try {
+    issued = await issueDirectoryToken(deps.directory, organization.id, setupActor(target));
+  } catch (error) {
+    if (error instanceof DirectoryTokenRace) return { ok: false, problem: "token-race" };
+    throw error;
+  }
+  await record(
+    deps,
+    target,
+    issued.replaced ? "organization.scim_token_rotate" : "organization.scim_token_create",
+  );
+  return { ok: true, token: issued.token, expiresAt: issued.expiresAt };
+}
+
+/** Stops its directory sync token. */
+export async function revokeSetupDirectoryToken(
+  deps: SetupDeps,
+  target: SetupTarget,
+): Promise<SetupResult> {
+  if (!deps.directory || !target.directorySync) return { ok: false, problem: "directory-off" };
+  if (await revokeDirectoryToken(deps.directory, target.organizationId, setupActor(target))) {
+    await record(deps, target, "organization.scim_token_revoke");
   }
   return { ok: true };
 }

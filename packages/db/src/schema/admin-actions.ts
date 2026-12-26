@@ -1,4 +1,4 @@
-import { index, pgEnum, snakeCase, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, pgEnum, snakeCase, text, uuid } from "drizzle-orm/pg-core";
 import { createdAt } from "./_columns";
 import { users } from "./users";
 
@@ -33,6 +33,8 @@ export const adminActions = snakeCase.table(
     // platform's own user who asked: recorded as the platform said, never trusted for anything.
     organizationId: uuid(),
     actingUser: text(),
+    // The organization's directory did it, over SCIM: no admin and no client acted.
+    byDirectory: boolean().notNull().default(false),
     // A fixed word or date about the action: the new role, or when a disabled account opens
     // again. Never text an admin typed.
     detail: text(),

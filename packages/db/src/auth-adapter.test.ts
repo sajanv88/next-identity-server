@@ -4,6 +4,7 @@
 
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { passkey } from "@better-auth/passkey";
+import { scim } from "@better-auth/scim";
 import { sso } from "@better-auth/sso";
 import { betterAuth } from "better-auth";
 import { admin, jwt, magicLink, twoFactor } from "better-auth/plugins";
@@ -17,6 +18,9 @@ import {
   oauthClients,
   passkeys,
   rateLimits,
+  scimGroupMembers,
+  scimManagedCredentials,
+  scimUsers,
   ssoProviders,
   twoFactors,
   users,
@@ -30,6 +34,20 @@ const baseURL = "http://localhost:3000";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const email = "ada@example.com";
 const password = "correct horse battery staple";
+
+type Defined<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
+
+// As the app's directorySync: managed connections are on, so their tables are in the schema,
+// which the plugin's type leaves optional.
+function directorySync() {
+  const plugin = scim({
+    connections: [],
+    managedConnections: { credentialHashSecret: "scim-test-secret-that-is-at-least-32-characters" },
+  });
+  return plugin as Omit<typeof plugin, "schema"> & {
+    schema: Defined<NonNullable<typeof plugin.schema>>;
+  };
+}
 
 function createAuth(db: TestDb, sentLinks: string[]) {
   return betterAuth({
@@ -93,6 +111,7 @@ function createAuth(db: TestDb, sentLinks: string[]) {
           },
         },
       }),
+      directorySync(),
     ],
   });
 }
@@ -363,6 +382,81 @@ describe("Better Auth on the @repo/db schema", () => {
       await auth.api.removeUser({ body: { userId: grace }, headers: asAdmin() });
       expect(await getUserSecurityByEmail(db, graceEmail)).toBeUndefined();
       expect(await db.select().from(passkeys).where(eq(passkeys.userId, grace))).toHaveLength(0);
+    });
+  });
+
+  describe("the SCIM plugin", () => {
+    const organization = "8b0c3f8e-2d4e-4b8a-9f5e-1c2d3e4f5a6b";
+    let token = "";
+    let linus = "";
+    const scimRequest = (path: string, method: string, body?: unknown) =>
+      auth.handler(
+        new Request(`${baseURL}/api/auth/scim/v2${path}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/scim+json",
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+
+    beforeAll(async () => {
+      const made = await auth.api.createSCIMManagedConnection({
+        body: {
+          creationRequestId: crypto.randomUUID(),
+          provisioningDomainId: organization,
+          actorId: "test",
+          scopes: ["scim.users.read", "scim.users.write", "scim.groups.read", "scim.groups.write"],
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        },
+      });
+      token = made.token;
+    });
+
+    it("keeps a connection's token as a digest only", async () => {
+      const [credential] = await db.select().from(scimManagedCredentials);
+      expect(credential?.tokenDigest).toBeTruthy();
+      expect(credential?.tokenDigest).not.toContain(token);
+    });
+
+    it("provisions a user, deactivates it, and adds it to a group", async () => {
+      const created = await scimRequest("/Users", "POST", {
+        schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        userName: "linus@example.org",
+        name: { givenName: "Linus", familyName: "Torvalds" },
+        emails: [{ value: "linus@example.org", primary: true, type: "work" }],
+        active: true,
+      });
+      expect(created.status).toBe(201);
+      const user = (await created.json()) as { id: string };
+      const [row] = await db.select().from(scimUsers).where(eq(scimUsers.id, user.id));
+      expect(row).toMatchObject({ provisioningDomainId: organization, active: true });
+      linus = row?.userId ?? "";
+      expect(linus).toMatch(uuid);
+
+      const patched = await scimRequest(`/Users/${user.id}`, "PATCH", {
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        Operations: [{ op: "replace", value: { active: false } }],
+      });
+      expect(patched.status).toBe(200);
+      expect((await db.select().from(scimUsers).where(eq(scimUsers.id, user.id)))[0]?.active).toBe(
+        false,
+      );
+
+      const group = await scimRequest("/Groups", "POST", {
+        schemas: ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        displayName: "Kernel",
+        members: [{ value: user.id }],
+      });
+      expect(group.status).toBe(201);
+      expect(await db.select().from(scimGroupMembers)).toHaveLength(1);
+    });
+
+    it("removes a provisioned user's SCIM rows with the account", async () => {
+      await auth.api.removeUser({ body: { userId: linus }, headers: new Headers({ cookie }) });
+      expect(await db.select().from(scimUsers).where(eq(scimUsers.userId, linus))).toHaveLength(0);
+      expect(await db.select().from(scimGroupMembers)).toHaveLength(0);
     });
   });
 });

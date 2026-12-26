@@ -776,7 +776,7 @@ if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the compan
 | `rename(id, name)`, `setDomains(id, domains)` | `organizations:manage` | The organization; verified domains it keeps stay verified |
 | `verifyDomains(id)` | `organizations:manage` | `{ organization, missing }` |
 | `settings(id, { requireSso?, requireTwoFactor? })` | `organizations:manage` | The organization; with `requireSso`, its managed accounts must use its company sign-in once that's on; with `requireTwoFactor`, they must set up two-factor unless they sign in through it |
-| `setupLink(id)` | `organizations:manage` | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `setupLink(id, { directorySync? })` | `organizations:manage` (and `organizations:directory` with `directorySync`) | `{ url, expiresAt }`: a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in, and directory sync with `directorySync: true` |
 | `endSetupLinks(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
 | `delete(id)` | `organizations:manage` | True, or false when there was none; its company sign-in goes with it |
 | `accounts(id, { page? })` | `organizations:accounts` | `{ accounts, page, pageCount, total }`, 50 a page |
@@ -785,6 +785,12 @@ if (ada) await organizations.disable(acme.id, ada.id, { reason: "Left the compan
 | `disable(id, userId, { until?, reason? })` | `organizations:accounts` | The account, disabled until a date within a year or until enabled |
 | `enable(id, userId)` | `organizations:accounts` | The account; only a disable this organization made |
 | `resetTwoFactor(id, userId)` | `organizations:accounts` | The account, two-factor off, its passkeys removed, signed out everywhere |
+| `groups(id, { page? })` | `organizations:accounts` | `{ groups, page, pageCount, total }`: the groups its directory pushed over SCIM, by name, 50 a page, each with `name`, `externalId` and how many members the directory pushed |
+| `groupMembers(id, groupId, { page? })` | `organizations:accounts` | `{ group, accounts, page, pageCount, total }`: its managed members, or undefined for no such group |
+| `accountGroups(id, userId)` | `organizations:accounts` | The groups a managed account is in, or undefined |
+| `directory(id)` | `organizations:directory` | `{ url, token }`: the SCIM URL for its identity provider and the token in force (`createdAt`, `expiresAt`, `lastUsedAt`, never the token), or undefined when directory sync is off on the server |
+| `directoryToken(id)` | `organizations:directory` | `{ url, token, expiresAt }`: a new token, shown once; the one before stops at once |
+| `revokeDirectoryToken(id)` | `organizations:directory` | True, or false when there was none |
 
 Every change takes `{ actingUser }`, the platform's user who asked, at most 200 characters; the
 server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with

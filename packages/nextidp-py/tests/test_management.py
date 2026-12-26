@@ -15,8 +15,11 @@ from nextidp.aio import Management as AsyncManagement
 from nextidp.management import (
     MANAGE_SCOPE,
     ORGANIZATIONS_ACCOUNTS_SCOPE,
+    ORGANIZATIONS_DIRECTORY_SCOPE,
     ORGANIZATIONS_MANAGE_SCOPE,
     READ_SCOPE,
+    DirectoryGroup,
+    DirectoryToken,
     Management,
     ManagementError,
     SetupLink,
@@ -27,6 +30,16 @@ API = f"{ISSUER}/api/auth/management"
 USER_ID = "6f1c1a1e-2b3c-4d5e-8f90-123456789abc"
 ORG_ID = "0b6d7e3a-1c2d-4e5f-9a8b-7c6d5e4f3a2b"
 EXPIRES = "2026-12-21T10:00:00.000Z"
+GROUP_ID = "3c2b1a09-8f7e-4d6c-9b5a-4e3d2c1b0a99"
+SCIM_URL = f"{ISSUER}/api/auth/scim/v2"
+ENGINEERING: dict[str, object] = {
+    "id": GROUP_ID,
+    "name": "Engineering",
+    "externalId": "ext-engineering",
+    "members": 3,
+    "createdAt": "2026-12-24T10:00:00.000Z",
+    "updatedAt": "2026-12-24T10:00:00.000Z",
+}
 SETTINGS: dict[str, object] = {
     "issuer": ISSUER,
     "client_id": API_CLIENT_ID,
@@ -141,6 +154,26 @@ class FakeManagement:
             "/setup-link": (201, link),
             "/setup-link/end": (200, {"ended": 2}),
             "/accounts": (200, {"accounts": [account], "page": 2, "pageCount": 2, "total": 51}),
+            "/scim/token/revoke": (200, {"revoked": True}),
+            "/scim/token": (201, {"url": SCIM_URL, "token": "scim_x", "expiresAt": EXPIRES}),
+            "/scim": (
+                200,
+                {
+                    "url": SCIM_URL,
+                    "token": {"createdAt": EXPIRES, "expiresAt": EXPIRES, "lastUsedAt": None},
+                },
+            ),
+            "/members": (
+                200,
+                {
+                    "group": ENGINEERING,
+                    "accounts": [account],
+                    "page": 1,
+                    "pageCount": 1,
+                    "total": 1,
+                },
+            ),
+            "/groups": (200, {"groups": [ENGINEERING], "page": 1, "pageCount": 1, "total": 1}),
         }
         for ending, (status, body) in by_ending.items():
             if path.endswith(ending):
@@ -422,6 +455,103 @@ class TestOrganizations:
         assert len(api.calls) == 1
 
 
+class TestDirectory:
+    pytestmark = pytest.mark.anyio
+
+    async def test_reads_and_changes_directory_sync_with_its_scope(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            sync = await organizations.directory(ORG_ID)
+            assert sync is not None
+            assert sync.url == SCIM_URL
+            assert sync.token is not None
+            assert sync.token.last_used_at is None
+            made = await organizations.directory_token(ORG_ID, acting_user="platform-user-7")
+            assert (made.url, made.token) == (SCIM_URL, "scim_x")
+            assert await organizations.revoke_directory_token(ORG_ID) is True
+            api.answers[f"/organizations/{ORG_ID}/scim"] = [(404, {"error": "not_found"})]
+            assert await organizations.directory(ORG_ID) is None
+        base = f"/organizations/{ORG_ID}"
+        assert [(c.method, c.path, c.acting_user) for c in api.calls][:3] == [
+            ("GET", f"{base}/scim", None),
+            ("POST", f"{base}/scim/token", "platform-user-7"),
+            ("POST", f"{base}/scim/token/revoke", None),
+        ]
+        assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_DIRECTORY_SCOPE]
+
+    async def test_asks_for_a_setup_link_with_directory_sync(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            await management.organizations.setup_link(ORG_ID, directory_sync=True)
+        assert [c.path for c in api.calls] == [f"/organizations/{ORG_ID}/setup-link"]
+        assert [sorted(form["scope"].split()) for form in asked(issuer)] == [
+            sorted([ORGANIZATIONS_MANAGE_SCOPE, ORGANIZATIONS_DIRECTORY_SCOPE])
+        ]
+
+    async def test_reads_the_groups_its_directory_pushed(
+        self, issuer: FakeIssuer, api: FakeManagement
+    ) -> None:
+        base = f"/organizations/{ORG_ID}"
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            organizations = management.organizations
+            page = await organizations.groups(ORG_ID, page=2)
+            assert page.groups == (
+                DirectoryGroup(
+                    id=GROUP_ID,
+                    name="Engineering",
+                    external_id="ext-engineering",
+                    members=3,
+                    created_at=datetime(2026, 12, 24, 10, tzinfo=UTC),
+                    updated_at=datetime(2026, 12, 24, 10, tzinfo=UTC),
+                ),
+            )
+            members = await organizations.group_members(ORG_ID, GROUP_ID)
+            assert members is not None
+            assert members.accounts[0].email == "ada@acme.example"
+            groups = await organizations.account_groups(ORG_ID, USER_ID)
+            assert groups is not None
+            assert [group.name for group in groups] == ["Engineering"]
+            for path in (f"{base}/groups/{GROUP_ID}/members", f"{base}/accounts/{USER_ID}/groups"):
+                api.answers[path] = [(404, {"error": "not_found"})]
+            assert await organizations.group_members(ORG_ID, GROUP_ID) is None
+            assert await organizations.account_groups(ORG_ID, USER_ID) is None
+            api.answers[f"{base}/groups"] = [(404, {"error": "not_found"})]
+            with pytest.raises(ManagementError) as missing:
+                await organizations.groups(ORG_ID)
+            assert missing.value.refusal == "not_found"
+        assert api.calls[0].query == {"page": "2"}
+        assert [c.path for c in api.calls[1:3]] == [
+            f"{base}/groups/{GROUP_ID}/members",
+            f"{base}/accounts/{USER_ID}/groups",
+        ]
+        assert [form["scope"] for form in asked(issuer)] == [ORGANIZATIONS_ACCOUNTS_SCOPE]
+
+
+class TestSafety:
+    pytestmark = pytest.mark.anyio
+
+    async def test_refuses_an_id_that_would_move_the_call_to_another_path(
+        self, api: FakeManagement
+    ) -> None:
+        async with AsyncManagement(**SETTINGS) as management:  # type: ignore[arg-type]
+            for bad in ("", ".", ".."):
+                with pytest.raises(IdpError) as refused:
+                    await management.organizations.account_groups(ORG_ID, bad)
+                assert refused.value.code == "misconfigured"
+                with pytest.raises(IdpError):
+                    await management.request(bad)
+        assert api.calls == []
+
+    def test_keeps_a_new_directory_token_out_of_its_repr(self) -> None:
+        made = DirectoryToken(
+            url=SCIM_URL, token="scim_secret_value", expires_at=datetime(2027, 1, 1, tzinfo=UTC)
+        )
+        assert "scim_secret_value" not in repr(made)
+
+
 class TestSync:
     def test_does_the_same_without_asyncio(self, issuer: FakeIssuer, api: FakeManagement) -> None:
         with Management(**SETTINGS) as accounts:  # type: ignore[arg-type]
@@ -438,9 +568,12 @@ class TestSync:
             organization = accounts.organizations.create(ORG_ID, "Acme", acting_user="ops")
             assert organization.name == "Acme"
             assert accounts.organizations.disable(ORG_ID, USER_ID).email == "ada@acme.example"
+            assert accounts.organizations.directory_token(ORG_ID).token == "scim_x"
+            assert accounts.organizations.groups(ORG_ID).total == 1
         assert [form["scope"] for form in asked(issuer)] == [
             READ_SCOPE,
             MANAGE_SCOPE,
             ORGANIZATIONS_MANAGE_SCOPE,
             ORGANIZATIONS_ACCOUNTS_SCOPE,
+            ORGANIZATIONS_DIRECTORY_SCOPE,
         ]

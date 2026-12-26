@@ -20,6 +20,7 @@
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@better-auth/passkey": "catalog:",
+    "@better-auth/scim": "catalog:",
     "@simplewebauthn/browser": "catalog:",
     "@better-auth/sso": "catalog:",
     "@formatjs/intl-localematcher": "catalog:",

@@ -27,6 +27,7 @@ export {
 } from "./queries/admin-actions";
 export {
   countUsers,
+  deleteUnconfirmedUser,
   getUserDetail,
   listUsers,
   resetTwoFactor,
@@ -45,6 +46,14 @@ export {
   type NewClientRegistrationToken,
   useClientRegistrationToken,
 } from "./queries/client-registration-tokens";
+export {
+  countDirectoryGroups,
+  type DirectoryGroup,
+  directoryHasAccountOff,
+  getDirectoryGroup,
+  listAccountDirectoryGroups,
+  listDirectoryGroups,
+} from "./queries/directory";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
   getLocaleSettings,

@@ -12,6 +12,7 @@ export type NewSetupLink = {
   expiresAt: Date;
   createdByClient: string;
   actingUser?: string | undefined;
+  directorySync?: boolean | undefined;
 };
 
 export async function createSetupLink(db: Executor, link: NewSetupLink): Promise<void> {
@@ -21,6 +22,7 @@ export async function createSetupLink(db: Executor, link: NewSetupLink): Promise
     expiresAt: link.expiresAt,
     createdByClient: link.createdByClient,
     actingUser: link.actingUser ?? null,
+    directorySync: link.directorySync ?? false,
   });
 }
 
@@ -31,6 +33,8 @@ export type SetupTarget = {
   /** Who asked for the link: what's done with it is recorded as theirs. */
   createdByClient: string | null;
   actingUser: string | null;
+  /** Whether it may make and revoke the directory sync token. */
+  directorySync: boolean;
 };
 
 /** A link that can still be used: not used yet, not expired. Reading it doesn't use it. */
@@ -45,6 +49,7 @@ export async function usableSetupLink(
       expiresAt: organizationSetupLinks.expiresAt,
       createdByClient: organizationSetupLinks.createdByClient,
       actingUser: organizationSetupLinks.actingUser,
+      directorySync: organizationSetupLinks.directorySync,
     })
     .from(organizationSetupLinks)
     .innerJoin(organizations, eq(organizations.id, organizationSetupLinks.organizationId))
@@ -100,6 +105,7 @@ export async function setupSession(
       expiresAt: organizationSetupLinks.expiresAt,
       createdByClient: organizationSetupLinks.createdByClient,
       actingUser: organizationSetupLinks.actingUser,
+      directorySync: organizationSetupLinks.directorySync,
     })
     .from(organizationSetupLinks)
     .innerJoin(organizations, eq(organizations.id, organizationSetupLinks.organizationId))

@@ -80,6 +80,9 @@ export const organizationActionKind = pgEnum("organization_action_kind", [
   "organization.setup_links_end",
   "organization.provider_add",
   "organization.provider_on",
+  "organization.scim_token_create",
+  "organization.scim_token_rotate",
+  "organization.scim_token_revoke",
 ]);
 
 // The audit log of changes to organizations: the platform's, through the organization API, and
@@ -120,6 +123,8 @@ export const organizationSetupLinks = snakeCase.table(
     createdByClient: text(),
     // The platform's user who asked for it, as the platform said.
     actingUser: text(),
+    // Whether the platform's token could manage directory sync: only then can the link.
+    directorySync: boolean().notNull().default(false),
     expiresAt: timestamptz().notNull(),
     usedAt: timestamptz(),
     createdAt: createdAt(),
