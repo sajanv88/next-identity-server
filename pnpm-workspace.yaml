@@ -75,7 +75,7 @@ catalog:
   "@types/express": 5.0.6
   express: 5.3.0
   fastify: 5.12.8
-  hono: 4.13.26
+  hono: 4.13.27
   # Cloudflare's workerd, for running nextidp's edge tests in a real Workers runtime
   miniflare: 4.20260730.0
   publint: 0.3.25
