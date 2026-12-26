@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
+import { adminActions } from "../schema/admin-actions";
 import { passkeys } from "../schema/passkeys";
 import { sessions } from "../schema/sessions";
 import { twoFactors } from "../schema/two-factors";
@@ -7,6 +9,7 @@ import { verifications } from "../schema/verifications";
 import { createTestDb } from "../testing/pglite";
 import {
   countUsers,
+  deleteUnconfirmedUser,
   getUserDetail,
   listUsers,
   resetTwoFactor,
@@ -168,5 +171,25 @@ describe("admin user queries", () => {
     // Someone else's stays on.
     expect(await getUserDetail(db, ids.grace ?? "")).toMatchObject({ twoFactorEnabled: true });
     expect(await resetTwoFactor(db, missing)).toBe(false);
+  });
+
+  it("deletes an unconfirmed account for a directory, recorded, and never a confirmed one", async () => {
+    const organizationId = "8b0c3f8e-2d4e-4b8a-9f5e-1c2d3e4f5a6b";
+    const [squatter] = await db
+      .insert(users)
+      .values({ email: "squat@example.com", name: "Squatter", emailVerified: false })
+      .returning({ id: users.id });
+    const userId = squatter?.id ?? "";
+    expect(await deleteUnconfirmedUser(db, { userId: ids.ada ?? "", organizationId })).toBe(false);
+    expect(await getUserDetail(db, ids.ada ?? "")).toBeDefined();
+
+    expect(await deleteUnconfirmedUser(db, { userId, organizationId })).toBe(true);
+    expect(await getUserDetail(db, userId)).toBeUndefined();
+    expect(
+      await db
+        .select({ action: adminActions.action, byDirectory: adminActions.byDirectory })
+        .from(adminActions)
+        .where(eq(adminActions.targetUserId, userId)),
+    ).toEqual([{ action: "user.delete", byDirectory: true }]);
   });
 });

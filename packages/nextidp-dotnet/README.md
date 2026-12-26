@@ -356,7 +356,7 @@ public sealed class Customers(INextIdpOrganizations organizations)
 | `RenameAsync(id, name)`, `SetDomainsAsync(id, domains)` | `organizations:manage` | Changes it; verified domains it keeps stay verified. |
 | `VerifyDomainsAsync(id)` | `organizations:manage` | Looks for each record now: the organization, and the domains still `Missing`. |
 | `UpdateSettingsAsync(id, new OrganizationSettings { RequireSso = true, RequireTwoFactor = true })` | `organizations:manage` | The organization; with `RequireSso`, its managed accounts must use its company sign-in once that's on; with `RequireTwoFactor`, they must set up two-factor unless they sign in through it. |
-| `CreateSetupLinkAsync(id)` | `organizations:manage` | A `SetupLink` (`Url`, `ExpiresAt`): single use, valid 24 hours, for the organization's admin to set up its company sign-in. |
+| `CreateSetupLinkAsync(id)`, `CreateSetupLinkAsync(id, directorySync)` | `organizations:manage` (and `organizations:directory` with `directorySync`) | A `SetupLink` (`Url`, `ExpiresAt`): single use, valid 24 hours, for the organization's admin to set up its company sign-in, and directory sync with `directorySync: true`. |
 | `EndSetupLinksAsync(id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started. |
 | `DeleteAsync(id)` | `organizations:manage` | Deletes it, with its company sign-in; false when there was none. |
 | `ListAccountsAsync(id, page)` | `organizations:accounts` | The accounts it manages, 50 a page. |
@@ -365,8 +365,14 @@ public sealed class Customers(INextIdpOrganizations organizations)
 | `DisableAsync(id, userId, until, reason)` | `organizations:accounts` | Disables it, until a date within a year or until enabled. |
 | `EnableAsync(id, userId)` | `organizations:accounts` | Enables it; only a disable this organization made (`disabled_elsewhere` otherwise). |
 | `ResetTwoFactorAsync(id, userId)` | `organizations:accounts` | Turns its two-factor off, removes its passkeys and signs it out everywhere. |
+| `ListGroupsAsync(id, page)` | `organizations:accounts` | The groups its directory pushed over SCIM, by name, 50 a page: each a `DirectoryGroup` (`Name`, `ExternalId`, how many `Members` the directory pushed). |
+| `ListGroupMembersAsync(id, groupId, page)` | `organizations:accounts` | The group and its managed members; null for no such group. |
+| `ListAccountGroupsAsync(id, userId)` | `organizations:accounts` | The groups a managed account is in; null when there's none such. |
+| `GetDirectoryAsync(id)` | `organizations:directory` | `DirectorySync`: the `Url` for its identity provider and the `Token` in force (never the token); null when directory sync is off on the server. |
+| `CreateDirectoryTokenAsync(id)` | `organizations:directory` | A new `DirectoryToken`, shown once; the one before stops at once. |
+| `RevokeDirectoryTokenAsync(id)` | `organizations:directory` | Revokes it; false when there was none. |
 
-Every change takes `actingUser`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `NextIdpManagementException`s as above, with `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere` among their codes (`ManagementRefusals`). The scopes are `OrganizationScopes.Manage` and `OrganizationScopes.Accounts`.
+Every change takes `actingUser`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `NextIdpManagementException`s as above, with `not_the_platform`, `exists`, `domain_taken` and `disabled_elsewhere` among their codes (`ManagementRefusals`). The scopes are `OrganizationScopes.Manage`, `OrganizationScopes.Accounts` and `OrganizationScopes.Directory`.
 
 ## Settings
 

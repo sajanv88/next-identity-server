@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "26623f2f-eb3d-49f1-9849-d9d9c2e8e987",
+  "prevIds": [
+    "88fa424d-be9b-48a0-a7e3-accd55037327"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "users",
+        "directory_off_by"
+      ],
+      "writes": [
+        "s|col|public.users.directory_off_by",
+        "n|col|public.users.directory_off_by",
+        "e|col|public.users.directory_off_by"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "directory_off_by",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

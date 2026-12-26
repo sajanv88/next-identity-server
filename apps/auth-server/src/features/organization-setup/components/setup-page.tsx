@@ -13,9 +13,18 @@ import {
 import { db } from "@repo/db";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
 import { CopyableValue } from "@/shared/ui/copyable-value/copyable-value";
+import {
+  MakeDirectoryToken,
+  RevokeDirectoryToken,
+} from "@/shared/ui/directory-token/directory-token";
 import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { PageShell } from "@/shared/ui/page-shell/page-shell";
-import { finishSetupAction, startSetupAction } from "../actions/setup";
+import {
+  finishSetupAction,
+  makeDirectoryTokenAction,
+  revokeDirectoryTokenAction,
+  startSetupAction,
+} from "../actions/setup";
 import { currentPlatform, currentSetup, setupDeps } from "../server/session";
 import { linkTarget, type SetupProvider, type SetupView, setupView } from "../server/setup";
 import {
@@ -194,6 +203,88 @@ function Provider({ view }: { view: SetupView }) {
   );
 }
 
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
+/** Directory sync: its identity provider keeps its people's accounts in step over SCIM. */
+function DirectorySync({ view }: { view: SetupView }) {
+  const directory = view.directory;
+  if (!directory) return null;
+  const proven = view.domains.some((domain) => domain.verified);
+  const { token } = directory;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle asChild>
+          <h2>4. Directory sync</h2>
+        </CardTitle>
+        <CardDescription>
+          Optional. Your identity provider creates your people's accounts before their first
+          sign-in, keeps their names and emails up to date, and turns an account off when someone
+          leaves. It reaches only the people at your proven domains.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="setup-page__section">
+        {proven ? (
+          <>
+            <CopyableValue label="the SCIM base URL" value={directory.url} />
+            <p className="setup-page__text">
+              {token
+                ? `A token is in force: made ${day.format(token.createdAt)}, working until ${day.format(token.expiresAt)}, ${token.lastUsedAt ? `last used ${day.format(token.lastUsedAt)}` : "not used yet"}.`
+                : "There's no token yet. Make one, then paste it with the URL into your identity provider."}
+            </p>
+            <div className="setup-page__actions">
+              <MakeDirectoryToken
+                make={makeDirectoryTokenAction}
+                url={directory.url}
+                organizationName={view.organizationName}
+                replacing={token !== null}
+              />
+              {token ? (
+                <RevokeDirectoryToken
+                  revoke={revokeDirectoryTokenAction}
+                  organizationName={view.organizationName}
+                />
+              ) : null}
+            </div>
+            <div className="setup-page__guides">
+              <div>
+                <h3 className="setup-page__guide-title">Okta</h3>
+                <ol className="setup-page__guide">
+                  <li>In your app's General tab, turn on SCIM provisioning.</li>
+                  <li>
+                    In Provisioning, Integration: the SCIM connector base URL is the URL above, the
+                    unique identifier field is userName, and the authentication mode is HTTP Header
+                    with the token.
+                  </li>
+                  <li>
+                    In Provisioning, To App: turn on creating users, updating their attributes and
+                    deactivating them.
+                  </li>
+                </ol>
+              </div>
+              <div>
+                <h3 className="setup-page__guide-title">Microsoft Entra ID</h3>
+                <ol className="setup-page__guide">
+                  <li>In your enterprise application, open Provisioning and choose Automatic.</li>
+                  <li>
+                    The Tenant URL is the URL above and the Secret Token is the token. Test the
+                    connection, then save.
+                  </li>
+                  <li>Assign the users and groups to provision, then start provisioning.</li>
+                </ol>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="setup-page__text">
+            Prove a domain first: the directory only reaches people at proven domains.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 const DONE = {
   proven: { title: "Every domain is proven", text: undefined },
   added: { title: "Identity provider added", text: "Test signing in through it next." },
@@ -309,6 +400,7 @@ export async function SetupPage({
               />
             </CardContent>
           </Card>
+          <DirectorySync view={view} />
         </div>
       </PageShell>
     </div>

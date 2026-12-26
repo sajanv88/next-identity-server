@@ -36,6 +36,24 @@
     overflow-wrap: anywhere;
   }
 
+  // Its status, under its domains: what it requires, where it came from, its directory sync.
+  &__badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    margin-block-start: a.space(3);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  // The buttons at the row's end, on a second line of their own when there are many.
+  &__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
   &__problem {
     margin: 0;
     color: var(--color-danger);

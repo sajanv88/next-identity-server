@@ -282,7 +282,7 @@ async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SE
         />
         <p className="article__text">
           For a platform with company customers, <C>Management().organizations</C> is the
-          organization API:
+          organization API, its directory sync included:
           <DocsLink page="organizations" id="org-nextidp">
             Organizations
           </DocsLink>

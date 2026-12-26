@@ -46,6 +46,9 @@ export const MANAGEMENT_READY = Boolean(
 export const ORGANIZATIONS_READY =
   MANAGEMENT_READY && process.env.ORGANIZATION_API?.trim() === "true";
 
+/** Whether organizations can connect their directories (SCIM=true): 20-directory-sync.feature. */
+export const DIRECTORY_READY = ORGANIZATIONS_READY && process.env.SCIM?.trim() === "true";
+
 /** Whether the auth server signs people in with passkeys (PASSKEYS=true): 18-passkeys.feature. */
 export const PASSKEYS_READY = process.env.PASSKEYS?.trim() === "true";
 

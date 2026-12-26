@@ -87,7 +87,7 @@ const FEATURES = [
   {
     Icon: BuildingIcon,
     title: "Company sign-in and organizations",
-    text: "A company's people sign in through its own Okta, Entra ID, Google Workspace or Keycloak, over SAML or OpenID Connect. Your product can keep its customers here as organizations, each set up by its own admin from a link.",
+    text: "A company's people sign in through its own Okta, Entra ID, Google Workspace or Keycloak, over SAML or OpenID Connect. Your product can keep its customers here as organizations, each set up by its own admin from a link, with its directory creating and turning off accounts over SCIM.",
   },
   {
     Icon: UsersIcon,
@@ -131,9 +131,10 @@ export function Features() {
             Everything between “Sign in” and a verified ID token, nothing sold separately
           </h2>
           <p className="section__lead">
-            Social sign-in, two-factor, passkeys, company sign-in and organizations, API tokens,
-            sign-in for MCP servers, back-channel logout, bot protection and other languages aren't
-            add-ons or paid tiers: they're in the image, on when you set their keys.
+            Social sign-in, two-factor, passkeys, company sign-in and organizations, directory sync,
+            API tokens, sign-in for MCP servers, back-channel logout, bot protection and other
+            languages aren't add-ons or paid tiers: they're in the image, on when you set their
+            keys.
           </p>
         </div>
         <div className="features__spotlight">

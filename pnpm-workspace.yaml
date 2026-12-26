@@ -41,6 +41,7 @@ catalog:
   "@better-auth/core": 1.7.29
   "@better-auth/oauth-provider": 1.7.29
   "@better-auth/passkey": 1.7.29
+  "@better-auth/scim": 1.7.29
   "@simplewebauthn/browser": 13.3.0
   "@better-auth/sso": 1.7.29
   "@formatjs/intl-localematcher": 0.10.4

@@ -1,7 +1,10 @@
 import { Alert, AlertDescription, AlertTitle, type TableOfContentsItem } from "@nuvui/react";
+import adminOrganizations from "@/content/docs/admin-organizations.png";
+import directoryToken from "@/content/docs/directory-token.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
 import { C, DataTable, DocsLink, GuideLink } from "../content/content";
+import { Shot } from "../shot/shot";
 import { Step, Steps } from "../steps/steps";
 
 /** The page's headings, in order. */
@@ -17,6 +20,9 @@ export const organizationsContents: TableOfContentsItem[] = [
   { id: "org-invitations", title: "Invitations", depth: 2 },
   { id: "org-claims", title: "What the ID token says", depth: 2 },
   { id: "org-accounts", title: "Manage its accounts" },
+  { id: "org-directory", title: "Directory sync" },
+  { id: "org-directory-providers", title: "Okta and Entra ID", depth: 2 },
+  { id: "org-directory-groups", title: "Its groups, for your roles", depth: 2 },
   { id: "org-nextidp", title: "From nextidp" },
   { id: "org-admins", title: "What the server's admins see" },
 ];
@@ -99,7 +105,11 @@ export function OrganizationsGuide() {
                 ],
                 [
                   <C key="s">organizations:accounts</C>,
-                  "Acting on the accounts an organization manages",
+                  "Acting on the accounts an organization manages, and reading its directory groups",
+                ],
+                [
+                  <C key="s">organizations:directory</C>,
+                  "Its directory sync token, with SCIM=true (see Directory sync)",
                 ],
               ]}
             />
@@ -379,6 +389,135 @@ export function OrganizationsGuide() {
         </p>
       </Section>
 
+      <Section id="org-directory" title="Directory sync">
+        <p className="article__text">
+          A company's identity provider can keep its people's accounts in step over SCIM 2.0: it
+          creates them before their first sign-in, updates their names and emails, turns an account
+          off when someone leaves, and pushes its groups. One connection per organization, reaching
+          only the accounts it manages.
+        </p>
+        <Code
+          language="dotenv"
+          title=".env"
+          label="Directory sync"
+          code={
+            "SCIM=true\nSCIM_TOKEN_SECRET=<at least 32 random characters, not BETTER_AUTH_SECRET>"
+          }
+        />
+        <p className="article__text">
+          The identity provider needs two things: the base URL, <C>/api/auth/scim/v2</C> on your
+          server, and the organization's token. A token lasts a year, is stored only as a digest,
+          and is shown once; making a new one stops the last at once. It's made in three places:
+        </p>
+        <ul className="article__list">
+          <li>
+            By the company's own admin, on the setup page a{" "}
+            <a href="#org-setup-links">setup link</a> opens, once a domain is proven. A link offers
+            this only when the platform's token that asked for it held{" "}
+            <C>organizations:directory</C>: in the SDKs,{" "}
+            <C>
+              setupLink(id, {"{"} directorySync: true {"}"})
+            </C>
+            , <C>setup_link(id, directory_sync=True)</C> or{" "}
+            <C>CreateSetupLinkAsync(id, directorySync: true)</C>.
+          </li>
+          <li>
+            By the platform, with <C>organizations:directory</C>, through the calls below.
+          </li>
+          <li>By the server's admins on /admin/organizations, for support.</li>
+        </ul>
+        <Shot
+          narrow
+          src={directoryToken}
+          alt="A dialog titled Initech's directory sync token: paste both into the identity provider's provisioning settings, the token works until 26 December 2027. The SCIM base URL and the token, each with a Copy button, and a warning to copy the token now, since only its digest is stored, then Done."
+          caption="The token, shown once, with the base URL to paste beside it."
+        />
+        <Shot
+          src={adminOrganizations}
+          alt="The Organizations admin screen: the platform card, then two organizations from the platform. Hooli, with hooli.xyz not verified, End setup links and Make a token. Initech, with initech.com verified and a Directory sync, last used badge, End setup links, New token and Revoke token."
+          caption="/admin/organizations: Initech's directory has used its token; Hooli has none yet."
+        />
+        <DataTable
+          caption="Directory sync on the organization API"
+          head={["Call", "What it does"]}
+          rows={[
+            [
+              <C key="c">GET /:id/scim</C>,
+              "The base URL, and the token in force: when it was made, when it ends, when it was last used (never the token)",
+            ],
+            [
+              <C key="c">POST /:id/scim/token</C>,
+              "Makes the token, or replaces it: { url, token, expiresAt }, the token this once",
+            ],
+            [<C key="c">POST /:id/scim/token/revoke</C>, "Revokes it: { revoked }"],
+          ]}
+        />
+        <p className="article__text">What a directory may do, and what it may not:</p>
+        <ul className="article__list">
+          <li>
+            It creates accounts only at the organization's proven domains (or below one), with the
+            email confirmed. An account there that already exists is linked; any other address is
+            refused, as is an admin's account.
+          </li>
+          <li>
+            Deactivating someone (<C>active: false</C>, or a <C>DELETE</C>) disables the account:
+            sign-in is refused, their sessions end with back-channel logout, and their apps&apos;
+            tokens are revoked. They&apos;re emailed. Reactivating them enables it again, but only a
+            disable the directory made: an admin&apos;s or the platform&apos;s stays.
+          </li>
+          <li>
+            An account the directory made has no password: it signs in through the
+            organization&apos;s company sign-in, or sets a password from a reset email where single
+            sign-on isn&apos;t required.
+          </li>
+          <li>
+            Every change is in the person&apos;s history as made by the company&apos;s directory.
+          </li>
+        </ul>
+        <Subheading id="org-directory-providers">Okta and Entra ID</Subheading>
+        <Steps>
+          <Step title="Okta">
+            <p className="article__text">
+              In the app&apos;s General tab, turn on SCIM provisioning. In Provisioning,
+              Integration: the connector base URL is the URL above, the unique identifier field is{" "}
+              <C>userName</C>, and the authentication mode is HTTP Header with the token. In To App,
+              turn on creating users, updating their attributes and deactivating them.
+            </p>
+          </Step>
+          <Step title="Microsoft Entra ID">
+            <p className="article__text">
+              In the enterprise application, open Provisioning and choose Automatic. The Tenant URL
+              is the URL above and the Secret Token is the token. Test the connection, save, assign
+              the users and groups, and start provisioning.
+            </p>
+          </Step>
+        </Steps>
+        <Subheading id="org-directory-groups">Its groups, for your roles</Subheading>
+        <p className="article__text">
+          The groups a directory pushes are kept here and read by the platform, which decides what
+          each means: the server never turns a group into a role. With <C>organizations:accounts</C>
+          :
+        </p>
+        <DataTable
+          caption="Reading an organization's directory groups"
+          head={["Call", "What it answers"]}
+          rows={[
+            [
+              <C key="c">GET /:id/groups?page=</C>,
+              "Its groups by name, 50 a page: id, name, the identity provider's externalId, and how many members it pushed",
+            ],
+            [
+              <C key="c">GET /:id/groups/:groupId/members?page=</C>,
+              "The group, and its members as the account list shows them: managed accounts only, never an admin's",
+            ],
+            [
+              <C key="c">GET /:id/accounts/:userId/groups</C>,
+              "The groups one of its accounts is in",
+            ],
+          ]}
+        />
+      </Section>
+
       <Section id="org-nextidp" title="From nextidp">
         <p className="article__text">
           Each language's management client has the organization API as a group, with the platform's
@@ -395,7 +534,9 @@ const acting = { actingUser: user.id };
 
 await organizations.create({ id: org.id, name: org.name, domains: ["acme.com"] }, acting);
 const { url } = await organizations.setupLink(org.id, acting);
-await organizations.settings(org.id, { requireTwoFactor: true }, acting);`}
+await organizations.settings(org.id, { requireTwoFactor: true }, acting);
+const { token } = await organizations.directoryToken(org.id, acting); // shown once
+const { groups } = await organizations.groups(org.id);`}
         />
         <Code
           language="python"
@@ -407,7 +548,9 @@ async with Management() as management:
     organizations = management.organizations
     await organizations.create(org.id, org.name, domains=["acme.com"], acting_user=user.id)
     link = await organizations.setup_link(org.id, acting_user=user.id)
-    await organizations.settings(org.id, require_two_factor=True, acting_user=user.id)`}
+    await organizations.settings(org.id, require_two_factor=True, acting_user=user.id)
+    made = await organizations.directory_token(org.id, acting_user=user.id)  # shown once
+    page = await organizations.groups(org.id)`}
         />
         <Code
           language="csharp"
@@ -421,6 +564,8 @@ public sealed class Customers(INextIdpOrganizations organizations)
         await organizations.CreateAsync(new NewOrganization { Id = org.Id, Name = org.Name, Domains = ["acme.com"] }, actingUser, ct);
         var link = await organizations.CreateSetupLinkAsync(org.Id, actingUser, ct);
         await organizations.UpdateSettingsAsync(org.Id, new OrganizationSettings { RequireTwoFactor = true }, actingUser, ct);
+        var made = await organizations.CreateDirectoryTokenAsync(org.Id, actingUser, ct); // shown once
+        var groups = await organizations.ListGroupsAsync(org.Id, cancellationToken: ct);
     }
 }`}
         />
@@ -448,7 +593,9 @@ public sealed class Customers(INextIdpOrganizations organizations)
           <strong>Requires two-factor</strong> where set, and where it came from: the platform, or a
           provider an admin added on <GuideLink id="sso">/admin/sso</GuideLink>, which makes an
           organization of its own. Admins can remove a domain's claim, and choose the platform's
-          client there. Everything else about the platform's organizations is the platform's.
+          client there. With directory sync on, each organization shows a Directory sync badge with
+          its token's last use, and admins can make or revoke its token. Everything else about the
+          platform's organizations is the platform's.
         </p>
         <Alert intent="info">
           <AlertTitle>No platform?</AlertTitle>

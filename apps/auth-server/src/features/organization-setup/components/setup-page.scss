@@ -47,4 +47,28 @@
     color: var(--color-muted-foreground);
     font-size: var(--text-sm);
   }
+
+  &__guides {
+    display: grid;
+    gap: a.space(4);
+
+    @include a.breakpoint("md") {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__guide-title {
+    margin: 0 0 a.space(2);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__guide {
+    display: grid;
+    gap: a.space(1);
+    margin: 0;
+    padding-inline-start: a.space(5);
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
 }

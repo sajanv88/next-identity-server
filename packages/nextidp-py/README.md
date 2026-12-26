@@ -229,7 +229,7 @@ async with Management() as management:
 | `rename(organization_id, name)`, `set_domains(organization_id, domains)` | `organizations:manage` | `Organization`; verified domains it keeps stay verified |
 | `verify_domains(organization_id)` | `organizations:manage` | `DomainCheck`: `organization`, `missing` |
 | `settings(organization_id, require_sso=, require_two_factor=)` | `organizations:manage` | The `Organization`; with `require_sso`, its managed accounts must use its company sign-in once that's on; with `require_two_factor`, they must set up two-factor unless they sign in through it |
-| `setup_link(organization_id)` | `organizations:manage` | `SetupLink`: `url`, `expires_at`; a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in |
+| `setup_link(organization_id, directory_sync=False)` | `organizations:manage` (and `organizations:directory` with `directory_sync`) | `SetupLink`: `url`, `expires_at`; a single-use link, valid 24 hours, for the organization's admin to set up its company sign-in, and directory sync with `directory_sync=True` |
 | `end_setup_links(organization_id)` | `organizations:manage` | How many were live: ends every setup link the organization was given, and the setup sessions they started |
 | `delete(organization_id)` | `organizations:manage` | True, or False when there was none; its company sign-in goes with it |
 | `accounts(organization_id, page=)` | `organizations:accounts` | `OrganizationAccountPage`: `accounts`, `page`, `page_count`, `total`; 50 a page |
@@ -238,6 +238,12 @@ async with Management() as management:
 | `disable(organization_id, user_id, until=, reason=)` | `organizations:accounts` | `ManagedUser`, disabled until an aware `datetime` within a year or until enabled |
 | `enable(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`; only a disable this organization made |
 | `reset_two_factor(organization_id, user_id)` | `organizations:accounts` | `ManagedUser`, two-factor off, its passkeys removed, signed out everywhere |
+| `groups(organization_id, page=)` | `organizations:accounts` | `DirectoryGroupPage`: `groups`, `page`, `page_count`, `total`; the groups its directory pushed over SCIM, by name, 50 a page, each a `DirectoryGroup` (`name`, `external_id`, how many `members` the directory pushed) |
+| `group_members(organization_id, group_id, page=)` | `organizations:accounts` | `DirectoryGroupMembers`: `group` and its managed `accounts`, or None for no such group |
+| `account_groups(organization_id, user_id)` | `organizations:accounts` | The `DirectoryGroup`s a managed account is in, or None |
+| `directory(organization_id)` | `organizations:directory` | `DirectorySync`: `url` for its identity provider and the `token` in force (`DirectoryTokenInfo`, never the token), or None when directory sync is off on the server |
+| `directory_token(organization_id)` | `organizations:directory` | `DirectoryToken`: `url`, `token`, `expires_at`; shown once, and the one before stops at once |
+| `revoke_directory_token(organization_id)` | `organizations:directory` | True, or False when there was none |
 
 Every change takes `acting_user=`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. Refusals are `ManagementError`s as above, with `not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the domain), `disabled_elsewhere` (an enable for a disable this organization didn't make), `not_disabled`, `admin_account` and `invalid_request` among their codes.
 

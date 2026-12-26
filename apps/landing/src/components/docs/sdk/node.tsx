@@ -373,7 +373,7 @@ const later = await accounts.request(request.id);
         />
         <p className="article__text">
           For a platform with company customers, <C>management().organizations</C> is the
-          organization API:
+          organization API, its directory sync included:
           <DocsLink page="organizations" id="org-nextidp">
             Organizations
           </DocsLink>

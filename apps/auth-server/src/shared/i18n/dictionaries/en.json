@@ -589,13 +589,17 @@
       "preview": "An administrator disabled your {appName} account.",
       "text": "An administrator disabled your {appName} account. You've been signed out everywhere, and apps you signed in to with it can no longer act for you.",
       "until": "You can sign in again from {until}.",
-      "untilEnabled": "You can't sign in until an administrator enables it again."
+      "untilEnabled": "You can't sign in until an administrator enables it again.",
+      "directoryPreview": "Your company turned off your {appName} account.",
+      "directoryText": "Your company's directory turned off your {appName} account. You've been signed out everywhere, and apps you signed in to with it can no longer act for you.",
+      "directoryUntil": "You can sign in again once your company turns it back on."
     },
     "accountEnabled": {
       "subject": "Your account is enabled again",
       "preview": "You can sign in to {appName} again.",
       "text": "An administrator enabled your {appName} account again. You can sign in as before.",
-      "action": "Sign in"
+      "action": "Sign in",
+      "directoryText": "Your company's directory turned your {appName} account back on. You can sign in as before."
     },
     "accountDeleted": {
       "subject": "Your account has been deleted",

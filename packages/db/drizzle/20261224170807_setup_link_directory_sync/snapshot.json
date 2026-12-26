@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "9dfd272b-f082-40a9-8575-a6d008dbc8f0",
+  "prevIds": [
+    "f030ae8e-0235-4ded-b46a-8ab164aebc0a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_setup_links",
+        "directory_sync"
+      ],
+      "writes": [
+        "s|col|public.organization_setup_links.directory_sync",
+        "n|col|public.organization_setup_links.directory_sync",
+        "e|col|public.organization_setup_links.directory_sync"
+      ],
+      "reads": [
+        "n|tbl|public.organization_setup_links",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_setup_links",
+        "name": "directory_sync",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

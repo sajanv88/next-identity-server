@@ -83,6 +83,12 @@ public interface INextIdpOrganizations
     /// <summary>A new setup link, valid for 24 hours.</summary>
     Task<SetupLink> CreateSetupLinkAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// A new setup link, valid for 24 hours. With <paramref name="directorySync"/>, the setup page also offers
+    /// directory sync: the link is asked for with the directory scope too.
+    /// </summary>
+    Task<SetupLink> CreateSetupLinkAsync(string id, bool directorySync, string? actingUser = null, CancellationToken cancellationToken = default);
+
     /// <summary>Ends every setup link it was given and the setup sessions they started; how many were live.</summary>
     Task<int> EndSetupLinksAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
 
@@ -118,6 +124,27 @@ public interface INextIdpOrganizations
 
     /// <summary>Turns the account's two-factor off, so it sets it up again.</summary>
     Task<ManagedUser> ResetTwoFactorAsync(string id, string userId, string? actingUser = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Its directory sync: the SCIM URL and the token in force. Needs <see cref="OrganizationScopes.Directory"/>. Null when there's
+    /// no such organization, or directory sync is off on the auth server.
+    /// </summary>
+    Task<DirectorySync?> GetDirectoryAsync(string id, CancellationToken cancellationToken = default);
+
+    /// <summary>Makes its directory sync token, or replaces it: the one before stops at once.</summary>
+    Task<DirectoryToken> CreateDirectoryTokenAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Revokes its directory sync token; false when there was none.</summary>
+    Task<bool> RevokeDirectoryTokenAsync(string id, string? actingUser = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The groups its directory pushed, by name, 50 a page. Needs <see cref="OrganizationScopes.Accounts"/>.</summary>
+    Task<DirectoryGroupPage> ListGroupsAsync(string id, int? page = null, CancellationToken cancellationToken = default);
+
+    /// <summary>A group and its managed members, 50 a page; null when it has no such group.</summary>
+    Task<DirectoryGroupMembers?> ListGroupMembersAsync(string id, string groupId, int? page = null, CancellationToken cancellationToken = default);
+
+    /// <summary>The groups an account it manages is in; null when it manages no such account.</summary>
+    Task<IReadOnlyList<DirectoryGroup>?> ListAccountGroupsAsync(string id, string userId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Where the management API is.</summary>
@@ -197,10 +224,10 @@ internal sealed class NextIdpManagement(
 
     public async Task<ManagedRequest?> GetRequestAsync(string id, CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrEmpty(id);
+        var path = $"/requests/{Segment(id)}";
         var answer = await CallAsync(
             ManagementScopes.Manage,
-            (url, token) => http.GetAsync($"{url}/requests/{Uri.EscapeDataString(id)}", cancellationToken, token),
+            (url, token) => http.GetAsync($"{url}{path}", cancellationToken, token),
             cancellationToken).ConfigureAwait(false);
         if (answer.Status == 404)
         {
@@ -353,9 +380,13 @@ internal sealed class NextIdpManagement(
         return OrganizationOf(Field(answer, "organization"));
     }
 
-    async Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, string? actingUser, CancellationToken cancellationToken) =>
+        ((INextIdpOrganizations)this).CreateSetupLinkAsync(id, false, actingUser, cancellationToken);
+
+    async Task<SetupLink> INextIdpOrganizations.CreateSetupLinkAsync(string id, bool directorySync, string? actingUser, CancellationToken cancellationToken)
     {
-        var answer = await ChangeAsync(OrganizationScopes.Manage, At(id, "/setup-link"), [], actingUser, cancellationToken).ConfigureAwait(false);
+        string[] scopes = directorySync ? [OrganizationScopes.Manage, OrganizationScopes.Directory] : [OrganizationScopes.Manage];
+        var answer = await ChangeAsync(scopes, At(id, "/setup-link"), [], actingUser, cancellationToken).ConfigureAwait(false);
         var data = Record(answer.Data);
         return new SetupLink
         {
@@ -446,10 +477,18 @@ internal sealed class NextIdpManagement(
     Task<ManagedUser> INextIdpOrganizations.ResetTwoFactorAsync(string id, string userId, string? actingUser, CancellationToken cancellationToken) =>
         AccountAsync(id, "reset-two-factor", Body(userId), actingUser, cancellationToken);
 
-    private static string At(string id, string rest = "")
+    private static string At(string id, string rest = "") => $"/organizations/{Segment(id)}{rest}";
+
+    /// <summary>An id as one path segment. <c>.</c> and <c>..</c> survive escaping and would move the call to another path.</summary>
+    private static string Segment(string id)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
-        return $"/organizations/{Uri.EscapeDataString(id)}{rest}";
+        if (id is "." or "..")
+        {
+            throw new ArgumentException("An id must not be \".\" or \"..\".", nameof(id));
+        }
+
+        return Uri.EscapeDataString(id);
     }
 
     /// <summary>The X-Acting-User header, when there's someone to name.</summary>
@@ -472,12 +511,15 @@ internal sealed class NextIdpManagement(
     }
 
     /// <summary>A change through the organization API; what it refused is thrown.</summary>
-    private async Task<IdpAnswer> ChangeAsync(string scope, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken)
+    private Task<IdpAnswer> ChangeAsync(string scope, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken) =>
+        ChangeAsync([scope], path, body, actingUser, cancellationToken);
+
+    private async Task<IdpAnswer> ChangeAsync(string[] scopes, string path, JsonObject body, string? actingUser, CancellationToken cancellationToken)
     {
         var headers = ActingHeaders(actingUser);
         var json = body.ToJsonString();
         var answer = await CallAsync(
-            scope,
+            scopes,
             (url, token) => http.PostJsonAsync(url + path, json, token, cancellationToken, headers),
             cancellationToken).ConfigureAwait(false);
         return answer.Ok ? answer : throw RefusalOf(answer);
@@ -512,10 +554,13 @@ internal sealed class NextIdpManagement(
     }
 
     /// <summary>A call with the service's token for <paramref name="scope"/>; a refused token is renewed once.</summary>
-    private async Task<IdpAnswer> CallAsync(string scope, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken)
+    private Task<IdpAnswer> CallAsync(string scope, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken) =>
+        CallAsync([scope], send, cancellationToken);
+
+    private async Task<IdpAnswer> CallAsync(string[] scopes, Func<string, string, Task<IdpAnswer>> send, CancellationToken cancellationToken)
     {
         var url = _url.Value;
-        var token = await tokens.GetServiceTokenAsync([scope], url, false, cancellationToken).ConfigureAwait(false);
+        var token = await tokens.GetServiceTokenAsync(scopes, url, false, cancellationToken).ConfigureAwait(false);
         var answer = await SendAsync(send, url, token).ConfigureAwait(false);
         if (answer.Status != 401)
         {
@@ -523,9 +568,117 @@ internal sealed class NextIdpManagement(
         }
 
         tokens.DropServiceToken(token);
-        token = await tokens.GetServiceTokenAsync([scope], url, true, cancellationToken).ConfigureAwait(false);
+        token = await tokens.GetServiceTokenAsync(scopes, url, true, cancellationToken).ConfigureAwait(false);
         return await SendAsync(send, url, token).ConfigureAwait(false);
     }
+
+    async Task<DirectorySync?> INextIdpOrganizations.GetDirectoryAsync(string id, CancellationToken cancellationToken)
+    {
+        var answer = await ReadAsync(OrganizationScopes.Directory, At(id, "/scim"), cancellationToken).ConfigureAwait(false);
+        if (answer is null)
+        {
+            return null;
+        }
+
+        var data = Record(answer.Data);
+        var token = data.TryGetProperty("token", out var value) && value.ValueKind == JsonValueKind.Object ? value : (JsonElement?)null;
+        return new DirectorySync
+        {
+            Url = Uri.TryCreate(Text(data, "url"), UriKind.Absolute, out var url) ? url : throw Unread(answer.Status),
+            Token = token is { } info
+                ? new DirectoryTokenInfo
+                {
+                    CreatedAt = Moment(info, "createdAt") ?? throw Unread(answer.Status),
+                    ExpiresAt = Moment(info, "expiresAt") ?? throw Unread(answer.Status),
+                    LastUsedAt = Moment(info, "lastUsedAt"),
+                }
+                : null,
+        };
+    }
+
+    async Task<DirectoryToken> INextIdpOrganizations.CreateDirectoryTokenAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    {
+        var answer = await ChangeAsync(OrganizationScopes.Directory, At(id, "/scim/token"), [], actingUser, cancellationToken).ConfigureAwait(false);
+        var data = Record(answer.Data);
+        return new DirectoryToken
+        {
+            Url = Uri.TryCreate(Text(data, "url"), UriKind.Absolute, out var url) ? url : throw Unread(answer.Status),
+            Token = Text(data, "token"),
+            ExpiresAt = Moment(data, "expiresAt") ?? throw Unread(answer.Status),
+        };
+    }
+
+    async Task<bool> INextIdpOrganizations.RevokeDirectoryTokenAsync(string id, string? actingUser, CancellationToken cancellationToken)
+    {
+        var answer = await ChangeAsync(OrganizationScopes.Directory, At(id, "/scim/token/revoke"), [], actingUser, cancellationToken)
+            .ConfigureAwait(false);
+        return Flag(Record(answer.Data), "revoked");
+    }
+
+    async Task<DirectoryGroupPage> INextIdpOrganizations.ListGroupsAsync(string id, int? page, CancellationToken cancellationToken)
+    {
+        var suffix = page is { } number ? $"?page={number.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+        var answer = await ReadAsync(OrganizationScopes.Accounts, At(id, $"/groups{suffix}"), cancellationToken).ConfigureAwait(false)
+            ?? throw new NextIdpManagementException(ManagementRefusals.NotFound, "There's no such organization.", 404);
+        var data = Record(answer.Data);
+        return new DirectoryGroupPage
+        {
+            Groups = GroupsOf(data, answer.Status),
+            Page = Number(data, "page"),
+            PageCount = Number(data, "pageCount"),
+            Total = Number(data, "total"),
+        };
+    }
+
+    async Task<DirectoryGroupMembers?> INextIdpOrganizations.ListGroupMembersAsync(string id, string groupId, int? page, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(groupId);
+        var suffix = page is { } number ? $"?page={number.ToString(CultureInfo.InvariantCulture)}" : string.Empty;
+        var path = At(id, $"/groups/{Segment(groupId)}/members{suffix}");
+        var answer = await ReadAsync(OrganizationScopes.Accounts, path, cancellationToken).ConfigureAwait(false);
+        if (answer is null)
+        {
+            return null;
+        }
+
+        var data = Record(answer.Data);
+        if (!data.TryGetProperty("accounts", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            throw Unread(answer.Status);
+        }
+
+        return new DirectoryGroupMembers
+        {
+            Group = GroupOf(Field(answer, "group")),
+            Accounts = [.. list.EnumerateArray().Select(UserOf)],
+            Page = Number(data, "page"),
+            PageCount = Number(data, "pageCount"),
+            Total = Number(data, "total"),
+        };
+    }
+
+    async Task<IReadOnlyList<DirectoryGroup>?> INextIdpOrganizations.ListAccountGroupsAsync(string id, string userId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        var path = At(id, $"/accounts/{Segment(userId)}/groups");
+        var answer = await ReadAsync(OrganizationScopes.Accounts, path, cancellationToken).ConfigureAwait(false);
+        return answer is null ? null : GroupsOf(Record(answer.Data), answer.Status);
+    }
+
+    private static List<DirectoryGroup> GroupsOf(JsonElement data, int status) =>
+        data.TryGetProperty("groups", out var list) && list.ValueKind == JsonValueKind.Array
+            ? [.. list.EnumerateArray().Select(GroupOf)]
+            : throw Unread(status);
+
+    private static DirectoryGroup GroupOf(JsonElement group) => new()
+    {
+        Id = Text(group, "id"),
+        Name = Text(group, "name"),
+        ExternalId = OptionalText(group, "externalId"),
+        Members = Number(group, "members"),
+        CreatedAt = Moment(group, "createdAt") ?? throw Unread(200),
+        UpdatedAt = Moment(group, "updatedAt") ?? throw Unread(200),
+    };
 
     private static async Task<IdpAnswer> SendAsync(Func<string, string, Task<IdpAnswer>> send, string url, string token)
     {

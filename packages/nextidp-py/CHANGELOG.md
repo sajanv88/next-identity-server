@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The organization API's directory sync (SCIM, on a server with `SCIM=true`): `Organizations.directory`, `directory_token` and `revoke_directory_token` with the new `ORGANIZATIONS_DIRECTORY_SCOPE` (`organizations:directory`), and the groups its directory pushed, `groups`, `group_members` and `account_groups`, with `organizations:accounts`. New dataclasses `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.
+- `setup_link(organization_id, directory_sync=True)` asks for the link with the directory scope too, so the setup page offers directory sync.
+
 ## 0.5.1
 
 - Security: a sign-in's `return_to` is checked again after it's normalised, so it always stays on this app.
