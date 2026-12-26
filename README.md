@@ -36,7 +36,7 @@
 - One admin area: an overview of every part, and a sidebar to each
 - Users: disable, sign out everywhere, require or reset two-factor, change roles, delete, with a history of every change
 - Apps (OIDC clients) and companies' identity providers, each on its own page, with who has access to each app and a Remove access button
-- An activity log: every sign-in, failed sign-in, consent and token, filtered by person, app and outcome, and exported to Excel
+- An activity log: sign-ins, failed sign-ins, consent and tokens, filtered by person, app and outcome, and exported to Excel
 - Trusted origins: add the app origins that may call the server, beside the deployment's
 - A management API for your own products, where every change waits for an admin's approval
 - Organizations, for a product whose customers are companies: it creates them through an API, each proves its email domains with DNS, its own IT admin connects their company sign-in through a one-time setup link, and their Okta or Entra ID can create and turn off accounts over SCIM
