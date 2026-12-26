@@ -65,7 +65,7 @@ func (i *Idp) ResourceMetadataDocument() (*ResourceMetadataDocument, error) {
 }
 
 // ResourceMetadataResponse is the answer for a request to the protected resource metadata's
-// path, and false for any other path. It's public and the same for everyone, so any origin
+// path, and false for any other path. The path is compared as sent, percent-escapes and all. It's public and the same for everyone, so any origin
 // may read it: MCP clients in a browser fetch it too.
 func (i *Idp) ResourceMetadataResponse(method, path string) (Response, bool) {
 	document, err := i.ResourceMetadataDocument()
@@ -101,7 +101,7 @@ func (i *Idp) ResourceMetadata() http.Handler {
 		panic(err)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		response, ok := i.ResourceMetadataResponse(r.Method, r.URL.Path)
+		response, ok := i.ResourceMetadataResponse(r.Method, r.URL.EscapedPath())
 		if !ok {
 			http.NotFound(w, r)
 			return

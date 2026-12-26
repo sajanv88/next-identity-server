@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"math"
 	"net/url"
 	"regexp"
@@ -75,8 +74,33 @@ func (t *AccessToken) copy() *AccessToken {
 	out := *t
 	out.Scopes = slices.Clone(t.Scopes)
 	out.Audience = slices.Clone(t.Audience)
-	out.Claims = maps.Clone(t.Claims)
+	out.Claims = cloneClaims(t.Claims)
 	return &out
+}
+
+func cloneClaims(claims map[string]any) map[string]any {
+	if claims == nil {
+		return nil
+	}
+	out := make(map[string]any, len(claims))
+	for name, value := range claims {
+		out[name] = cloneValue(value)
+	}
+	return out
+}
+
+func cloneValue(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		return cloneClaims(v)
+	case []any:
+		out := make([]any, len(v))
+		for n, item := range v {
+			out[n] = cloneValue(item)
+		}
+		return out
+	}
+	return value
 }
 
 // HasScope reports whether the token holds scope.

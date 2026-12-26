@@ -228,6 +228,7 @@ func TestIntrospection(t *testing.T) {
 	issuer.Introspected["opaque-1"] = map[string]any{
 		"active": true, "sub": "user-1", "client_id": "app-1", "scope": "orders:read",
 		"aud": fakeissuer.API, "iss": issuer.URL, "exp": exp,
+		"org": map[string]any{"id": "org-1"}, "groups": []any{"finance"},
 	}
 	issuer.Introspected["for-another-api"] = map[string]any{"active": true, "aud": "https://other.test", "client_id": fakeissuer.ClientID}
 	issuer.Introspected["from-elsewhere"] = map[string]any{"active": true, "aud": fakeissuer.API, "iss": "https://elsewhere.test"}
@@ -239,8 +240,11 @@ func TestIntrospection(t *testing.T) {
 		t.Fatalf("%v %+v", err, token)
 	}
 	token.Claims["sub"] = "changed"
+	token.Claims["org"].(map[string]any)["id"] = "changed"
+	token.Claims["groups"].([]any)[0] = "changed"
 	again, _ := api.VerifyAccessToken(ctx, "opaque-1")
-	if again.Subject != "user-1" || again.Claims["sub"] != "user-1" {
+	if again.Subject != "user-1" || again.Claims["sub"] != "user-1" ||
+		again.Claims["org"].(map[string]any)["id"] != "org-1" || again.Claims["groups"].([]any)[0] != "finance" {
 		t.Fatal("changing a result changed the kept one")
 	}
 	if got := issuer.Requests("/oauth2/introspect"); got != 1 {

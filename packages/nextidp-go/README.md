@@ -113,7 +113,7 @@ func (s *orders) List(ctx context.Context, req *ordersv1.ListRequest) (*ordersv1
 - A method in neither `Methods` nor `Public` is refused (`PermissionDenied`, `method_not_allowed`), so a new RPC added without a scope entry can't go out open.
 - A missing or bad token is `Unauthenticated`, a missing scope `PermissionDenied`, and a token that can't be checked `Unavailable`. The status message is the error code alone; the challenge goes in the `www-authenticate` trailer.
 - `HealthMethods` makes Kubernetes' gRPC probes work without a token.
-- A stream's token is checked once, when it opens. `grpcidp.MaxStreamAge(d)` ends a stream after `d` (its context is cancelled, and sending or receiving is refused with `DeadlineExceeded`), for streams that shouldn't outlive their token.
+- A stream's token is checked once, when it opens. `grpcidp.MaxStreamAge(d)` ends a stream after `d` with `DeadlineExceeded`, even one whose handler is waiting to receive, for streams that shouldn't outlive their token. Its handler's context is cancelled, and anything it sends or receives after that is refused.
 
 ### Clients
 
@@ -123,11 +123,12 @@ conn, err := grpc.NewClient("orders.example.com:443",
 	grpc.WithTransportCredentials(credentials.NewTLS(nil)),
 	grpc.WithPerRPCCredentials(creds),
 	grpc.WithChainUnaryInterceptor(creds.UnaryInterceptor()),
+	grpc.WithChainStreamInterceptor(creds.StreamInterceptor()),
 )
 ```
 
 - The credentials need TLS, so gRPC refuses to send the token over plain TCP. `.AllowInsecure()` lets a loopback address through, for local work and tests.
-- After a call refused as `Unauthenticated`, the interceptor drops the token, so the next call gets a new one. The refused call isn't sent again by itself, since it may not be safe to repeat.
+- After a call or stream refused as `Unauthenticated`, the interceptors drop the token, so the next one gets a new one. A stream's refusal usually comes with its first answer, and is seen there. The refused call isn't sent again by itself, since it may not be safe to repeat.
 - A service calling on as the person: `grpc.PerRPCCredentials(grpcidp.ExchangedCredentials(svc, token.Raw, nextidp.Resource("https://orders.example.com")))` on that call.
 
 ## Calling other APIs
@@ -144,7 +145,7 @@ token, err := svc.ServiceToken(ctx, nextidp.Scopes("orders:read")) // or by hand
 
 - Each token is kept until a minute before it expires (halfway through a shorter one), per API and scopes, and callers at the same moment share one request. A refusal is never kept. `nextidp.Fresh()` asks again.
 - The transport puts the token only on requests to the allowed origins: `nextidp.Origins(...)`, else the origin of the resource. With neither it refuses to start, and a request anywhere else goes out with no token.
-- When the API answers 401, the token is dropped and the request sent once more with a new one, if its body can be sent again.
+- When the API answers 401, the token is dropped, and the request is sent once more with a new one if its body can be sent again.
 - `ExchangeToken(ctx, subjectToken, nextidp.Resource(...))` (RFC 8693) is kept the same way, and never past the token it came from.
 
 ## Settings

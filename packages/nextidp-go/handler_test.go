@@ -72,6 +72,22 @@ func TestRequireTokenOnChiAndServeMux(t *testing.T) {
 	}
 }
 
+func TestResourceMetadataAtAnEscapedPath(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	api, _ := newAPI(t, issuer, func(c *nextidp.Config) {
+		c.Audience = "https://mcp.example.test/my%20api"
+		c.ResourceMetadata = &nextidp.ResourceMetadataConfig{}
+	})
+	if url := api.ResourceMetadataURL(); url != "https://mcp.example.test/.well-known/oauth-protected-resource/my%20api" {
+		t.Fatal(url)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/.well-known/oauth-protected-resource/", api.ResourceMetadata())
+	if got := serve(mux, "GET", "/.well-known/oauth-protected-resource/my%20api", ""); got.Code != 200 {
+		t.Fatalf("%d", got.Code)
+	}
+}
+
 func TestResourceMetadataHandler(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	api, _ := newAPI(t, issuer, func(c *nextidp.Config) {

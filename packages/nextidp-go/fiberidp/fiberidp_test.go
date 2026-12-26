@@ -103,6 +103,23 @@ func TestKeptValuesOutliveTheRequest(t *testing.T) {
 	wg.Wait()
 }
 
+func TestResourceMetadataAtAnEscapedPath(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	api, err := nextidp.New(nextidp.Config{
+		Issuer:           issuer.URL,
+		Audience:         "https://api.example.test/my%20api",
+		ResourceMetadata: &nextidp.ResourceMetadataConfig{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New()
+	app.Use(fiberidp.ResourceMetadata(api))
+	if response, body := call(t, app, "GET", "/.well-known/oauth-protected-resource/my%20api", ""); response.StatusCode != 200 {
+		t.Fatalf("%d %s", response.StatusCode, body)
+	}
+}
+
 func TestResourceMetadata(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	api := newAPI(t, issuer)
