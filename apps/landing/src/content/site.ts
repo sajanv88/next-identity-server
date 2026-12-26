@@ -18,7 +18,7 @@ export const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3002").replac
 
 /** What the site says it is, in search results and link previews. */
 export const SITE_DESCRIPTION =
-  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers, and sign-in for MCP servers and AI agents. A Docker image, a Helm chart, and SDKs for Node.js, Python and .NET.";
+  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers with directory sync over SCIM, and sign-in for MCP servers and AI agents. A Docker image, a Helm chart, and SDKs for Node.js, Python and .NET.";
 
 export const REPO_URL = "https://github.com/sajanv88/next-identity-server";
 

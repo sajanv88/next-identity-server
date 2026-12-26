@@ -1,7 +1,10 @@
 import { Alert, AlertDescription, AlertTitle, type TableOfContentsItem } from "@nuvui/react";
+import adminOrganizations from "@/content/docs/admin-organizations.png";
+import directoryToken from "@/content/docs/directory-token.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
 import { C, DataTable, DocsLink, GuideLink } from "../content/content";
+import { Shot } from "../shot/shot";
 import { Step, Steps } from "../steps/steps";
 
 /** The page's headings, in order. */
@@ -423,6 +426,17 @@ export function OrganizationsGuide() {
           </li>
           <li>By the server's admins on /admin/organizations, for support.</li>
         </ul>
+        <Shot
+          narrow
+          src={directoryToken}
+          alt="A dialog titled Initech's directory sync token: paste both into the identity provider's provisioning settings, the token works until 26 December 2027. The SCIM base URL and the token, each with a Copy button, and a warning to copy the token now, since only its digest is stored, then Done."
+          caption="The token, shown once, with the base URL to paste beside it."
+        />
+        <Shot
+          src={adminOrganizations}
+          alt="The Organizations admin screen: the platform card, then two organizations from the platform. Hooli, with hooli.xyz not verified, End setup links and Make a token. Initech, with initech.com verified and a Directory sync, last used badge, End setup links, New token and Revoke token."
+          caption="/admin/organizations: Initech's directory has used its token; Hooli has none yet."
+        />
         <DataTable
           caption="Directory sync on the organization API"
           head={["Call", "What it does"]}
