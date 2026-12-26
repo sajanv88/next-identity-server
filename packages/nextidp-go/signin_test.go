@@ -351,6 +351,37 @@ func TestRequestsWithTheSameRefreshTokenShareOneRefresh(t *testing.T) {
 	}
 }
 
+func TestASignOutEndsWhatRefreshSharingKeeps(t *testing.T) {
+	for name, signOutWith := range map[string]string{"the refreshed cookie": "new", "the old cookie": "old"} {
+		t.Run(name, func(t *testing.T) {
+			issuer := fakeissuer.New(t)
+			a := newApp(t, issuer)
+			b := newBrowser(t, a)
+			signIn(t, b, issuer, "/auth/login")
+			old := b.header()
+			a.clock.Advance(250 * time.Second)
+			refreshed, err := a.ReadSession(ctx, old)
+			if err != nil || len(refreshed.SetCookies) == 0 {
+				t.Fatalf("no refresh: %v %+v", err, refreshed)
+			}
+			if signOutWith == "new" {
+				b.take(nextidp.Response{Header: http.Header{"Set-Cookie": refreshed.SetCookies}})
+			}
+			b.post("/auth/logout", nil)
+			if len(issuer.Revoked()) != 2 && signOutWith == "old" {
+				t.Fatalf("revoked %v: the refreshed token outlived the sign-out", issuer.Revoked())
+			}
+			// The old cookie is due for a refresh, which sharing would answer with the refreshed
+			// session. (The refreshed cookie itself stays valid until it expires, as any session
+			// kept only in a cookie does; a store ends it everywhere.)
+			state, err := a.ReadSession(ctx, old)
+			if err != nil || state.Session != nil || len(state.SetCookies) == 0 {
+				t.Fatalf("the cookie from before the refresh still signs in: %v %+v", err, state.Session)
+			}
+		})
+	}
+}
+
 func TestARefreshKeepsTheSessionWhileTheServerIsDownAndEndsItOnARefusal(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	a := newApp(t, issuer)

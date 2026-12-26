@@ -481,6 +481,9 @@ func (i *Idp) logout(ctx context.Context, r Request, _ url.Values) Response {
 	}
 	if loaded != nil && loaded.stored.RefreshToken != "" {
 		i.revoke(ctx, discovery, loaded.stored.RefreshToken)
+		for _, newer := range i.endSharedRefreshes(ctx, loaded.stored.RefreshToken) {
+			i.revoke(ctx, discovery, newer)
+		}
 	}
 	if signOutOfIdP && loaded != nil && loaded.stored.IDToken != "" && discovery.EndSessionEndpoint != "" {
 		location := withQuery(discovery.EndSessionEndpoint, url.Values{
@@ -614,6 +617,56 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 	s.mu.Unlock()
 	close(entry.done)
 	return fresh, err
+}
+
+// errSignedOut is what a shared refresh answers once its session signed out: a refusal, so the
+// session ends wherever its old cookie is still sent.
+var errSignedOut = &Error{Code: CodeRefreshFailed, Message: "The session was signed out.", Status: http.StatusUnauthorized}
+
+// endSharedRefreshes ends what refresh sharing keeps for a session that signs out with token:
+// it waits for a refresh of token under way, then leaves a refusal in place of every refresh of
+// token and every refresh that led to it, until they'd have been dropped anyway. Without this,
+// an old cookie would be handed the refreshed session for 30 seconds after the sign-out. It
+// returns the refresh tokens those refreshes got, newer than token, to revoke as well.
+func (i *Idp) endSharedRefreshes(ctx context.Context, token string) []string {
+	s := i.signIn
+	s.mu.Lock()
+	pending := s.refreshing[token]
+	s.mu.Unlock()
+	if pending != nil {
+		select {
+		case <-pending.done:
+		case <-ctx.Done():
+		}
+	}
+	signedOut := &sharedRefresh{done: make(chan struct{}), err: errSignedOut, until: i.now().Add(refreshShareFor)}
+	close(signedOut.done)
+	var newer []string
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, entry := range s.refreshing {
+		if !finished(entry) {
+			continue
+		}
+		result := entry.result
+		if key != token && (result == nil || result.RefreshToken != token) {
+			continue
+		}
+		if result != nil && result.RefreshToken != "" && result.RefreshToken != token {
+			newer = append(newer, result.RefreshToken)
+		}
+		s.refreshing[key] = signedOut
+	}
+	return newer
+}
+
+func finished(entry *sharedRefresh) bool {
+	select {
+	case <-entry.done:
+		return true
+	default:
+		return false
+	}
 }
 
 func (i *Idp) refreshed(ctx context.Context, stored *storedSession, token string) (*storedSession, error) {
