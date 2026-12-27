@@ -248,3 +248,31 @@ func TestFiberSendsEveryCookieOfASplitSession(t *testing.T) {
 		t.Fatalf("%s", body)
 	}
 }
+
+func TestBackChannelLogoutThroughFiber(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	idp, err := nextidp.New(nextidp.Config{
+		Issuer:       issuer.URL,
+		ClientID:     fakeissuer.ClientID,
+		ClientSecret: fakeissuer.ClientSecret,
+		AppURL:       appURL,
+		Secrets:      []string{testSecret},
+		Store:        nextidp.NewMemoryStore(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New()
+	app.Use(fiberidp.Middleware(idp))
+	form := url.Values{"logout_token": {issuer.LogoutToken(fakeissuer.ClientID, nil)}}
+	request := httptest.NewRequest(http.MethodPost, "/auth/backchannel-logout", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response, err := app.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("%d %s", response.StatusCode, body)
+	}
+}
