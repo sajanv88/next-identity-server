@@ -134,6 +134,9 @@ class StoreBackend:
     def _session_key(self, session_id: str) -> str:
         return f"{self._prefix}:session:{session_id}"
 
+    def _ended_key(self, session_id: str) -> str:
+        return f"{self._prefix}:ended-session:{session_id}"
+
     def _sid_key(self, sid: str) -> str:
         return f"{self._prefix}:ended-sid:{_component(sid)}"
 
@@ -193,19 +196,26 @@ class StoreBackend:
         return self._save(jar, random_token(), stored, int(_clock.now()))
 
     def update(self, jar: Mapping[str, str], loaded: Loaded, stored: StoredSession) -> list[str]:
-        if loaded.id is not None and self._store.get(self._session_key(loaded.id)) is None:
-            message = "The session ended while it was refreshed."
-            raise IdpError("refresh_failed", message, status=HTTPStatus.UNAUTHORIZED)
-        return self._save(
-            jar,
-            loaded.id or random_token(),
-            stored,
-            loaded.created_at if loaded.created_at is not None else int(_clock.now()),
+        ended = IdpError(
+            "refresh_failed",
+            "The session ended while it was refreshed.",
+            status=HTTPStatus.UNAUTHORIZED,
         )
+        if loaded.id is not None and self._store.get(self._session_key(loaded.id)) is None:
+            raise ended
+        session_id = loaded.id or random_token()
+        created_at = loaded.created_at if loaded.created_at is not None else int(_clock.now())
+        written = self._save(jar, session_id, stored, created_at)
+        # remove() marks the id before deleting: either it deletes this write, or the mark is seen.
+        if self._store.get(self._ended_key(session_id)) is not None:
+            self._store.delete(self._session_key(session_id))
+            raise ended
+        return written
 
     def remove(self, jar: Mapping[str, str]) -> list[str]:
         session_id = self._referenced(jar)
         if session_id is not None:
+            self._store.set(self._ended_key(session_id), "1", self._max_age)
             self._store.delete(self._session_key(session_id))
         return clear_cookie(jar, self._cookie, secure=self._secure)
 

@@ -118,6 +118,28 @@ class TestSessionsInAStore:
         assert refreshed.session is not None
         assert await second.get_session(header) is not None
 
+    async def test_arent_written_back_by_a_write_landing_just_after_another_instance_signed_out(
+        self, issuer: FakeIssuer, clock: Clock
+    ) -> None:
+        store = HeldStore()
+        first, second, browser = app(store), app(store), Browser()
+        await sign_in(first, issuer, browser)
+        clock.advance(560)
+        store.hold = anyio.Event()
+        results: list[object] = []
+
+        async def read() -> None:
+            results.append((await first.refresh_if_needed(browser.header)).session)
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(read)
+            await anyio.sleep(0.05)
+            held, store.hold = store.hold, None
+            await second.handle(browser.post(f"{APP_URL}/auth/logout"))
+            held.set()
+        assert results == [None]
+        assert await first.get_session(browser.header) is None
+
     async def test_arent_written_back_by_a_refresh_landing_after_another_instance_signed_out(
         self, issuer: FakeIssuer, clock: Clock
     ) -> None:
@@ -163,6 +185,17 @@ class TestSessionsInAStore:
         session = await idp.get_session(f"{SESSION}={reference['sealed']}")
         assert session is not None
         assert session.user.id == "user-1"
+
+
+class HeldStore(MemoryStore):
+    """Holds a session's write until ``hold`` is set."""
+
+    hold: anyio.Event | None = None
+
+    async def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        if self.hold is not None and ":session:" in key:
+            await self.hold.wait()
+        await super().set(key, value, ttl_seconds)
 
 
 class RacingStore(MemoryStore):
