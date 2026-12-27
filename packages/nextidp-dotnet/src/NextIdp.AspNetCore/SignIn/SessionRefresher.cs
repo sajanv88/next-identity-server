@@ -136,12 +136,10 @@ internal sealed partial class SessionRefresher(
         }
     }
 
-    /// <summary>What a refresh answers once its session signed out: a refusal, so it ends wherever it's sent.</summary>
     private static readonly Outcome SignedOut = new(Kind.Refused, null, null);
 
     private static string IdOf(string refreshToken) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
 
-    /// <summary>Drops what's past its 30 seconds; a refresh under way has no end yet and stays. The caller holds the gate.</summary>
     private void Prune(DateTimeOffset now)
     {
         foreach (var key in _shared.Where(entry => entry.Value.Until <= now).Select(entry => entry.Key).ToList())
@@ -151,11 +149,8 @@ internal sealed partial class SessionRefresher(
     }
 
     /// <summary>
-    /// Ends what refresh sharing keeps for a session that signs out with <paramref name="refreshToken"/>.
-    /// Every refresh linked to it, before or after, is refused until it would have been dropped anyway, the
-    /// signing-out token included, so an old cookie can't refresh its way back in, even before the
-    /// revocations reach the auth server; a refresh still under way is marked, and refuses when it lands.
-    /// Returns the newer refresh tokens the chain brought, to revoke as well.
+    /// At sign-out: refuses every shared refresh linked to <paramref name="refreshToken"/>, and returns the
+    /// newer refresh tokens they brought, to revoke as well.
     /// </summary>
     internal IReadOnlyList<string> EndShared(string refreshToken)
     {
@@ -227,8 +222,6 @@ internal sealed partial class SessionRefresher(
         string? revoke = null;
         lock (_gate)
         {
-            // Under the gate, so a sign-out finds it either under way (and marks it) or done (and sees
-            // the token it brought).
             if (shared.SignedOut)
             {
                 revoke = outcome.Tokens?.RefreshToken;
@@ -304,10 +297,8 @@ internal sealed partial class SessionRefresher(
         /// <summary>Set once it's done: kept until then for the requests that arrive meanwhile.</summary>
         public DateTimeOffset? Until { get; set; }
 
-        /// <summary>What it brought, once it's done.</summary>
         public Outcome? Result { get; set; }
 
-        /// <summary>Set by a sign-out: it refuses, and what it brought is revoked.</summary>
         public bool SignedOut { get; set; }
     }
 }

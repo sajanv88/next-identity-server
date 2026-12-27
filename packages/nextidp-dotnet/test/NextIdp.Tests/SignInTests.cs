@@ -381,7 +381,6 @@ public sealed partial class SignInTests : IAsyncDisposable
         Assert.Equal(1, RefreshCalls());
 
         await browser.PostAsync("/auth/logout", [], FakeIssuer.AppUrl);
-        // The copy from before the refresh is due one, which sharing would answer with the refreshed session.
         Assert.Equal(HttpStatusCode.Redirect, (await old.GetAsync("/me")).StatusCode);
         Assert.Equal(1, RefreshCalls());
     }

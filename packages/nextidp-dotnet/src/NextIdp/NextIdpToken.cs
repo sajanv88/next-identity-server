@@ -65,7 +65,7 @@ public sealed class NextIdpToken
     private string? StringClaim(string name) =>
         Claims.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    /// <summary><c>aud</c> as RFC 7519 has it: a string is one audience, spaces and all.</summary>
+    // RFC 7519: a string aud is one audience.
     private string[] Audiences() =>
         Claims.TryGetValue("aud", out var value) && value.ValueKind == JsonValueKind.String ? [value.GetString()!] : List("aud");
 
