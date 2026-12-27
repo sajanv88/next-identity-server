@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - Signing out now also ends the session for older copies of its cookie.
 - A response that sets a refreshed session cookie is marked `Cache-Control: private, no-store`.
