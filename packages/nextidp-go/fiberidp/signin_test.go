@@ -38,6 +38,7 @@ func newSignInApp(t *testing.T, issuer *fakeissuer.Issuer, origin string, config
 	app := fiber.New(config...)
 	app.Use(fiberidp.Middleware(idp))
 	app.Get("/", func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
 		if s := fiberidp.SessionFrom(c); s != nil && nextidp.SessionFrom(c.Context()) == s {
 			return c.SendString("hello " + s.User.ID + " cookie:" + c.Get(fiber.HeaderCookie))
 		}

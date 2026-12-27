@@ -42,10 +42,10 @@ const MinReadBufferSize = 16 << 10
 // Middleware answers sign-in's routes under BasePath (GET login, GET callback, POST logout,
 // POST refresh) and reads every other request's session, refreshing it first when its access
 // token is about to expire, for SessionFrom. A refresh's cookies are on the response before the
-// handler runs, marked Cache-Control: private, no-store, and the handler sees the new Cookie
-// header. Register it with app.Use, on an app
-// whose ReadBufferSize is at least MinReadBufferSize; it logs a warning once when it isn't. It
-// panics while sign-in isn't set up.
+// handler runs, which sees the new Cookie header, and that response is sent Cache-Control:
+// private, no-store, whatever the handler sets. Register it with app.Use, on an app whose
+// ReadBufferSize is at least MinReadBufferSize; it logs a warning once when it isn't. It panics
+// while sign-in isn't set up.
 func Middleware(idp *nextidp.Idp) fiber.Handler {
 	if err := idp.CheckSignIn(); err != nil {
 		panic(err)
@@ -70,10 +70,11 @@ func Middleware(idp *nextidp.Idp) fiber.Handler {
 				Body:   bytes.Clone(body),
 			}))
 		}
-		if answered, err := readSession(idp, c); answered {
+		answered, refreshed, err := readSession(idp, c)
+		if answered {
 			return err
 		}
-		return c.Next()
+		return nextPrivate(c, refreshed)
 	}
 }
 
@@ -89,17 +90,12 @@ func headersOf(c fiber.Ctx) http.Header {
 }
 
 // readSession puts the request's session in Locals and its context, and a refresh's cookies on
-// the response; answered is true when it wrote a 503 instead.
-func readSession(idp *nextidp.Idp, c fiber.Ctx) (answered bool, err error) {
+// the response; answered is true when it wrote a 503 instead, refreshed when it set cookies.
+func readSession(idp *nextidp.Idp, c fiber.Ctx) (answered, refreshed bool, err error) {
 	cookies := strings.Clone(c.Get(fiber.HeaderCookie))
 	state, err := idp.ReadSession(c.Context(), cookies)
 	if err != nil {
-		return true, write(c, plain(http.StatusServiceUnavailable, "The session couldn't be read. Try again in a moment."))
-	}
-	if len(state.SetCookies) > 0 {
-		// The response now carries this person's session: no shared cache may keep it.
-		c.Set(fiber.HeaderCacheControl, "private, no-store")
-		c.Vary(fiber.HeaderCookie)
+		return true, false, write(c, plain(http.StatusServiceUnavailable, "The session couldn't be read. Try again in a moment."))
 	}
 	for _, cookie := range state.SetCookies {
 		c.Response().Header.Add(fiber.HeaderSetCookie, cookie)
@@ -112,7 +108,19 @@ func readSession(idp *nextidp.Idp, c fiber.Ctx) (answered bool, err error) {
 	}
 	c.Locals(sessionKey{}, sessionRead{state.Session})
 	c.SetContext(nextidp.ContextWithSession(c.Context(), state.Session))
-	return false, nil
+	return false, len(state.SetCookies) > 0, nil
+}
+
+// nextPrivate runs the rest of the chain and, when the response carries refreshed cookies, sets
+// Cache-Control: private, no-store and Vary: Cookie after it, over whatever the handler set.
+// Fiber sends nothing until the chain returns.
+func nextPrivate(c fiber.Ctx, refreshed bool) error {
+	err := c.Next()
+	if refreshed {
+		c.Set(fiber.HeaderCacheControl, "private, no-store")
+		c.Vary(fiber.HeaderCookie)
+	}
+	return err
 }
 
 // RequireSession is a handler for a route (or app.Use after Middleware) that lets a signed-in
@@ -123,13 +131,16 @@ func RequireSession(idp *nextidp.Idp) fiber.Handler {
 		panic(err)
 	}
 	return func(c fiber.Ctx) error {
+		refreshed := false
 		if _, read := c.Locals(sessionKey{}).(sessionRead); !read {
-			if answered, err := readSession(idp, c); answered {
+			answered, fresh, err := readSession(idp, c)
+			if answered {
 				return err
 			}
+			refreshed = fresh
 		}
 		if SessionFrom(c) != nil {
-			return c.Next()
+			return nextPrivate(c, refreshed)
 		}
 		if c.Method() == fiber.MethodGet || c.Method() == fiber.MethodHead {
 			c.Set(fiber.HeaderCacheControl, "no-store")

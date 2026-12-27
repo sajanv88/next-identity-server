@@ -32,9 +32,9 @@ func (i *Idp) Routes() http.Handler {
 // Middleware reads each request's session, refreshing it first when its access token is about
 // to expire, for [SessionFrom]. A refreshed session's cookies are set before the handler
 // writes, so a rotated refresh token always reaches the browser, and the handler sees the new
-// Cookie header. That response is marked Cache-Control: private, no-store; a handler mustn't
-// replace it with a policy that lets a shared cache keep it. Requests to sign-in's own routes pass through untouched. Use it with chi's
-// Use, or wrap a handler. It panics while sign-in isn't set up.
+// Cookie header. That response is sent Cache-Control: private, no-store, whatever the handler
+// sets. Requests to sign-in's own routes pass through untouched. Use it with chi's Use, or wrap
+// a handler. It panics while sign-in isn't set up.
 func (i *Idp) Middleware(next http.Handler) http.Handler {
 	i.mustSignIn()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,29 +42,27 @@ func (i *Idp) Middleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		r, ok := i.readSession(w, r)
-		if ok {
+		if w, r, ok := i.readSession(w, r); ok {
 			next.ServeHTTP(w, r)
 		}
 	})
 }
 
 // readSession puts the request's session in its context and the refresh's cookies on w, or
-// answers 503 itself when the session couldn't be read.
-func (i *Idp) readSession(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+// answers 503 itself when the session couldn't be read. With new cookies, the writer it returns
+// keeps the response private however the handler sets its cache policy.
+func (i *Idp) readSession(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request, bool) {
 	cookies := strings.Join(r.Header.Values("Cookie"), "; ")
 	state, err := i.ReadSession(r.Context(), cookies)
 	if err != nil {
 		plain(http.StatusServiceUnavailable, sessionStoreFailure).Write(w)
-		return r, false
-	}
-	if len(state.SetCookies) > 0 {
-		// The response now carries this person's session: no shared cache may keep it.
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Add("Vary", "Cookie")
+		return w, r, false
 	}
 	for _, cookie := range state.SetCookies {
 		w.Header().Add("Set-Cookie", cookie)
+	}
+	if len(state.SetCookies) > 0 {
+		w = &privateWriter{ResponseWriter: w}
 	}
 	if state.CookieHeader != cookies {
 		r = r.Clone(r.Context())
@@ -73,8 +71,54 @@ func (i *Idp) readSession(w http.ResponseWriter, r *http.Request) (*http.Request
 			r.Header.Set("Cookie", state.CookieHeader)
 		}
 	}
-	return r.WithContext(ContextWithSession(r.Context(), state.Session)), true
+	return w, r.WithContext(ContextWithSession(r.Context(), state.Session)), true
 }
+
+// privateWriter sets Cache-Control: private, no-store and Vary: Cookie as the head is written,
+// over whatever the handler set: the response carries this person's session.
+type privateWriter struct {
+	http.ResponseWriter
+	written bool
+}
+
+func (p *privateWriter) keepPrivate() {
+	if p.written {
+		return
+	}
+	p.written = true
+	header := p.Header()
+	header.Set("Cache-Control", "private, no-store")
+	for _, vary := range header.Values("Vary") {
+		for _, name := range strings.Split(vary, ",") {
+			if strings.EqualFold(strings.TrimSpace(name), "Cookie") {
+				return
+			}
+		}
+	}
+	header.Add("Vary", "Cookie")
+}
+
+func (p *privateWriter) WriteHeader(code int) {
+	if code >= 200 {
+		p.keepPrivate()
+	}
+	p.ResponseWriter.WriteHeader(code)
+}
+
+func (p *privateWriter) Write(b []byte) (int, error) {
+	p.keepPrivate()
+	return p.ResponseWriter.Write(b)
+}
+
+func (p *privateWriter) Flush() {
+	p.keepPrivate()
+	if flusher, ok := p.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+// Unwrap lets http.ResponseController reach the writer underneath.
+func (p *privateWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
 // RequireSession lets a signed-in request through. A signed-out GET or HEAD goes to sign in
 // and comes back; anything else is 401. It reads the session itself when Middleware didn't.
@@ -85,7 +129,7 @@ func (i *Idp) RequireSession(next http.Handler) http.Handler {
 		session, read := sessionReadFrom(r.Context())
 		if !read {
 			var ok bool
-			if r, ok = i.readSession(w, r); !ok {
+			if w, r, ok = i.readSession(w, r); !ok {
 				return
 			}
 			session = SessionFrom(r.Context())

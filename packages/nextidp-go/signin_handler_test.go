@@ -71,7 +71,9 @@ func pages(a *app, mux interface {
 	Handle(string, http.Handler)
 }) {
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
 		if s := nextidp.SessionFrom(r.Context()); s != nil {
+			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, "hello "+s.User.ID+" cookie:"+r.Header.Get("Cookie"))
 			return
 		}
@@ -90,7 +92,9 @@ func routers() map[string]func(a *app) http.Handler {
 			})
 			r.With(a.RequireSession).Post("/dashboard", func(w http.ResponseWriter, r *http.Request) {})
 			r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "public, max-age=3600")
 				if s := nextidp.SessionFrom(r.Context()); s != nil {
+					w.WriteHeader(http.StatusOK)
 					_, _ = io.WriteString(w, "hello "+s.User.ID+" cookie:"+r.Header.Get("Cookie"))
 					return
 				}
@@ -145,8 +149,8 @@ func TestSignInOnNetHTTP(t *testing.T) {
 			if response.Header.Get("Cache-Control") != "private, no-store" || response.Header.Get("Vary") != "Cookie" {
 				t.Fatalf("a response with the session's cookies may be cached: %v", response.Header)
 			}
-			if plain, _ := w.do(http.MethodGet, "/", nil); plain.Header.Get("Cache-Control") != "" {
-				t.Fatalf("a page without new cookies: %v", plain.Header)
+			if plain, _ := w.do(http.MethodGet, "/", nil); plain.Header.Get("Cache-Control") != "public, max-age=3600" {
+				t.Fatalf("a page without new cookies lost its own policy: %v", plain.Header)
 			}
 			after := w.client.Jar.Cookies(mustURL(t, w.server.URL))
 			if !strings.Contains(body, "nextidp.session="+valueOf(after, "nextidp.session")) || valueOf(after, "nextidp.session") == valueOf(before, "nextidp.session") {
