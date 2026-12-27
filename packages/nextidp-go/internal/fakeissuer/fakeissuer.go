@@ -84,9 +84,11 @@ type Issuer struct {
 	// UserinfoAnswer and UserinfoStatus are what userinfo answers; by default user-1's email.
 	UserinfoAnswer map[string]any
 	UserinfoStatus int
-	issued         atomic.Int64
-	signIn         *signInState
-	hidden         map[string]bool
+	// Management is the management API, under ManagementPath.
+	Management *Management
+	issued     atomic.Int64
+	signIn     *signInState
+	hidden     map[string]bool
 }
 
 // New starts a fake issuer with an RSA, an EC P-256 and an Ed25519 key, and stops it when the
@@ -99,6 +101,7 @@ func New(t testing.TB) *Issuer {
 		Introspected: map[string]map[string]any{},
 		requests:     map[string]int{},
 	}
+	issuer.Management = &Management{issuer: issuer, answers: map[string][]answer{}, refused: map[string]bool{}}
 	issuer.keys = []Key{issuer.NewKey("rsa", "RS256"), issuer.NewKey("ec", "ES256"), issuer.NewKey("ed", "Ed25519")}
 	issuer.server = httptest.NewServer(http.HandlerFunc(issuer.serve))
 	issuer.URL = issuer.server.URL
@@ -231,6 +234,10 @@ func (i *Issuer) serve(w http.ResponseWriter, r *http.Request) {
 	i.mu.Unlock()
 	if i.Down.Load() {
 		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, ManagementPath+"/") {
+		i.Management.serve(w, r)
 		return
 	}
 	switch r.URL.Path {

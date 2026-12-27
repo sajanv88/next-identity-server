@@ -208,6 +208,93 @@ token, err := svc.ServiceToken(ctx, nextidp.Scopes("orders:read")) // or by hand
 - When the API answers 401, the token is dropped, and the request is sent once more with a new one if its body can be sent again.
 - `ExchangeToken(ctx, subjectToken, nextidp.Resource(...))` (RFC 8693) is kept the same way, and never past the token it came from.
 
+## Managing accounts (Next-Identity Server)
+
+`management` is a service's side of Next-Identity Server's management API, for a product whose operators manage accounts from its own screens. It's that server's own API, on only with `MANAGEMENT_API=true` there. A lookup answers at once; a sign-out, a disable or an enable **waits for an admin's approval**, so what comes back is a request to check on.
+
+The service needs a confidential client with the management API and its scopes (`management:users.read` to look up, `management:users.manage` to ask and check), and runs on the server, with the client secret in its settings.
+
+```go
+mgmt, err := management.New(nextidp.ConfigFromEnv()) // IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SECRET
+
+user, err := mgmt.FindUser(ctx, management.ByEmail("ada@example.com")) // or ByID; nil if none
+request, err := mgmt.Disable(ctx, user.ID,
+	management.Until(time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)), management.Reason("Chargeback"))
+// request.Status == management.RequestPending: store request.ID
+
+later, err := mgmt.Request(ctx, request.ID)
+// approved (done), denied (later.Note), expired, failed (later.Problem) or pending
+
+page, err := mgmt.Requests(ctx, management.RequestFilter{Since: lastCheck}) // decided since then, newest first
+```
+
+| Method | Scope | Returns |
+|---|---|---|
+| `FindUser(ctx, ByEmail(...))`, `FindUser(ctx, ByID(...))` | `ScopeUsersRead` | `*User`, or nil |
+| `SignOut(ctx, userID)` | `ScopeUsersManage` | A `*Request`: sign out everywhere |
+| `Disable(ctx, userID, Until(t), Reason(...))` | `ScopeUsersManage` | A `*Request`: disable, until a time within a year or until enabled |
+| `Enable(ctx, userID)` | `ScopeUsersManage` | A `*Request`: enable again |
+| `Request(ctx, id)` | `ScopeUsersManage` | The `*Request` as it stands now, or nil |
+| `Requests(ctx, RequestFilter{Status, UserID, Since, Page})` | `ScopeUsersManage` | `*RequestPage`: `Requests`, `Page`, `PageCount`, `Total`; 50 a page |
+
+Times are `time.Time` in UTC, and a date that may be missing is a `*time.Time`. Statuses and actions are strings, with constants (`RequestApproved`, `ActionDisable`). A refusal is a `*management.Error` with `Code` `management_refused` and the API's code in `Refusal`: `admin_account`, `not_disabled`, `disabled_by_admin`, `too_many_pending`, `insufficient_scope`, `invalid_token` or `invalid_request`, each a `Refusal...` constant; `management.IsRefusal(err, management.RefusalNotDisabled)` checks one. No answer at all is `management_unavailable`. A token the API refuses is renewed once. `management.URL(...)` points at another address than `<issuer>/api/auth/management`, and `management.HTTPClient(...)` sends through another client than the `Config`'s.
+
+### Organizations
+
+For a platform whose customers are companies, `mgmt.Organizations()` is Next-Identity Server's organization API (`ORGANIZATION_API=true` there). It's for one client only, the one an admin chooses as the platform on the server's Organizations screen; any other, or any before one is chosen, is refused with `not_the_platform`. The platform creates organizations under its own ids, proves their email domains with DNS records, and acts on the accounts at those domains **at once**, without an admin's approval. Accounts elsewhere, and admins', read as none.
+
+A platform's first calls, in order:
+
+```go
+orgs := mgmt.Organizations()
+me := management.ActingUser("platform-user-7") // who in the platform asked: recorded beside each change
+
+// 1. The customer signs up: make its organization under the platform's own id.
+acme, err := orgs.Create(ctx, management.NewOrganization{ID: orgID, Name: "Acme", Domains: []string{"acme.com"}}, me)
+// acme.Domains[0].Record.Name and .Value: the TXT record the customer publishes.
+
+// 2. Once it's published, check it.
+check, err := orgs.VerifyDomains(ctx, acme.ID, me) // len(check.Missing) == 0
+
+// 3. Give the customer's admin a link to add their identity provider (and directory sync).
+link, err := orgs.SetupLink(ctx, acme.ID, management.DirectorySync(), me) // link.URL, valid 24 hours
+
+// 4. Once their sign-in works, require it.
+on := true
+acme, err = orgs.Settings(ctx, acme.ID, management.Settings{RequireSSO: &on}, me)
+
+// 5. From then on, act on their people at once.
+ada, err := orgs.FindAccount(ctx, acme.ID, management.ByEmail("ada@acme.com"))
+if ada != nil {
+	_, err = orgs.Disable(ctx, acme.ID, ada.ID, management.Reason("Left the company"), me)
+}
+```
+
+| Method | Scope | Returns |
+|---|---|---|
+| `Create(ctx, NewOrganization{ID, Name, Domains})` | `ScopeOrganizationsManage` | `*Organization`, with each domain's record |
+| `Get(ctx, id)` | `ScopeOrganizationsManage` | `*Organization`, or nil |
+| `Rename(ctx, id, name)`, `SetDomains(ctx, id, domains)` | `ScopeOrganizationsManage` | `*Organization`; verified domains it keeps stay verified |
+| `VerifyDomains(ctx, id)` | `ScopeOrganizationsManage` | `*DomainCheck`: `Organization`, `Missing` |
+| `Settings(ctx, id, Settings{RequireSSO, RequireTwoFactor})` | `ScopeOrganizationsManage` | The `*Organization`; a nil field stays as it is |
+| `SetupLink(ctx, id, DirectorySync())` | `ScopeOrganizationsManage` (and `ScopeOrganizationsDirectory` with `DirectorySync`) | `*SetupLink`: `URL`, `ExpiresAt`; single use, valid 24 hours |
+| `EndSetupLinks(ctx, id)` | `ScopeOrganizationsManage` | How many were live: ends every setup link and the setup sessions they started |
+| `Delete(ctx, id)` | `ScopeOrganizationsManage` | true, or false when there was none; its company sign-in goes with it |
+| `Accounts(ctx, id, Page(n))` | `ScopeOrganizationsAccounts` | `*AccountPage`: `Accounts`, `Page`, `PageCount`, `Total`; 50 a page |
+| `FindAccount(ctx, id, ByEmail(...))`, `FindAccount(ctx, id, ByID(...))` | `ScopeOrganizationsAccounts` | `*User`, or nil |
+| `SignOut(ctx, id, userID)` | `ScopeOrganizationsAccounts` | `*User`, signed out everywhere |
+| `Disable(ctx, id, userID, Until(t), Reason(...))` | `ScopeOrganizationsAccounts` | `*User`, disabled until a time within a year or until enabled |
+| `Enable(ctx, id, userID)` | `ScopeOrganizationsAccounts` | `*User`; only a disable this organization made |
+| `ResetTwoFactor(ctx, id, userID)` | `ScopeOrganizationsAccounts` | `*User`, two-factor off, its passkeys removed, signed out everywhere |
+| `Groups(ctx, id, Page(n))` | `ScopeOrganizationsAccounts` | `*GroupPage`: the groups its directory pushed over SCIM, by name, 50 a page |
+| `GroupMembers(ctx, id, groupID, Page(n))` | `ScopeOrganizationsAccounts` | `*GroupMembers`: `Group` and its managed `Accounts`, or nil for no such group |
+| `AccountGroups(ctx, id, userID)` | `ScopeOrganizationsAccounts` | The `DirectoryGroup`s a managed account is in, and false when there's no such account |
+| `Directory(ctx, id)` | `ScopeOrganizationsDirectory` | `*Directory`: `URL` for its identity provider and the `Token` in force (never the token), or nil when directory sync is off on the server |
+| `DirectoryToken(ctx, id)` | `ScopeOrganizationsDirectory` | `*DirectoryToken`: `URL`, `Token`, `ExpiresAt`; shown once, and the one before stops at once. Printing or logging it leaves the token out |
+| `RevokeDirectoryToken(ctx, id)` | `ScopeOrganizationsDirectory` | true, or false when there was none |
+
+Every change takes `ActingUser(...)`, the platform's user who asked (at most 200 characters, no line breaks), sent as `X-Acting-User`; the server records it and trusts it for nothing. An id is refused before any request when it's empty, `.` or `..`, and sent as one path segment otherwise. Refusals are `*management.Error`s as above, with `not_the_platform`, `exists` (that id is taken), `domain_taken` (another organization claims the domain), `disabled_elsewhere` (an enable for a disable this organization didn't make), `not_disabled`, `admin_account` and `invalid_request` among their codes.
+
 ## Settings
 
 `nextidp.ConfigFromEnv()` reads these; set a field of the `Config` it returns to override one. `New` checks them and returns one error naming every problem. It makes no request: discovery and keys are fetched on first use, so starting never needs the auth server.
