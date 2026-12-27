@@ -45,13 +45,28 @@ On an `http.ServeMux`: `mux.Handle("/auth/", idp.Routes())`, `mux.Handle("/dashb
 - The app's client is registered with the redirect URI `<AppURL>/auth/callback`. `Routes` reads the whole path, so never put it behind `http.StripPrefix`.
 - A sign-in is the authorization code flow with PKCE (S256), a state and a nonce, kept in a sealed cookie for ten minutes. The ID token is checked (signature, `iss`, `aud`, `azp`, `exp`, `iat`, `nbf`, the nonce) before the session starts.
 - Links: `idp.SignInPath("/orders")` is `/auth/login?returnTo=%2Forders`. It takes `nextidp.Prompt("create")` (an invitation, which opens sign-up), `nextidp.LoginHint(email)`, `nextidp.UILocales("nl-BE", "nl")`, `nextidp.Organization(id)`, and `nextidp.Reauthenticate(false)` for a "Create account" link. `GET /auth/login` passes these on by the same rules, and nothing else from the query. `returnTo` must be a path of this app, checked again once normalised, so `/a/..//evil.example` lands on `AfterSignIn`.
-- Sign-out is a form: `<form method="post" action="/auth/logout">`, with `signOutOfIdp=true` to sign out of the auth server too (RP-initiated logout, with the ID token as `id_token_hint` and `AfterSignOut` as the way back). It checks `Origin`, revokes the refresh token, and with `ReauthenticateAfterSignOut` makes the next sign-in ask for the password again. A session kept only in its cookie can't be ended anywhere else: a copy of that cookie made before the sign-out works until it expires.
+- Sign-out is a form: `<form method="post" action="/auth/logout">`, with `signOutOfIdp=true` to sign out of the auth server too (RP-initiated logout, with the ID token as `id_token_hint` and `AfterSignOut` as the way back). It checks `Origin`, revokes the refresh token, and with `ReauthenticateAfterSignOut` makes the next sign-in ask for the password again. A session kept only in its cookie can't be ended anywhere else: a copy of that cookie made before the sign-out works until it expires. With a store (below), it ends every copy.
 - The session is the person (`User`: `ID`, `Email`, `EmailVerified`, `Name`, `Picture`), the ID token's `Claims`, and an `AccessToken` for calling APIs as them. With `Userinfo`, the email, name and picture come from userinfo. The refresh token stays inside nextidp.
 - `Middleware` refreshes a session a minute before its access token expires, and sets the new cookies before the handler writes, so a rotated refresh token always reaches the browser. Requests carrying the same refresh token share one refresh, and its result for 30 seconds. Only a refusal (400 or 401) ends the session; while the auth server is down it stays.
 - `RequireSession` sends a signed-out `GET` to sign in and back; anything else is 401.
 - A failed sign-in lands on `ErrorPath` with `?error=` one of the `nextidp.SignInError` words: `access_denied`, `expired`, `state_mismatch`, `token_failed`, `invalid_id_token`, `refresh_failed`. Show only those (`nextidp.IsSignInError`); `OnError` gets the full `*nextidp.Error`.
 - Sessions live in their own cookie (`__Host-nextidp.session` on https), encrypted with `Secrets` and split across cookies past 3800 bytes. Every app sharing a domain and a secret reads the same cookies, whether it runs on Go, Node.js or Python.
 - `PushedAuthorization` pushes each sign-in's parameters first (RFC 9126): `PushedAuthorizationAuto` when discovery advertises it, `PushedAuthorizationAlways` to require it. The browser then carries only `client_id` and `request_uri`. A refused push is 503, never an ordinary sign-in.
+
+### Sessions in a store
+
+```go
+idp, err := nextidp.New(nextidp.Config{
+	// ...
+	Store: redisstore.New(redis.NewClient(&redis.Options{Addr: "localhost:6379"})),
+})
+```
+
+- With `Store`, the cookie holds only a sealed reference, and the session is kept sealed in the store. A sign-out then ends every copy of the cookie, and every instance of the app shares the sessions.
+- `POST /auth/backchannel-logout` is added, for back-channel logout (OIDC Back-Channel Logout 1.0): register `<AppURL>/auth/backchannel-logout` as the client's back-channel logout URI. The auth server posts a signed logout token when one of its sessions ends, and the app's sessions from it end at their next request; a token with only `sub` ends every session the person began before it. Next-Identity Server sends one only to an https address on a public network.
+- `redisstore.New` takes any go-redis v9 client: a single server, a cluster or a failover client. `nextidp.NewMemoryStore()` is for development, tests and an app that runs as one instance. Anything else implements `nextidp.SessionStore`: `Get`, `Set` with an expiry, `Delete`.
+- The keys (`nextidp:<client ID>:session:<id>`, `ended-sid:`, `ended-sub:`) and the sealed records are the npm and Python packages' own, so apps on any of them share a store when they share the client ID and secrets. Apps with different client IDs never see each other's sessions.
+- A store that fails is never taken for a signed-out session: `Middleware` answers 503, and `ReadSession` returns `session_store_failed`, whose `Unwrap` is the store's own error.
 
 ### Fiber v3
 
@@ -220,6 +235,7 @@ token, err := svc.ServiceToken(ctx, nextidp.Scopes("orders:read")) // or by hand
 | `SessionMaxAge` | | How long a session lasts without a refresh. Default 7 days. |
 | `CookiePrefix` | | The start of the cookie names. Default `nextidp`. |
 | `OnError` | | Told about every sign-in step that failed. Default: a log line with its code. |
+| `Store` | | Keep sessions in a store, with back-channel logout. Default: none, the session is its cookie. |
 
 ## Errors
 

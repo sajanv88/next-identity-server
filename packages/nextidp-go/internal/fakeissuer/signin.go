@@ -325,3 +325,36 @@ func (i *Issuer) discoveryDocument() map[string]any {
 	}
 	return document
 }
+
+// LogoutToken is a back-channel logout token for clientID from this issuer, typ logout+jwt,
+// for user-1's auth-server session s-1; claims are added or replaced, nil removes one.
+func (i *Issuer) LogoutToken(clientID string, claims map[string]any) string {
+	return i.LogoutTokenWith(i.KeyFor("rsa"), clientID, claims, "logout+jwt")
+}
+
+// LogoutTokenWith is LogoutToken signed with key, with typ as its typ header ("" for none).
+func (i *Issuer) LogoutTokenWith(key Key, clientID string, claims map[string]any, typ string) string {
+	now := time.Now()
+	all := map[string]any{
+		"iss":    i.URL,
+		"aud":    clientID,
+		"sub":    "user-1",
+		"sid":    "s-1",
+		"iat":    now.Unix(),
+		"exp":    now.Add(2 * time.Minute).Unix(),
+		"jti":    fmt.Sprintf("logout-%d", i.issued.Add(1)),
+		"events": map[string]any{"http://schemas.openid.net/event/backchannel-logout": map[string]any{}},
+	}
+	for name, value := range claims {
+		if value == nil {
+			delete(all, name)
+			continue
+		}
+		all[name] = value
+	}
+	var headers map[string]any
+	if typ != "" {
+		headers = map[string]any{"typ": typ}
+	}
+	return i.Sign(key, all, headers)
+}

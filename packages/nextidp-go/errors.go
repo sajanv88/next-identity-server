@@ -40,6 +40,11 @@ const (
 	// CodeRevocationFailed means a sign-out's refresh token couldn't be revoked; the session
 	// ended in the app all the same.
 	CodeRevocationFailed ErrorCode = "revocation_failed"
+	// CodeSessionStoreFailed means the session store didn't answer or refused; Unwrap gives
+	// what it returned.
+	CodeSessionStoreFailed ErrorCode = "session_store_failed"
+	// CodeInvalidLogoutToken means a back-channel logout didn't carry a valid logout token.
+	CodeInvalidLogoutToken ErrorCode = "invalid_logout_token"
 )
 
 // SignInError is the word a failed sign-in lands on ErrorPath with, as ?error=<word>.
@@ -85,9 +90,14 @@ type Error struct {
 	// ResourceMetadata is, for a token error, this API's protected resource metadata URL
 	// (RFC 9728), named in the challenge so an MCP client can find the auth server.
 	ResourceMetadata string
+
+	cause error
 }
 
 func (e *Error) Error() string { return "nextidp: " + string(e.Code) + ": " + e.Message }
+
+// Unwrap is the session store's own error, for CodeSessionStoreFailed; nil otherwise.
+func (e *Error) Unwrap() error { return e.cause }
 
 // IsTokenError reports whether err refuses a caller's token: missing, invalid or lacking a
 // scope. Any other error means the token couldn't be checked, which is never a pass.

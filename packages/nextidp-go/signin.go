@@ -29,6 +29,8 @@ const (
 type signInState struct {
 	sealer  *sealer
 	backend sessionBackend
+	// store is the backend when sessions are in a store, which back-channel logout needs.
+	store *storeBackend
 
 	mu         sync.Mutex
 	refreshing map[string]*sharedRefresh
@@ -47,11 +49,16 @@ type sharedRefresh struct {
 func newSignInState(i *Idp) *signInState {
 	s := i.settings.signIn
 	seal := newSealer(s.secrets)
-	return &signInState{
+	state := &signInState{
 		sealer:     seal,
 		backend:    &cookieBackend{idp: i, sealer: seal},
 		refreshing: map[string]*sharedRefresh{},
 	}
+	if s.store != nil {
+		state.store = newStoreBackend(i, seal, s.store)
+		state.backend = state.store
+	}
+	return state
 }
 
 // CheckSignIn is nil when sign-in is set up: AppURL, ClientID and Secrets. Routes, Middleware
@@ -95,8 +102,9 @@ func (i *Idp) report(err error) {
 	i.logger.Warn("nextidp: a sign-in step failed", "code", string(e.Code))
 }
 
-// Handle answers sign-in's routes under BasePath: GET login, GET callback, POST logout and
-// POST refresh. Anything else under it is 404, a wrong method 405. The adapters call it.
+// Handle answers sign-in's routes under BasePath: GET login, GET callback, POST logout, POST
+// refresh, and with a Store POST backchannel-logout. Anything else under it is 404, a wrong
+// method 405. The adapters call it.
 func (i *Idp) Handle(ctx context.Context, r Request) Response {
 	if err := i.CheckSignIn(); err != nil {
 		i.report(err)
@@ -117,6 +125,12 @@ func (i *Idp) Handle(ctx context.Context, r Request) Response {
 		"/callback": {http.MethodGet, i.callback},
 		"/logout":   {http.MethodPost, i.logout},
 		"/refresh":  {http.MethodPost, i.refreshRoute},
+	}
+	if i.signIn.store != nil {
+		routes["/backchannel-logout"] = struct {
+			method string
+			run    func(context.Context, Request, url.Values) Response
+		}{http.MethodPost, i.backchannelLogout}
 	}
 	route, ok := routes[strings.TrimPrefix(u.Path, i.settings.signIn.basePath)]
 	if !ok {
@@ -164,11 +178,21 @@ func (i *Idp) ReadSession(ctx context.Context, cookieHeader string) (SessionStat
 		state.Session = toSession(stored)
 		return state, nil
 	}
-	fresh, err := i.refreshStored(ctx, stored)
+	fresh, written, err := i.refreshAndKeep(ctx, jar, loaded)
 	if err != nil {
 		i.report(err)
 		if !refused(err) {
+			if isStoreFailure(err) {
+				return state, err
+			}
 			state.Session = toSession(stored)
+			return state, nil
+		}
+		if elsewhere, err := i.refreshedElsewhere(ctx, jar, stored); err != nil || elsewhere != nil {
+			if err != nil {
+				return state, err
+			}
+			state.Session = toSession(elsewhere.stored)
 			return state, nil
 		}
 		removed, err := i.signIn.backend.remove(ctx, jar)
@@ -180,15 +204,50 @@ func (i *Idp) ReadSession(ctx context.Context, cookieHeader string) (SessionStat
 		state.CookieHeader = applySetCookies(cookieHeader, removed)
 		return state, nil
 	}
-	written, err := i.signIn.backend.update(ctx, jar, loaded, fresh)
-	if err != nil {
-		i.report(err)
-		return state, err
-	}
 	state.Session = toSession(fresh)
 	state.SetCookies = written
 	state.CookieHeader = applySetCookies(cookieHeader, written)
 	return state, nil
+}
+
+// refreshAndKeep refreshes a loaded session and keeps the result. A sign-out of the same
+// session while it ran makes it a refusal, even once written.
+func (i *Idp) refreshAndKeep(ctx context.Context, jar cookieJar, loaded *loadedSession) (*storedSession, []string, error) {
+	fresh, err := i.refreshStored(ctx, loaded.stored)
+	if err != nil {
+		return nil, nil, err
+	}
+	written, err := i.signIn.backend.update(ctx, jar, loaded, fresh)
+	if err != nil {
+		return nil, nil, err
+	}
+	if i.signedOutSince(loaded.stored.RefreshToken) {
+		return nil, nil, errSignedOut
+	}
+	return fresh, written, nil
+}
+
+// refreshedElsewhere is, after a refused refresh, the session as the store keeps it now, if
+// another instance sharing the store refreshed it meanwhile; nil without a store, or after a
+// sign-out.
+func (i *Idp) refreshedElsewhere(ctx context.Context, jar cookieJar, stale *storedSession) (*loadedSession, error) {
+	if i.signIn.store == nil || i.signedOutSince(stale.RefreshToken) {
+		return nil, nil
+	}
+	latest, err := i.signIn.backend.load(ctx, jar)
+	if err != nil {
+		i.report(err)
+		return nil, err
+	}
+	if latest == nil || latest.stored.RefreshToken == "" || latest.stored.RefreshToken == stale.RefreshToken {
+		return nil, nil
+	}
+	return latest, nil
+}
+
+func isStoreFailure(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == CodeSessionStoreFailed
 }
 
 // refused is a refresh the auth server said no to (400 or 401): the session is over. Anything
@@ -471,6 +530,11 @@ func (i *Idp) logout(ctx context.Context, r Request, _ url.Values) Response {
 	if err != nil {
 		i.report(err)
 	}
+	var revoke []string
+	if loaded != nil && loaded.stored.RefreshToken != "" {
+		// Before the remove, so a refresh finishing meanwhile sees the sign-out.
+		revoke = append([]string{loaded.stored.RefreshToken}, i.endSharedRefreshes(loaded.stored.RefreshToken)...)
+	}
 	cleared, err := i.signIn.backend.remove(ctx, jar)
 	if err != nil {
 		i.report(err)
@@ -482,10 +546,6 @@ func (i *Idp) logout(ctx context.Context, r Request, _ url.Values) Response {
 		cleared = append(cleared, marker...)
 	}
 	home := s.appURL + s.afterSignOut
-	var revoke []string
-	if loaded != nil && loaded.stored.RefreshToken != "" {
-		revoke = append([]string{loaded.stored.RefreshToken}, i.endSharedRefreshes(loaded.stored.RefreshToken)...)
-	}
 	discovery, err := i.discovery(ctx)
 	if err != nil {
 		i.report(err)
@@ -503,6 +563,41 @@ func (i *Idp) logout(ctx context.Context, r Request, _ url.Values) Response {
 		return redirect(location, http.StatusSeeOther, cleared)
 	}
 	return redirect(home, http.StatusSeeOther, cleared)
+}
+
+// backchannelLogout is the auth server ending sessions (OIDC Back-Channel Logout 1.0): a POST
+// from it, not a browser, so there's no Origin check; the signed logout token is the proof.
+func (i *Idp) backchannelLogout(ctx context.Context, r Request, _ url.Values) Response {
+	token := r.form().Get("logout_token")
+	if token == "" {
+		return jsonAnswer(http.StatusBadRequest, "invalid_request")
+	}
+	discovery, err := i.discovery(ctx)
+	if err != nil {
+		i.report(err)
+		return jsonAnswer(http.StatusBadRequest, "invalid_request")
+	}
+	logout, err := i.verifyLogoutToken(ctx, discovery, token)
+	if err != nil {
+		i.report(err)
+		return jsonAnswer(http.StatusBadRequest, "invalid_request")
+	}
+	if err := i.signIn.store.endIdPSession(ctx, logout); err != nil {
+		i.report(err)
+		return jsonAnswer(http.StatusInternalServerError, "server_error")
+	}
+	return jsonAnswer(http.StatusOK, "")
+}
+
+func jsonAnswer(status int, code string) Response {
+	response := Response{
+		Status: status,
+		Header: http.Header{"Content-Type": {"application/json"}, "Cache-Control": {"no-store"}},
+	}
+	if code != "" {
+		response.Body = []byte(`{"error":"` + code + `"}`)
+	}
+	return response
 }
 
 func (i *Idp) refreshRoute(ctx context.Context, r Request, _ url.Values) Response {
@@ -523,19 +618,20 @@ func (i *Idp) refreshRoute(ctx context.Context, r Request, _ url.Values) Respons
 	if loaded == nil || loaded.stored.RefreshToken == "" {
 		return i.errorRedirect(SignInRefreshFailed, nil)
 	}
-	fresh, err := i.refreshStored(ctx, loaded.stored)
+	_, written, err := i.refreshAndKeep(ctx, jar, loaded)
 	if err != nil {
 		i.report(err)
 		if !refused(err) {
 			return i.errorRedirect(SignInRefreshFailed, nil)
 		}
-		removed, _ := i.signIn.backend.remove(ctx, jar)
+		if elsewhere, err := i.refreshedElsewhere(ctx, jar, loaded.stored); err == nil && elsewhere != nil {
+			return redirect(s.appURL+returnTo, http.StatusSeeOther, nil)
+		}
+		removed, err := i.signIn.backend.remove(ctx, jar)
+		if err != nil {
+			i.report(err)
+		}
 		return i.errorRedirect(SignInRefreshFailed, removed)
-	}
-	written, err := i.signIn.backend.update(ctx, jar, loaded, fresh)
-	if err != nil {
-		i.report(err)
-		return i.errorRedirect(SignInRefreshFailed, nil)
 	}
 	return redirect(s.appURL+returnTo, http.StatusSeeOther, written)
 }
@@ -640,6 +736,19 @@ func (i *Idp) refreshStored(ctx context.Context, stored *storedSession) (*stored
 	return fresh, err
 }
 
+// signedOutSince reports whether the session holding token signed out here since its refresh
+// began.
+func (i *Idp) signedOutSince(token string) bool {
+	if token == "" {
+		return false
+	}
+	s := i.signIn
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.refreshing[token]
+	return ok && (entry.signedOut || entry.err == errSignedOut)
+}
+
 // errSignedOut is what a shared refresh answers once its session signed out: a refusal, so the
 // session ends wherever its old cookie is still sent.
 var errSignedOut = &Error{Code: CodeRefreshFailed, Message: "The session was signed out.", Status: http.StatusUnauthorized}
@@ -737,15 +846,23 @@ func (i *Idp) refreshed(ctx context.Context, stored *storedSession, token string
 		if fresh["sub"] != stored.Claims["sub"] {
 			return nil, &Error{Code: CodeRefreshFailed, Message: "The refreshed ID token is for someone else.", Status: http.StatusUnauthorized}
 		}
+		// An issuer may leave sid out on refresh; back-channel logout still needs it.
+		if _, ok := fresh["sid"]; !ok {
+			if sid, ok := stored.Claims["sid"]; ok {
+				fresh["sid"] = sid
+			}
+		}
 		claims = fresh
 		p = i.profileFor(ctx, discovery, tokens.AccessToken, fresh["sub"])
 	}
 	return i.storedFrom(tokens, claims, stored, p), nil
 }
 
-// loadedSession is a session as read.
+// loadedSession is a session as read; id and createdAt are the store's, with one.
 type loadedSession struct {
-	stored *storedSession
+	stored    *storedSession
+	id        string
+	createdAt int64
 }
 
 // sessionBackend is where sessions are kept: their own cookie, or a store.

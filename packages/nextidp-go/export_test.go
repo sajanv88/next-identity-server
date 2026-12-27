@@ -14,3 +14,17 @@ func SharedRefreshes(i *Idp) int {
 	defer i.signIn.mu.Unlock()
 	return len(i.signIn.refreshing)
 }
+
+// MemoryKeys are the keys a MemoryStore holds, expired ones included, for tests.
+func MemoryKeys(m *MemoryStore) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	keys := make([]string, 0, len(m.values))
+	for key := range m.values {
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+// SetMemoryClock makes a MemoryStore read the time from now, for tests.
+func SetMemoryClock(m *MemoryStore, now func() time.Time) { m.now = now }
