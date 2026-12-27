@@ -112,7 +112,10 @@ func New(config nextidp.Config, opts ...Option) (*Client, error) {
 	if client == nil {
 		client = &http.Client{Timeout: requestTimeout}
 	}
-	c := &Client{url: address, idp: idp, http: client}
+	// A copy, so the caller's client is left as it was: a redirect would carry the token elsewhere.
+	unredirected := *client
+	unredirected.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c := &Client{url: address, idp: idp, http: &unredirected}
 	c.orgs = &Organizations{c: c}
 	return c, nil
 }

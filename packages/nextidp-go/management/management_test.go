@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -479,6 +480,44 @@ func TestANewDirectoryTokenIsNeverPrintedOrLogged(t *testing.T) {
 		if strings.Contains(shown, "scim_x") || !strings.Contains(shown, "api/auth/scim/v2") {
 			t.Fatalf("shown as %q", shown)
 		}
+	}
+}
+
+func TestASetupLinkIsNeverPrintedOrLogged(t *testing.T) {
+	client, _ := setup(t)
+	link, err := client.Organizations().SetupLink(ctx, orgID)
+	if err != nil || !strings.Contains(link.URL, "nsl_x") {
+		t.Fatalf("%v %+v", err, link)
+	}
+	var logged bytes.Buffer
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("made", "link", link, "value", *link)
+	for _, shown := range []string{
+		fmt.Sprint(link), fmt.Sprint(*link), fmt.Sprintf("%+v", *link), fmt.Sprintf("%#v", *link),
+		link.String(), logged.String(),
+	} {
+		if strings.Contains(shown, "nsl_x") || !strings.Contains(shown, "/setup?[hidden]") {
+			t.Fatalf("shown as %q", shown)
+		}
+	}
+}
+
+func TestARedirectIsNotFollowed(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	reached := false
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = true }))
+	t.Cleanup(elsewhere.Close)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirecting.Close)
+	caller := &http.Client{}
+	client, err := management.New(config(issuer), management.URL(redirecting.URL+management.Path), management.HTTPClient(caller))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Request(ctx, "req-2")
+	if refused := refusal(t, err); refused.Status != http.StatusTemporaryRedirect || reached || caller.CheckRedirect != nil {
+		t.Fatalf("%+v, reached %v", refused, reached)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"time"
 
 	nextidp "github.com/sajanv88/next-identity-server/packages/nextidp-go"
@@ -202,6 +203,31 @@ type Settings struct {
 type SetupLink struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// String keeps the link's token out of fmt.
+func (l SetupLink) String() string {
+	return fmt.Sprintf("{URL:%s ExpiresAt:%s}", withoutQuery(l.URL), l.ExpiresAt.Format(time.RFC3339))
+}
+
+// GoString keeps the link's token out of %#v.
+func (l SetupLink) GoString() string { return "management.SetupLink" + l.String() }
+
+// LogValue keeps the link's token out of slog.
+func (l SetupLink) LogValue() slog.Value {
+	return slog.GroupValue(slog.String("url", withoutQuery(l.URL)), slog.Time("expiresAt", l.ExpiresAt))
+}
+
+func withoutQuery(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "[hidden]"
+	}
+	if parsed.RawQuery == "" && parsed.Fragment == "" {
+		return parsed.String()
+	}
+	parsed.RawQuery, parsed.Fragment, parsed.RawFragment = "", "", ""
+	return parsed.String() + "?[hidden]"
 }
 
 // DomainCheck is what checking an organization's DNS records found.
