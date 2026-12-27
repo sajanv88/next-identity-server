@@ -61,7 +61,7 @@ def _strings(value: object) -> tuple[str, ...]:
 
 
 def _audience(value: object) -> tuple[str, ...]:
-    """``aud`` as RFC 7519 has it: a string is one audience, spaces and all."""
+    """RFC 7519: a string ``aud`` is one audience."""
     return (value,) if isinstance(value, str) else _strings(value)
 
 

@@ -68,7 +68,6 @@ class TestJwtAccessTokens:
         idp = api()
         for token in (
             issuer.access_token(aud="https://other.example.test"),
-            # RFC 7519: a string aud is one audience, so this API inside a longer one isn't named.
             issuer.access_token(aud=f"{API_URL} https://other.example.test"),
             issuer.access_token(forge=True),
             issuer.access_token(expires_in=-120),

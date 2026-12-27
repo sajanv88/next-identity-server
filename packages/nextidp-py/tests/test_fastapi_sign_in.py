@@ -77,7 +77,6 @@ async def test_refreshes_a_session_about_to_expire_for_the_page_and_the_browser(
     after = client.cookies.get("__Host-nextidp.session")
     assert after != before
     assert f"__Host-nextidp.session={after}" in response.json()["cookie"]
-    # A response with the person's session in it: no shared cache may keep it.
     assert response.headers["cache-control"] == "private, no-store"
     assert "Cookie" in response.headers["vary"]
     grants = [form_of(call)["grant_type"] for call in issuer.calls("token")]

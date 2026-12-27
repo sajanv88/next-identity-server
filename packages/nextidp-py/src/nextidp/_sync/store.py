@@ -193,7 +193,6 @@ class StoreBackend:
         return self._save(jar, random_token(), stored, int(_clock.now()))
 
     def update(self, jar: Mapping[str, str], loaded: Loaded, stored: StoredSession) -> list[str]:
-        # Only a session that's still kept: one removed meanwhile (a sign-out) isn't written back.
         if loaded.id is not None and self._store.get(self._session_key(loaded.id)) is None:
             message = "The session ended while it was refreshed."
             raise IdpError("refresh_failed", message, status=HTTPStatus.UNAUTHORIZED)

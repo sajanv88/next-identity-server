@@ -84,13 +84,9 @@ class _Refresh:
     error: IdpError | None = None
     until: float = 0.0
     signed_out: bool = False
-    """Set by a sign-out while the refresh is under way: it then refuses, and what it brought
-    is revoked."""
 
 
 def _signed_out() -> IdpError:
-    """What a refresh answers once its session signed out: a refusal, so it ends wherever it's
-    sent."""
     return IdpError("refresh_failed", "The session was signed out.", status=HTTPStatus.UNAUTHORIZED)
 
 
@@ -202,14 +198,12 @@ class SignIn:
         try:
             fresh = self._refresh_stored(stored)
             set_cookies = self.backend.update(jar, loaded, fresh)
-            # A sign-out between the refresh and the write: the write mustn't bring it back.
             if self._signed_out_since(stored.refresh_token):
                 raise _signed_out()
         except IdpError as error:
             self._report(error)
             if error.status not in _REFUSED:
                 return Refreshed(to_session(stored))
-            # Signed out: nothing another instance wrote may keep it.
             if not self._signed_out_since(stored.refresh_token):
                 elsewhere = self._refreshed_elsewhere(jar, stored)
                 if elsewhere is not None:
@@ -359,8 +353,6 @@ class SignIn:
         else:
             location = _with_query(authorize, parameters)
         sealed = self._sealer.seal(flow.payload(), FLOW_PURPOSE, FLOW_MAX_AGE)
-        # Against the request's cookies, so a flow cookie an earlier sign-in left is replaced,
-        # chunks and all, and never read in place of this one.
         flow_cookie = write_cookie(
             parse_cookies(request.header("cookie")),
             self.config.cookies.flow,
@@ -422,7 +414,7 @@ class SignIn:
         jar = parse_cookies(request.header("cookie"))
         loaded = self.backend.load(jar)
         stored = loaded.stored if loaded else None
-        # Ended before the session is removed: a refresh finishing meanwhile then sees the mark.
+        # Before the remove, so a refresh finishing meanwhile sees the mark.
         revoke: list[str] = []
         if stored is not None and stored.refresh_token:
             revoke = [stored.refresh_token, *self._end_shared_refreshes(stored.refresh_token)]
@@ -586,8 +578,6 @@ class SignIn:
                 if signed_out:
                     raise _signed_out() from None
                 raise
-            # Published under the guard, so a sign-out finds it either under way (and marks it)
-            # or done (and sees the token it brought).
             with self._guard:
                 signed_out = shared.signed_out
                 if signed_out:
@@ -602,25 +592,17 @@ class SignIn:
             return fresh
 
     def _signed_out_since(self, refresh_token: str | None) -> bool:
-        """Whether a sign-out ended the session this refresh token belongs to, since it was read."""
         entry = self._refreshing.get(refresh_token) if refresh_token else None
         return entry is not None and entry.signed_out
 
     def _prune_refreshes(self, now: float) -> None:
-        """Drops what's past its 30 seconds; a refresh under way has no end yet and stays. The
-        caller holds the guard."""
         for key, entry in list(self._refreshing.items()):
             if entry.until and entry.until <= now:
                 del self._refreshing[key]
 
     def _end_shared_refreshes(self, refresh_token: str) -> list[str]:
-        """Ends what refresh sharing keeps for a session that signs out with ``refresh_token``.
-
-        Every refresh linked to it, before or after, is refused until it would have been dropped
-        anyway, the signing-out token included, so an old cookie can't refresh its way back in,
-        even before the revocations reach the auth server; a refresh still under way is marked,
-        and refuses when it lands. Returns the chain's other refresh tokens, to revoke as well.
-        """
+        """At sign-out: refuses every shared refresh linked to ``refresh_token``, and returns
+        the chain's other refresh tokens, to revoke as well."""
         with self._guard:
             now = _clock.now()
             self._prune_refreshes(now)

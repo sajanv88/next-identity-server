@@ -129,7 +129,6 @@ class SignInMiddleware:
 
         async def send_with_cookies(message: Message) -> None:
             if message["type"] == "http.response.start":
-                # No shared cache may keep a response with this person's session in it.
                 kept = [
                     (name, value)
                     for name, value in message.get("headers", [])

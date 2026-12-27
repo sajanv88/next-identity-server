@@ -123,7 +123,6 @@ class Idp(nextidp.Idp):
         for cookie in cookies:
             response.headers.add("Set-Cookie", cookie)
         if cookies:
-            # No shared cache may keep a response with this person's session in it.
             response.headers["Cache-Control"] = "private, no-store"
             response.vary.add("Cookie")
         return response
