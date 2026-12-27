@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- A session keeps its `sid` when a refreshed ID token leaves it out, so back-channel logout still ends it.
+
 ## 0.9.1
 
 - Signing out now also ends the session for older copies of its cookie.
