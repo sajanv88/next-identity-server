@@ -4,6 +4,7 @@ import type { Idp } from "./idp.js";
 import {
   appendSetCookies,
   BodyTooLarge,
+  markPrivate,
   pathOf,
   sendText,
   sendWebResponse,
@@ -75,6 +76,7 @@ export function nodeAdapter(core: Idp): NodeAdapter {
           req.headers.cookie,
         );
         appendSetCookies(res, setCookies);
+        if (setCookies.length > 0) markPrivate(res);
         // Whatever reads the cookies later in this request sees the new ones.
         if (cookieHeader !== undefined) req.headers.cookie = cookieHeader;
         return session;

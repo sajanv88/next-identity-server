@@ -136,6 +136,8 @@ describe("Hono: signing in", () => {
     const { accessToken } = (await page.json()) as { accessToken: string };
     expect(accessToken).not.toBe(before?.accessToken);
     expect((await auth.getSession(browser.header))?.accessToken).toBe(accessToken);
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
+    expect(page.headers.get("vary")).toContain("Cookie");
   });
 
   it("puts the refreshed cookie on a Response the handler made itself", async () => {
@@ -154,6 +156,7 @@ describe("Hono: signing in", () => {
     expect(away.status).toBe(302);
     expect(away.headers.get("location")).toBe(`${APP_URL}/elsewhere`);
     expect(away.headers.getSetCookie().join()).toContain("nextidp.session");
+    expect(away.headers.get("cache-control")).toBe("private, no-store");
 
     const third = new Browser();
     await signIn(app, third);

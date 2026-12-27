@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1
+
+- Signing out now also ends the session for older copies of its cookie.
+- A response that sets a refreshed session cookie is marked `Cache-Control: private, no-store`.
+- Introspection reads a string `aud` as one audience.
+- A sign-in replaces the flow cookie an unfinished one left, so it no longer fails with `state_mismatch`.
+
 ## 0.9.0
 
 - The organization API's directory sync (SCIM, on a server with `SCIM=true`): `organizations.directory(id)`, `directoryToken(id)` and `revokeDirectoryToken(id)` with the new `ORGANIZATION_SCOPES.directory` (`organizations:directory`), and the groups its directory pushed, `groups(id)`, `groupMembers(id, groupId)` and `accountGroups(id, userId)`, with `organizations:accounts`. New types `DirectorySync`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.

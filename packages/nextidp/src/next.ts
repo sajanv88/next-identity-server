@@ -189,6 +189,10 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NextIdp {
           response = await pass(new NextRequest(request, { headers }));
         }
         for (const cookie of setCookies) response.headers.append("set-cookie", cookie);
+        if (setCookies.length > 0) {
+          response.headers.set("cache-control", "private, no-store");
+          response.headers.append("vary", "Cookie");
+        }
         return response;
       };
     },

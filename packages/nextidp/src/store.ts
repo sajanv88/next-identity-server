@@ -3,6 +3,7 @@
 // end a session from its side (back-channel logout): it leaves a mark for the ended
 // auth-server session (`sid`) or person (`sub`), and every read of a session checks it.
 import { type CookieJar, clearCookie, readCookie, writeCookie } from "./cookies.js";
+import { IdpError } from "./errors.js";
 import { randomToken } from "./pkce.js";
 import type { Sealer } from "./sealed.js";
 import { parseStoredSession, SESSION_PURPOSE, type StoredSession } from "./session.js";
@@ -116,6 +117,7 @@ export function storeBackend(store: SessionStore, settings: Settings): SessionBa
   // Per client: apps sharing one store never see or end each other's sessions.
   const prefix = `nextidp:${encodeURIComponent(settings.clientId)}`;
   const sessionKey = (id: string) => `${prefix}:session:${id}`;
+  const endedKey = (id: string) => `${prefix}:ended-session:${id}`;
   const sidKey = (sid: string) => `${prefix}:ended-sid:${encodeURIComponent(sid)}`;
   const subKey = (sub: string) => `${prefix}:ended-sub:${encodeURIComponent(sub)}`;
 
@@ -155,7 +157,7 @@ export function storeBackend(store: SessionStore, settings: Settings): SessionBa
       const stored = parseStoredSession(payload);
       const createdAt = typeof payload?.createdAt === "number" ? payload.createdAt : 0;
       if (!stored) return undefined;
-      if (await ended(stored, createdAt)) {
+      if ((await store.get(endedKey(id))) || (await ended(stored, createdAt))) {
         await store.delete(sessionKey(id));
         return undefined;
       }
@@ -168,13 +170,28 @@ export function storeBackend(store: SessionStore, settings: Settings): SessionBa
       return save(jar, randomToken(), stored, nowSeconds());
     },
 
-    update(jar, loaded, stored) {
-      return save(jar, loaded.id ?? randomToken(), stored, loaded.createdAt ?? nowSeconds());
+    async update(jar, loaded, stored) {
+      const ended = () =>
+        new IdpError("refresh_failed", "The session ended while it was refreshed.", {
+          status: 401,
+        });
+      if (loaded.id && !(await store.get(sessionKey(loaded.id)))) throw ended();
+      const id = loaded.id ?? randomToken();
+      const written = await save(jar, id, stored, loaded.createdAt ?? nowSeconds());
+      // remove() marks the id before deleting: either it deletes this write, or the mark is seen.
+      if (await store.get(endedKey(id))) {
+        await store.delete(sessionKey(id));
+        throw ended();
+      }
+      return written;
     },
 
     async remove(jar) {
       const id = await referenced(jar);
-      if (id) await store.delete(sessionKey(id));
+      if (id) {
+        await store.set(endedKey(id), "1", maxAge);
+        await store.delete(sessionKey(id));
+      }
       return clearCookie(jar, cookie, secure);
     },
 

@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   APP_URL,
+  Browser,
   CLIENT_ID,
   type FakeIssuer,
   fakeIssuer,
@@ -18,6 +19,7 @@ vi.mock("next/server", async (original) => ({
 }));
 
 const { idp } = await import("./next.js");
+const { NextRequest } = await import("next/server");
 
 let issuer: FakeIssuer;
 
@@ -41,6 +43,35 @@ const { GET, POST } = idp({
 
 const get = (path: string, headers: Record<string, string> = {}) =>
   GET(new Request(`${APP_URL}${path}`, { headers }));
+
+describe("the proxy", () => {
+  it("refreshes a session about to expire, on a response no shared cache may keep", async () => {
+    issuer.settings.accessTokenLifetime = 30; // inside the minute's leeway
+    const auth = idp({
+      issuer: ISSUER,
+      clientId: CLIENT_ID,
+      appUrl: APP_URL,
+      secret: SECRET,
+      env: {},
+      onError: () => {},
+    });
+    const routes = auth.routes();
+    const browser = new Browser();
+    const login = browser.take(await routes.GET(browser.get(`${APP_URL}/auth/login`)));
+    const authorize = login.headers.get("location") ?? "";
+    const state = new URL(authorize).searchParams.get("state") ?? "";
+    const callback = new URL(`${APP_URL}/auth/callback`);
+    callback.search = new URLSearchParams({ code: issuer.issueCode(authorize), state }).toString();
+    browser.take(await routes.GET(browser.get(callback.toString())));
+
+    const page = await auth.proxy()(
+      new NextRequest(`${APP_URL}/dashboard`, { headers: { cookie: browser.header } }),
+    );
+    expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
+    expect(page.headers.get("vary")).toContain("Cookie");
+  });
+});
 
 describe("the login route and Next's client router", () => {
   it.each([{ rsc: "1" }, { rsc: "1", "next-router-prefetch": "1" }])(

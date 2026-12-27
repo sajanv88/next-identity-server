@@ -267,6 +267,17 @@ describe("the session", () => {
   });
 });
 
+describe("a sign-in after one left unfinished", () => {
+  it("replaces its flow cookie, even when the new one is split", async () => {
+    const auth = client();
+    const browser = new Browser();
+    browser.take(await auth.handler(browser.get(`${APP_URL}/auth/login`)));
+    const long = `/search?q=${"a".repeat(4000)}`;
+    const callback = await signIn(auth, browser, long);
+    expect(callback.headers.get("location")).toBe(`${APP_URL}${long}`);
+  });
+});
+
 describe("refreshing", () => {
   it("POST /refresh rotates the refresh token and returns to returnTo", async () => {
     const auth = client();
@@ -335,6 +346,120 @@ describe("refreshing", () => {
     );
     expect(issuer.calls("/token").filter((r) => r.body.includes("refresh_token"))).toHaveLength(1);
     expect(new Set(results.map((r) => r.session?.accessToken)).size).toBe(1);
+  });
+
+  it("ends a whole refresh chain at sign-out, from either end", async () => {
+    for (const end of ["first", "last"] as const) {
+      const auth = client();
+      const browser = new Browser();
+      await signIn(auth, browser);
+      const cookies = [browser.header];
+      for (const _ of [1, 2]) {
+        const next = await auth.refreshIfNeeded(cookies.at(-1), { leeway: 3600 });
+        expect(next.cookieHeader).toBeDefined();
+        cookies.push(next.cookieHeader ?? "");
+      }
+      const out = new Browser();
+      out.take(
+        new Response(null, {
+          headers: [["set-cookie", `${(end === "first" ? cookies[0] : cookies[2]) ?? ""}; Path=/`]],
+        }),
+      );
+      const before = issuer.calls("/revoke").length;
+      await auth.handler(out.post(`${APP_URL}/auth/logout`));
+      expect(issuer.calls("/revoke").length - before).toBe(3);
+      for (const cookie of cookies.slice(0, 2)) {
+        expect((await auth.refreshIfNeeded(cookie, { leeway: 3600 })).session).toBeNull();
+      }
+    }
+  });
+
+  it("refuses a refresh that lands after the sign-out, and revokes what it brought", async () => {
+    const auth = client();
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const old = browser.header;
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await issuer.fetch(input, init);
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+      return response;
+    });
+    const reading = auth.refreshIfNeeded(old, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    land();
+    expect((await reading).session).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(issuer.calls("/revoke")).toHaveLength(2);
+    expect((await auth.refreshIfNeeded(old, { leeway: 3600 })).session).toBeNull();
+  });
+
+  it("refuses a refresh that fails after the sign-out, whatever it failed with", async () => {
+    const auth = client();
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const old = browser.header;
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) {
+        await landed;
+        return new Response(null, { status: 503 });
+      }
+      return issuer.fetch(input, init);
+    });
+    const reading = auth.refreshIfNeeded(old, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    land();
+    expect((await reading).session).toBeNull();
+  });
+
+  it("finds a refresh still running past 30 seconds at sign-out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const auth = client();
+      const browser = new Browser();
+      await signIn(auth, browser);
+      const old = browser.header;
+      let land: () => void = () => {};
+      const landed = new Promise<void>((resolve) => {
+        land = resolve;
+      });
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await issuer.fetch(input, init);
+        if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+        return response;
+      });
+      const reading = auth.refreshIfNeeded(old, { leeway: 3600 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      vi.setSystemTime(Date.now() + 31_000);
+      await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+      land();
+      expect((await reading).session).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses an old cookie's refresh even before the revocation reaches the auth server", async () => {
+    const auth = client();
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const old = browser.header;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input instanceof Request ? input.url : input).endsWith("/revoke")
+        ? new Response(null, { status: 503 })
+        : issuer.fetch(input, init),
+    );
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    expect((await auth.refreshIfNeeded(old, { leeway: 3600 })).session).toBeNull();
   });
 
   it("keeps the session when the auth server is down, and ends it when it refuses", async () => {
