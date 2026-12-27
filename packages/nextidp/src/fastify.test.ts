@@ -104,6 +104,8 @@ describe("Fastify, signing in", () => {
     app.get("/dashboard", { onRequest: auth.requireSession() }, async (request, reply) => {
       // The route's own cookie: a refreshed session's must go out beside it.
       reply.header("set-cookie", "theme=dark; Path=/");
+      // A route's own cache policy, which a refreshed session's response must override.
+      reply.header("cache-control", "public, max-age=3600");
       const session = auth.sessionOf(request);
       return { user: session?.user.id, accessToken: session?.accessToken };
     });

@@ -102,9 +102,32 @@ export function appendSetCookies(res: ServerResponse, cookies: readonly string[]
  * another visitor would be handed this person's session.
  */
 export function markPrivate(res: ServerResponse): void {
+  keepPrivate(res);
+  if (forcedPrivate.has(res)) return;
+  forcedPrivate.add(res);
+  // Again as the head is written, after whatever the route set: its cache policy can't win.
+  const writeHead = res.writeHead as (...args: unknown[]) => ServerResponse;
+  res.writeHead = function (this: ServerResponse, ...args: unknown[]) {
+    for (const arg of args.slice(1)) {
+      if (arg && typeof arg === "object" && !Array.isArray(arg)) {
+        for (const name of Object.keys(arg)) {
+          if (name.toLowerCase() === "cache-control") delete (arg as Record<string, unknown>)[name];
+        }
+      }
+    }
+    keepPrivate(this);
+    return writeHead.apply(this, args);
+  } as ServerResponse["writeHead"];
+}
+
+const forcedPrivate = new WeakSet<ServerResponse>();
+
+function keepPrivate(res: ServerResponse): void {
   res.setHeader("cache-control", "private, no-store");
   const vary = res.getHeader("vary");
-  res.setHeader("vary", vary === undefined ? "Cookie" : `${String(vary)}, Cookie`);
+  if (vary === undefined) res.setHeader("vary", "Cookie");
+  else if (!/(^|,)\s*cookie\s*(,|$)/i.test(String(vary)))
+    res.setHeader("vary", `${String(vary)}, Cookie`);
 }
 
 /** Writes a Web Response to Node's response, and ends it. */

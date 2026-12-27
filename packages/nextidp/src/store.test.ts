@@ -146,6 +146,29 @@ describe("sessions in a store", () => {
     expect((await auth.getSession(browser.header))?.accessToken).toBe(session?.accessToken);
   });
 
+  it("aren't written back by a refresh that lands after another instance signed out", async () => {
+    const { store, sessions } = visibleStore();
+    const first = client({ store });
+    const second = client({ store });
+    const browser = new Browser();
+    await signIn(first, browser);
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await issuer.fetch(input, init);
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+      return response;
+    });
+    const reading = first.refreshIfNeeded(browser.header, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await second.handler(browser.post(`${APP_URL}/auth/logout`));
+    land();
+    expect((await reading).session).toBeNull();
+    expect(sessions()).toEqual([]);
+  });
+
   it("stay signed in when another instance refreshed first and the token was rotated", async () => {
     issuer.settings.accessTokenLifetime = 30;
     const shared = memoryStore();

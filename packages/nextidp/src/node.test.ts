@@ -105,6 +105,8 @@ describe("Express", () => {
     });
     app.get("/dashboard", auth.requireSession(), (req, res) => {
       const session = auth.sessionOf(req);
+      // A route's own cache policy, which a refreshed session's response must override.
+      res.set("cache-control", "public, max-age=3600");
       res.json({ user: session?.user.id, accessToken: session?.accessToken });
     });
     app.post("/save", auth.requireSession(), (_req, res) => {

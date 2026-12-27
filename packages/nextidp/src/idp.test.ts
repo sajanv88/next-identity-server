@@ -398,6 +398,56 @@ describe("refreshing", () => {
     expect((await auth.refreshIfNeeded(old, { leeway: 3600 })).session).toBeNull();
   });
 
+  it("refuses a refresh that fails after the sign-out, whatever it failed with", async () => {
+    const auth = client();
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const old = browser.header;
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) {
+        await landed;
+        return new Response(null, { status: 503 });
+      }
+      return issuer.fetch(input, init);
+    });
+    const reading = auth.refreshIfNeeded(old, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    land();
+    expect((await reading).session).toBeNull();
+  });
+
+  it("finds a refresh still running past 30 seconds at sign-out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const auth = client();
+      const browser = new Browser();
+      await signIn(auth, browser);
+      const old = browser.header;
+      let land: () => void = () => {};
+      const landed = new Promise<void>((resolve) => {
+        land = resolve;
+      });
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await issuer.fetch(input, init);
+        if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+        return response;
+      });
+      const reading = auth.refreshIfNeeded(old, { leeway: 3600 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      vi.setSystemTime(Date.now() + 31_000);
+      await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+      land();
+      expect((await reading).session).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses an old cookie's refresh even before the revocation reaches the auth server", async () => {
     const auth = client();
     const browser = new Browser();

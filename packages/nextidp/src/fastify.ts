@@ -91,6 +91,8 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
   const node = nodeAdapter(core);
   // One session per request: a second read gets the first one's answer, never a second refresh.
   const sessions = new WeakMap<FastifyRequest, Promise<Session | null>>();
+  /** Requests whose session was refreshed: their reply carries its cookies. */
+  const refreshed = new WeakSet<FastifyRequest>();
   const read = new WeakMap<FastifyRequest, Session | null>();
   const tokens = new WeakMap<FastifyRequest, AccessToken>();
 
@@ -105,12 +107,9 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
       const { session, setCookies, cookieHeader } = await core.refreshIfNeeded(cookie);
       // Through the reply, so they're added to the cookies the route sets, not replaced by them.
       for (const setCookie of setCookies) reply.header("set-cookie", setCookie);
-      if (setCookies.length > 0) {
-        // No shared cache may keep a response with this person's session in it.
-        const vary = reply.getHeader("vary");
-        reply.header("cache-control", "private, no-store");
-        reply.header("vary", vary === undefined ? "Cookie" : `${String(vary)}, Cookie`);
-      }
+      // No shared cache may keep a response with this person's session in it: set as the reply
+      // is sent (onSend), after whatever the route set.
+      if (setCookies.length > 0) refreshed.add(request);
       // Whatever reads the cookies later in this request sees the new ones.
       if (cookieHeader !== undefined) request.raw.headers.cookie = cookieHeader;
       return session;
@@ -138,6 +137,16 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
             return;
           }
           await sessionFor(request, reply, refresh);
+        });
+        app.addHook("onSend", async (request, reply, payload) => {
+          if (refreshed.has(request)) {
+            const vary = reply.getHeader("vary");
+            reply.header("cache-control", "private, no-store");
+            if (vary === undefined) reply.header("vary", "Cookie");
+            else if (!/(^|,)\s*cookie\s*(,|$)/i.test(String(vary)))
+              reply.header("vary", `${String(vary)}, Cookie`);
+          }
+          return payload;
         });
       };
       // As fastify-plugin does: the hook applies to the whole app, not only this plugin's scope.

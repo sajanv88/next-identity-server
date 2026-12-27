@@ -3,6 +3,7 @@
 // end a session from its side (back-channel logout): it leaves a mark for the ended
 // auth-server session (`sid`) or person (`sub`), and every read of a session checks it.
 import { type CookieJar, clearCookie, readCookie, writeCookie } from "./cookies.js";
+import { IdpError } from "./errors.js";
 import { randomToken } from "./pkce.js";
 import type { Sealer } from "./sealed.js";
 import { parseStoredSession, SESSION_PURPOSE, type StoredSession } from "./session.js";
@@ -168,7 +169,13 @@ export function storeBackend(store: SessionStore, settings: Settings): SessionBa
       return save(jar, randomToken(), stored, nowSeconds());
     },
 
-    update(jar, loaded, stored) {
+    async update(jar, loaded, stored) {
+      // Only a session that's still kept: one removed meanwhile (a sign-out) isn't written back.
+      if (loaded.id && !(await store.get(sessionKey(loaded.id)))) {
+        throw new IdpError("refresh_failed", "The session ended while it was refreshed.", {
+          status: 401,
+        });
+      }
       return save(jar, loaded.id ?? randomToken(), stored, loaded.createdAt ?? nowSeconds());
     },
 
