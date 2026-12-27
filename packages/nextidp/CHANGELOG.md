@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.2
 
 - A session keeps its `sid` when a refreshed ID token leaves it out, so back-channel logout still ends it.
 
