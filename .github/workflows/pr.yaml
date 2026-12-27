@@ -68,7 +68,8 @@ jobs:
               packages/nextidp-dotnet/* | apps/example-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
             esac
             case "${path}" in
-              packages/nextidp-go/* | apps/example-go/* | .github/workflows/nextidp-go-release.yaml | .github/workflows/pr.yaml) nextidp_go=true ;;
+              packages/nextidp-go/* | apps/example-go/* | .github/workflows/nextidp-go-release.yaml | .github/workflows/pr.yaml | \
+                packages/nextidp-py/tests/sealed_vectors.json) nextidp_go=true ;;
             esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
@@ -270,6 +271,9 @@ jobs:
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      # The cookie vectors the npm package sealed, which the Python and Go tests both open.
+      - name: Same sealed vectors as the Python package
+        run: cmp testdata/sealed_vectors.json ../nextidp-py/tests/sealed_vectors.json
 
   nextidp-go-tests:
     needs: changes

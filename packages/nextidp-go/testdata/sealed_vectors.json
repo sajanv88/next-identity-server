@@ -1,0 +1,54 @@
+{
+  "secret": "a test secret that is at least thirty-two characters long",
+  "vectors": [
+    {
+      "purpose": "nextidp:session",
+      "payload": {
+        "claims": {
+          "sub": "user-1",
+          "sid": "s-1",
+          "email": "user-1@example.test"
+        },
+        "accessToken": "at",
+        "accessTokenExpiresAt": 4102444800,
+        "refreshToken": "rt",
+        "idToken": "id",
+        "scope": "openid profile",
+        "profile": {
+          "email": "p@example.test",
+          "email_verified": true
+        }
+      },
+      "sealed": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..2qsDAgqSmwiFK8uA.s8xdwLNdPirKPR9Xz_QAge7_5gQ0lKNlRSc_ua56_2dHr_URflk6sQu9aO8YyYHBcuNXEMs53krrh0ZRU8BJ6QQlgZe404S-JZxhpqp_qDy7QpZPXZtWS4TjWtORFCvLJtQbNH_mo6zUOiaXI6oZAAgbhoZkES5tm92g-JIqdVYZ97-TGtTtIi7dvLB3SmnkHvdiWGajqgilxlAPpfBtAiKOE6a4HR94rgtnPPSlrT4WWAwaMIEG_kcj91iTPRAZvtF1BJ71HZyEb8wusmvtdisOEu-bwgeTK89Wl9G7FiDotlR8hDiySY8M8w2gGHdQ5ZRasa4kuf1X8sD78TVP2XUn6mO2_OrVrTrwOTuX4B6CpEw.cd8NJXCIbmXpi51ND0MQlA"
+    },
+    {
+      "purpose": "nextidp:flow",
+      "payload": {
+        "verifier": "v",
+        "state": "s",
+        "nonce": "n",
+        "returnTo": "/after?x=1"
+      },
+      "sealed": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..lnHrrZK6dnR2GRMe.F90nNLiUevWZpTg8qgNNGjTnM0vGiAuXTJjVzYZooZn3Dlr6fCKp3aK5X-Q6cqYzm6hDcBD9HR-xG4U6f329DvVWzfx08sgX2OA0r2q8lhA10g9BbyrOgus8-HIPtiK1ZRI.anOekMef0vPhtSuWt17TNg"
+    },
+    {
+      "purpose": "nextidp:session-reference",
+      "payload": {
+        "id": "abc"
+      },
+      "sealed": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..-t3z2cq6dYAqqENX.831_t4XtzIBPezJrAHKyVtoBPk6YvJxbWTEhkJNbMMYp3JlrU33KqJyYhsoC-A.C_QHFBYxXR-FPkqUfEtW2A"
+    },
+    {
+      "purpose": "nextidp:stored-session",
+      "payload": {
+        "claims": {
+          "sub": "user-1"
+        },
+        "accessToken": "at",
+        "accessTokenExpiresAt": 4102444800,
+        "createdAt": 1700000000
+      },
+      "sealed": "eyJhbGciOiJkaXIiLCJlbmMiOiJBMjU2R0NNIn0..fu2Ruuq1JgDuckwF.2R0-47gvxiiN0PRC71zDovbSRkOZ2B0JmBA-oVQk4veGD96XG0bQMfqqxM6-MvT7KkszwdUpzmZKaM8Ui9Rhhj9KnZcx3OXllmZbyXr2p1M1WJcm9VKxGSd0y7JxDrwUQVLfuHvwxcz81qdJpizhDDI_m_i4K3PR_avOW6mg6fllW3PUblCLRo4.jTO2Q5L8wo10NLW38yyDrw"
+    }
+  ]
+}

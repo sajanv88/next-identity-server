@@ -23,6 +23,7 @@ type discoveryDocument struct {
 	IntrospectionEndpoint string `json:"introspection_endpoint,omitempty"`
 	EndSessionEndpoint    string `json:"end_session_endpoint,omitempty"`
 	PAREndpoint           string `json:"pushed_authorization_request_endpoint,omitempty"`
+	IDTokenAlgorithms     []any  `json:"id_token_signing_alg_values_supported,omitempty"`
 }
 
 // parseDiscovery checks a discovery document. Its issuer must be the one it was fetched for
@@ -60,7 +61,7 @@ func isHTTPURL(value string) bool {
 
 func (i *Idp) discovery(ctx context.Context) (*discoveryDocument, error) {
 	return i.discovered.get(ctx, i.now(), func(ctx context.Context) (*discoveryDocument, time.Duration, error) {
-		got, err := i.http.get(ctx, i.settings.issuer+"/.well-known/openid-configuration")
+		got, err := i.http.get(ctx, i.settings.issuer+"/.well-known/openid-configuration", nil)
 		if err != nil {
 			return nil, 0, newError(CodeDiscoveryFailed, "The auth server didn't answer.")
 		}

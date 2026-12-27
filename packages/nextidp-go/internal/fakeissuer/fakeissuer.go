@@ -63,7 +63,30 @@ type Issuer struct {
 	requests map[string]int
 	// TokenForms are the token endpoint's requests, in order.
 	TokenForms []url.Values
-	issued     atomic.Int64
+	// TokenDelay holds every token endpoint answer this long.
+	TokenDelay time.Duration
+	// RevocationStatus, when set, is what the revocation endpoint answers.
+	RevocationStatus int
+	// RefreshAnswerDelay holds a refresh grant's answer this long after its tokens are issued.
+	RefreshAnswerDelay time.Duration
+	// IDTokenClaims are added to every ID token a code grant issues.
+	IDTokenClaims map[string]any
+	// RefreshIDTokenSub, when set, makes the refresh grant return an ID token for that sub.
+	RefreshIDTokenSub string
+	// IDTokenTyp, when set, is the typ header of the ID tokens it issues.
+	IDTokenTyp string
+	// ForgeIDTokens signs ID tokens with a key the issuer doesn't publish.
+	ForgeIDTokens atomic.Bool
+	// PARRefusal, when set, is the OAuth error the PAR endpoint answers with.
+	PARRefusal string
+	// PARForms are the PAR endpoint's requests, in order.
+	PARForms []url.Values
+	// UserinfoAnswer and UserinfoStatus are what userinfo answers; by default user-1's email.
+	UserinfoAnswer map[string]any
+	UserinfoStatus int
+	issued         atomic.Int64
+	signIn         *signInState
+	hidden         map[string]bool
 }
 
 // New starts a fake issuer with an RSA, an EC P-256 and an Ed25519 key, and stops it when the
@@ -212,19 +235,19 @@ func (i *Issuer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Path {
 	case "/.well-known/openid-configuration":
-		write(w, http.StatusOK, map[string]any{
-			"issuer":                 i.URL,
-			"authorization_endpoint": i.URL + "/oauth2/authorize",
-			"token_endpoint":         i.URL + "/oauth2/token",
-			"jwks_uri":               i.URL + "/jwks",
-			"introspection_endpoint": i.URL + "/oauth2/introspect",
-		})
+		write(w, http.StatusOK, i.discoveryDocument())
 	case "/jwks":
 		write(w, http.StatusOK, i.jwks())
 	case "/oauth2/token":
 		i.token(w, r)
 	case "/oauth2/introspect":
 		i.introspect(w, r)
+	case "/oauth2/par":
+		i.par(w, r)
+	case "/oauth2/revoke":
+		i.revoke(w, r)
+	case "/oauth2/userinfo":
+		i.userinfo(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -256,8 +279,24 @@ func (i *Issuer) token(w http.ResponseWriter, r *http.Request) {
 	}
 	i.mu.Lock()
 	i.TokenForms = append(i.TokenForms, r.PostForm)
-	refusal, expiresIn := i.TokenRefusal, i.ExpiresIn
+	refusal, expiresIn, delay := i.TokenRefusal, i.ExpiresIn, i.TokenDelay
 	i.mu.Unlock()
+	time.Sleep(delay)
+	switch r.PostForm.Get("grant_type") {
+	case "authorization_code", "refresh_token":
+		clientID := signInClient(r)
+		switch {
+		case clientID == "":
+			write(w, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
+		case refusal != "":
+			write(w, http.StatusBadRequest, map[string]any{"error": refusal, "error_description": "a secret detail"})
+		case r.PostForm.Get("grant_type") == "authorization_code":
+			i.codeGrant(w, r, clientID)
+		default:
+			i.refreshGrant(w, r, clientID)
+		}
+		return
+	}
 	if !authenticated(r) {
 		write(w, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
 		return

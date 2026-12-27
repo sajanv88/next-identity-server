@@ -47,9 +47,9 @@ func newHTTPClient(client *http.Client) httpClient {
 	return httpClient{client: client, timeout: requestTimeout}
 }
 
-func (h httpClient) get(ctx context.Context, target string) (answer, error) {
+func (h httpClient) get(ctx context.Context, target string, header http.Header) (answer, error) {
 	for attempt := 0; ; attempt++ {
-		got, err := h.send(ctx, http.MethodGet, target, nil, nil)
+		got, err := h.send(ctx, http.MethodGet, target, nil, header)
 		retry := err != nil || got.status >= 500
 		if !retry || attempt == len(readRetryDelays) {
 			return got, err

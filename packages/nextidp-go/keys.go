@@ -70,7 +70,7 @@ func decodePayload(token string) ([]byte, bool) {
 }
 
 func (i *Idp) fetchKeys(ctx context.Context, uri string) (jwk.Set, time.Duration, error) {
-	got, err := i.http.get(ctx, uri)
+	got, err := i.http.get(ctx, uri, nil)
 	if err != nil || !got.ok() {
 		return nil, 0, errKeysUnavailable
 	}

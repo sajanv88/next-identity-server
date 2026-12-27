@@ -19,6 +19,7 @@ type Idp struct {
 	introspected introspectionCache
 	services     tokenCache
 	exchanged    tokenCache
+	signIn       *signInState
 }
 
 const (
@@ -38,14 +39,18 @@ func New(config Config) (*Idp, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Idp{
+	i := &Idp{
 		settings:  s,
 		http:      newHTTPClient(config.HTTPClient),
 		logger:    logger,
 		now:       time.Now,
 		services:  tokenCache{max: maxServiceTokens},
 		exchanged: tokenCache{max: maxExchangedTokens},
-	}, nil
+	}
+	if s.signIn != nil {
+		i.signIn = newSignInState(i)
+	}
+	return i, nil
 }
 
 // TokenOption tunes a token check or a token request. Each call says which it reads.

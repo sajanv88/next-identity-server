@@ -49,13 +49,7 @@ func (i *Idp) tokenRequest(ctx context.Context, form url.Values, code ErrorCode)
 	if err != nil {
 		return nil, err
 	}
-	header := http.Header{}
-	if i.settings.clientSecret == "" {
-		form.Set("client_id", i.settings.clientID)
-	} else {
-		header.Set("Authorization", basicAuth(i.settings.clientID, i.settings.clientSecret))
-	}
-	got, err := i.http.postForm(ctx, discovery.TokenEndpoint, form, header)
+	got, err := i.http.postForm(ctx, discovery.TokenEndpoint, form, i.authenticate(form))
 	if err != nil {
 		return nil, newError(code, "The token endpoint didn't answer.")
 	}
@@ -71,6 +65,18 @@ func (i *Idp) tokenRequest(ctx context.Context, form url.Values, code ErrorCode)
 		return nil, newError(code, "The token endpoint's answer isn't valid.")
 	}
 	return &tokens, nil
+}
+
+// authenticate is this client's credentials for a request to the auth server: Basic for a
+// confidential client; a public one names itself in the form.
+func (i *Idp) authenticate(form url.Values) http.Header {
+	header := http.Header{}
+	if i.settings.clientSecret == "" {
+		form.Set("client_id", i.settings.clientID)
+	} else {
+		header.Set("Authorization", basicAuth(i.settings.clientID, i.settings.clientSecret))
+	}
+	return header
 }
 
 // issuedToken is a kept token, and when to stop using it.
