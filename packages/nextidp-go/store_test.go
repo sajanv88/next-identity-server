@@ -290,6 +290,27 @@ func TestBackChannelLogoutEndsTheSessionsFromThatAuthServerSessionAndNoOther(t *
 	}
 }
 
+func TestBackChannelLogoutEndsASessionWhoseRefreshedIDTokenLeftOutItsSid(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	a := newApp(t, issuer, withStore(nextidp.NewMemoryStore()))
+	b := newBrowser(t, a)
+	issuer.IDTokenClaims = map[string]any{"sid": "s-1"}
+	signIn(t, b, issuer, "/auth/login")
+	issuer.RefreshIDTokenSub = "user-1"
+	a.clock.Advance(250 * time.Second)
+	if state, err := a.ReadSession(ctx, b.header()); err != nil || state.Session == nil {
+		t.Fatalf("not refreshed: %v %+v", err, state)
+	}
+	now := a.clock.Now()
+	token := issuer.LogoutToken(fakeissuer.ClientID, map[string]any{"sid": "s-1", "iat": now.Unix(), "exp": now.Add(2 * time.Minute).Unix()})
+	if response := backchannel(a, token); response.Status != http.StatusOK {
+		t.Fatalf("%d %s", response.Status, response.Body)
+	}
+	if sessionOf(t, b) != nil {
+		t.Fatal("the ended session is still signed in")
+	}
+}
+
 func TestBackChannelLogoutWithoutASidEndsEverySessionOfThePersonBegunBefore(t *testing.T) {
 	issuer := fakeissuer.New(t)
 	a := newApp(t, issuer, withStore(nextidp.NewMemoryStore()))

@@ -846,6 +846,12 @@ func (i *Idp) refreshed(ctx context.Context, stored *storedSession, token string
 		if fresh["sub"] != stored.Claims["sub"] {
 			return nil, &Error{Code: CodeRefreshFailed, Message: "The refreshed ID token is for someone else.", Status: http.StatusUnauthorized}
 		}
+		// An issuer may leave sid out on refresh; back-channel logout still needs it.
+		if _, ok := fresh["sid"]; !ok {
+			if sid, ok := stored.Claims["sid"]; ok {
+				fresh["sid"] = sid
+			}
+		}
 		claims = fresh
 		p = i.profileFor(ctx, discovery, tokens.AccessToken, fresh["sub"])
 	}
