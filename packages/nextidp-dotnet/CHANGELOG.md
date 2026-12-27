@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Signing out now also ends the session for older copies of its cookie.
 - Introspection reads a string `aud` as one audience.
