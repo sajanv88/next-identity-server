@@ -16,6 +16,12 @@
   <img src="apps/landing/src/content/docs/admin-sso.png" alt="The Single sign-on page: Globex over SAML, its domain not verified yet, and Acme over OpenID Connect, with 3 accounts, required." width="49%">
 </p>
 
+### Watch: MCP server auth with OAuth and scopes
+
+Claude Code signs in to an MCP server through Next-Identity Server, with OAuth and scopes instead of API keys.
+
+[![MCP server auth with OAuth and scopes: Claude Code demo, no API keys](https://img.youtube.com/vi/u8mtXuGNKWc/maxresdefault.jpg)](https://youtu.be/u8mtXuGNKWc)
+
 ## What you get
 
 **For the people signing in**
