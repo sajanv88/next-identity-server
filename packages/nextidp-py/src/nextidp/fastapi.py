@@ -129,7 +129,13 @@ class SignInMiddleware:
 
         async def send_with_cookies(message: Message) -> None:
             if message["type"] == "http.response.start":
-                message = {**message, "headers": [*message.get("headers", []), *set_cookies]}
+                kept = [
+                    (name, value)
+                    for name, value in message.get("headers", [])
+                    if name.lower() != b"cache-control"
+                ]
+                private = [(b"cache-control", b"private, no-store"), (b"vary", b"Cookie")]
+                message = {**message, "headers": [*kept, *set_cookies, *private]}
             await send(message)
 
         await self.app(scope, receive, send_with_cookies)

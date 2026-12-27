@@ -206,6 +206,12 @@ describe("an opaque token, by introspection", () => {
     expect((await refusal(introspecting().verifyAccessToken(elsewhere))).message).toMatch(
       /another API/,
     );
+    const joined = issuer.opaqueToken({ aud: `${API_URL} https://other-api.example.test` });
+    expect((await refusal(introspecting().verifyAccessToken(joined))).message).toMatch(
+      /another API/,
+    );
+    const listed = issuer.opaqueToken({ aud: ["https://other-api.example.test", API_URL] });
+    await expect(introspecting().verifyAccessToken(listed)).resolves.toBeDefined();
   });
 
   it("never lets the client secret reach an error, whatever the HTTP client throws", async () => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1
+
+- Signing out now also ends the session for older copies of its cookie.
+- A response that sets a refreshed session cookie is marked `Cache-Control: private, no-store`.
+- Access tokens and introspection read a string `aud` as one audience.
+- A sign-in replaces the flow cookie an unfinished one left, so it no longer fails with `state_mismatch`.
+- `error_path` keeps its own query and fragment when a failed sign-in adds `?error=`.
+
 ## 0.6.0
 
 - The organization API's directory sync (SCIM, on a server with `SCIM=true`): `Organizations.directory`, `directory_token` and `revoke_directory_token` with the new `ORGANIZATIONS_DIRECTORY_SCOPE` (`organizations:directory`), and the groups its directory pushed, `groups`, `group_members` and `account_groups`, with `organizations:accounts`. New dataclasses `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.

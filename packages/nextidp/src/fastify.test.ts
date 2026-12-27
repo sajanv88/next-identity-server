@@ -104,6 +104,7 @@ describe("Fastify, signing in", () => {
     app.get("/dashboard", { onRequest: auth.requireSession() }, async (request, reply) => {
       // The route's own cookie: a refreshed session's must go out beside it.
       reply.header("set-cookie", "theme=dark; Path=/");
+      reply.header("cache-control", "public, max-age=3600");
       const session = auth.sessionOf(request);
       return { user: session?.user.id, accessToken: session?.accessToken };
     });
@@ -162,6 +163,25 @@ describe("Fastify, signing in", () => {
     expect(await (await visit(base, browser, "/v1/me")).json()).toEqual({ user: "user-1" });
   });
 
+  it("keeps a refreshed response private with requireSession alone, without the plugin", async () => {
+    issuer.settings.accessTokenLifetime = 30;
+    const plain = Fastify();
+    plain.get("/me", { onRequest: auth.requireSession() }, async (_request, reply) => {
+      reply.header("cache-control", "public, max-age=3600");
+      return { ok: true };
+    });
+    const at = await plain.listen({ port: 0, host: "127.0.0.1" });
+    try {
+      const browser = new Browser();
+      await signIn(base, browser, "/");
+      const page = await visit(at, browser, "/me");
+      expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
+      expect(page.headers.get("cache-control")).toBe("private, no-store");
+    } finally {
+      await plain.close();
+    }
+  });
+
   it("refreshes an access token about to expire, its cookie beside the route's own", async () => {
     issuer.settings.accessTokenLifetime = 30; // inside the minute's leeway
     const browser = new Browser();
@@ -172,6 +192,8 @@ describe("Fastify, signing in", () => {
     const page = await visit(base, browser, "/dashboard");
     const cookies = page.headers.getSetCookie().join();
     expect(cookies).toContain("nextidp.session");
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
+    expect(page.headers.get("vary")).toContain("Cookie");
     expect(cookies).toContain("theme=dark");
     const { accessToken } = (await page.json()) as { accessToken: string };
     expect(accessToken).not.toBe(before?.accessToken);

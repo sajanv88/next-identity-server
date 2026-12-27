@@ -119,8 +119,12 @@ class Idp(nextidp.Idp):
         return None
 
     def _after_request(self, response: Response) -> Response:
-        for cookie in g.get(_G_COOKIES, []):
+        cookies = g.get(_G_COOKIES, [])
+        for cookie in cookies:
             response.headers.add("Set-Cookie", cookie)
+        if cookies:
+            response.headers["Cache-Control"] = "private, no-store"
+            response.vary.add("Cookie")
         return response
 
     def _answer(self, app_url: str) -> Response:

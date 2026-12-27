@@ -5,14 +5,26 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+import anyio
 import pytest
 
 from nextidp import WebRequest
 from nextidp.aio import Idp, MemoryStore, RedisStore
-from tests.fake_issuer import APP_URL, CLIENT_ID, ISSUER, SECRET, Browser, FakeIssuer, location
+from tests.fake_issuer import (
+    APP_URL,
+    CLIENT_ID,
+    ISSUER,
+    SECRET,
+    Browser,
+    FakeIssuer,
+    form_of,
+    location,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    import httpx
 
     from nextidp._web import WebResponse
     from tests.conftest import Clock
@@ -106,6 +118,72 @@ class TestSessionsInAStore:
         assert refreshed.session is not None
         assert await second.get_session(header) is not None
 
+    async def test_arent_read_back_after_sign_out_even_if_the_record_reappears(
+        self, issuer: FakeIssuer
+    ) -> None:
+        store = MemoryStore()
+        idp, browser = app(store), Browser()
+        await sign_in(idp, issuer, browser)
+        (key,) = [key for key in store._values if ":session:" in key]
+        record = await store.get(key)
+        assert record is not None
+        old = browser.header
+        await idp.handle(browser.post(f"{APP_URL}/auth/logout"))
+        await store.set(key, record, 600)
+        assert await idp.get_session(old) is None
+
+    async def test_arent_written_back_by_a_write_landing_just_after_another_instance_signed_out(
+        self, issuer: FakeIssuer, clock: Clock
+    ) -> None:
+        store = HeldStore()
+        first, second, browser = app(store), app(store), Browser()
+        await sign_in(first, issuer, browser)
+        clock.advance(560)
+        store.hold = anyio.Event()
+        results: list[object] = []
+
+        async def read() -> None:
+            results.append((await first.refresh_if_needed(browser.header)).session)
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(read)
+            await anyio.sleep(0.05)
+            held, store.hold = store.hold, None
+            await second.handle(browser.post(f"{APP_URL}/auth/logout"))
+            held.set()
+        assert results == [None]
+        assert await first.get_session(browser.header) is None
+
+    async def test_arent_written_back_by_a_refresh_landing_after_another_instance_signed_out(
+        self, issuer: FakeIssuer, clock: Clock
+    ) -> None:
+        store = MemoryStore()
+        first, second, browser = app(store), app(store), Browser()
+        await sign_in(first, issuer, browser)
+        clock.advance(560)
+        land = anyio.Event()
+        answer: Callable[[httpx.Request], httpx.Response] = issuer.routes["token"].side_effect  # type: ignore[assignment]
+
+        async def after_the_sign_out(request: httpx.Request) -> httpx.Response:
+            response = answer(request)
+            if form_of(request).get("grant_type") == "refresh_token":
+                await land.wait()
+            return response
+
+        issuer.routes["token"].side_effect = after_the_sign_out
+        results: list[object] = []
+
+        async def read() -> None:
+            results.append((await first.refresh_if_needed(browser.header)).session)
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(read)
+            await anyio.sleep(0.05)
+            await second.handle(browser.post(f"{APP_URL}/auth/logout"))
+            land.set()
+        assert results == [None]
+        assert await first.get_session(browser.header) is None
+
     async def test_read_a_session_the_npm_package_wrote(self) -> None:
         reference, record = VECTORS["vectors"][2], VECTORS["vectors"][3]
         store = MemoryStore()
@@ -121,6 +199,17 @@ class TestSessionsInAStore:
         session = await idp.get_session(f"{SESSION}={reference['sealed']}")
         assert session is not None
         assert session.user.id == "user-1"
+
+
+class HeldStore(MemoryStore):
+    """Holds a session's write until ``hold`` is set."""
+
+    hold: anyio.Event | None = None
+
+    async def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        if self.hold is not None and ":session:" in key:
+            await self.hold.wait()
+        await super().set(key, value, ttl_seconds)
 
 
 class RacingStore(MemoryStore):

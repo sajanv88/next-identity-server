@@ -199,6 +199,7 @@ public sealed class AccessTokenVerifierTests : IDisposable
     public async Task Refuses_an_opaque_token_for_another_API_or_issuer_or_expired()
     {
         await AssertInvalid(_issuer.OpaqueToken(claims => claims["aud"] = "https://other.example.test"));
+        await AssertInvalid(_issuer.OpaqueToken(claims => claims["aud"] = $"{FakeIssuer.ApiUrl} https://other.example.test"));
         await AssertInvalid(_issuer.OpaqueToken(claims => claims["iss"] = "https://evil.example.test"));
         await AssertInvalid(_issuer.OpaqueToken(claims => claims["exp"] = _issuer.Time.GetUtcNow().ToUnixTimeSeconds() - 1));
     }

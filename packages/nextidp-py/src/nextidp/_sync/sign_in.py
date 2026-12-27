@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from nextidp import _clock
 from nextidp._compat_sync import Lock, Route
@@ -83,6 +83,11 @@ class _Refresh:
     result: StoredSession | None = None
     error: IdpError | None = None
     until: float = 0.0
+    signed_out: bool = False
+
+
+def _signed_out() -> IdpError:
+    return IdpError("refresh_failed", "The session was signed out.", status=HTTPStatus.UNAUTHORIZED)
 
 
 def _id_token_of(tokens: TokenResponse) -> str:
@@ -192,16 +197,19 @@ class SignIn:
             return Refreshed(to_session(stored))
         try:
             fresh = self._refresh_stored(stored)
+            set_cookies = self.backend.update(jar, loaded, fresh)
+            if self._signed_out_since(stored.refresh_token):
+                raise _signed_out()
         except IdpError as error:
             self._report(error)
             if error.status not in _REFUSED:
                 return Refreshed(to_session(stored))
-            elsewhere = self._refreshed_elsewhere(jar, stored)
-            if elsewhere is not None:
-                return Refreshed(to_session(elsewhere.stored))
+            if not self._signed_out_since(stored.refresh_token):
+                elsewhere = self._refreshed_elsewhere(jar, stored)
+                if elsewhere is not None:
+                    return Refreshed(to_session(elsewhere.stored))
             removed = self.backend.remove(jar)
             return Refreshed(None, removed, apply_set_cookies(cookie_header, removed))
-        set_cookies = self.backend.update(jar, loaded, fresh)
         return Refreshed(
             to_session(fresh), set_cookies, apply_set_cookies(cookie_header, set_cookies)
         )
@@ -250,11 +258,17 @@ class SignIn:
         return f"{login}?{urlencode(query)}" if query else login
 
     def _error_redirect(self, code: SignInErrorCode, set_cookies: list[str]) -> WebResponse:
-        url = f"{self.config.app_url}{self.config.error_path}"
-        separator = "&" if "?" in url else "?"
-        return redirect(
-            f"{url}{separator}{urlencode({'error': code})}", HTTPStatus.SEE_OTHER, set_cookies
+        parts = urlsplit(f"{self.config.app_url}{self.config.error_path}")
+        query = [
+            (name, value)
+            for name, value in parse_qsl(parts.query, keep_blank_values=True)
+            if name != "error"
+        ]
+        query.append(("error", code))
+        target = urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
         )
+        return redirect(target, HTTPStatus.SEE_OTHER, set_cookies)
 
     def _from_this_app(self, request: WebRequest) -> bool:
         origin = request.header("origin")
@@ -340,7 +354,11 @@ class SignIn:
             location = _with_query(authorize, parameters)
         sealed = self._sealer.seal(flow.payload(), FLOW_PURPOSE, FLOW_MAX_AGE)
         flow_cookie = write_cookie(
-            {}, self.config.cookies.flow, sealed, secure=self.config.secure, max_age=FLOW_MAX_AGE
+            parse_cookies(request.header("cookie")),
+            self.config.cookies.flow,
+            sealed,
+            secure=self.config.secure,
+            max_age=FLOW_MAX_AGE,
         )
         return redirect(location, HTTPStatus.FOUND, [*flow_cookie, *set_cookies])
 
@@ -396,6 +414,10 @@ class SignIn:
         jar = parse_cookies(request.header("cookie"))
         loaded = self.backend.load(jar)
         stored = loaded.stored if loaded else None
+        # Before the remove, so a refresh finishing meanwhile sees the mark.
+        revoke: list[str] = []
+        if stored is not None and stored.refresh_token:
+            revoke = [stored.refresh_token, *self._end_shared_refreshes(stored.refresh_token)]
         cleared = self.backend.remove(jar)
         if self.config.reauthenticate_after_sign_out:
             cleared += write_cookie(
@@ -412,8 +434,9 @@ class SignIn:
             discovery = self._discovery.get()
         except IdpError as error:
             self._report(error)
-        if discovery is not None and stored is not None and stored.refresh_token:
-            revoke_refresh_token(self._http, discovery, self._client, stored.refresh_token)
+        if discovery is not None:
+            for token in revoke:
+                revoke_refresh_token(self._http, discovery, self._client, token)
         end_session = discovery.end_session_endpoint if discovery is not None else None
         if sign_out_of_idp and stored is not None and stored.id_token and end_session:
             location = _with_query(
@@ -438,14 +461,18 @@ class SignIn:
             return self._error_redirect("refresh_failed", [])
         try:
             fresh = self._refresh_stored(loaded.stored)
+            written = self.backend.update(jar, loaded, fresh)
+            if self._signed_out_since(loaded.stored.refresh_token):
+                raise _signed_out()
         except IdpError as error:
             self._report(error)
             if error.status not in _REFUSED:
                 return self._error_redirect("refresh_failed", [])
-            if self._refreshed_elsewhere(jar, loaded.stored) is not None:
+            signed_out = self._signed_out_since(loaded.stored.refresh_token)
+            if not signed_out and self._refreshed_elsewhere(jar, loaded.stored) is not None:
                 return redirect(back, HTTPStatus.SEE_OTHER)
             return self._error_redirect("refresh_failed", self.backend.remove(jar))
-        return redirect(back, HTTPStatus.SEE_OTHER, self.backend.update(jar, loaded, fresh))
+        return redirect(back, HTTPStatus.SEE_OTHER, written)
 
     def _backchannel_logout(self, request: WebRequest) -> WebResponse:
         """The auth server ended a session (OIDC Back-Channel Logout 1.0): a POST from it, not
@@ -529,10 +556,7 @@ class SignIn:
         if not refresh_token:
             raise IdpError("refresh_failed", "There's no refresh token.")
         with self._guard:
-            now = _clock.now()
-            for key, entry in list(self._refreshing.items()):
-                if entry.until and entry.until <= now:
-                    del self._refreshing[key]
+            self._prune_refreshes(_clock.now())
             shared = self._refreshing.setdefault(refresh_token, _Refresh())
         with shared.lock:
             if shared.error is not None:
@@ -541,13 +565,76 @@ class SignIn:
                 return shared.result
             try:
                 fresh = self._refreshed(stored, refresh_token)
-            except IdpError as error:
-                shared.error = error
-                self._refreshing.pop(refresh_token, None)
+            except IdpError as failure:
+                with self._guard:
+                    signed_out = shared.signed_out
+                    if signed_out:
+                        shared.error = _signed_out()
+                        shared.until = _clock.now() + _REFRESH_SHARE_SECONDS
+                    else:
+                        shared.error = failure
+                        if self._refreshing.get(refresh_token) is shared:
+                            del self._refreshing[refresh_token]
+                if signed_out:
+                    raise _signed_out() from None
                 raise
-            shared.result = fresh
-            shared.until = _clock.now() + _REFRESH_SHARE_SECONDS
+            with self._guard:
+                signed_out = shared.signed_out
+                if signed_out:
+                    shared.error = _signed_out()
+                else:
+                    shared.result = fresh
+                shared.until = _clock.now() + _REFRESH_SHARE_SECONDS
+            if signed_out:
+                if fresh.refresh_token:
+                    self._revoke_quietly(fresh.refresh_token)
+                raise _signed_out()
             return fresh
+
+    def _signed_out_since(self, refresh_token: str | None) -> bool:
+        entry = self._refreshing.get(refresh_token) if refresh_token else None
+        return entry is not None and entry.signed_out
+
+    def _prune_refreshes(self, now: float) -> None:
+        for key, entry in list(self._refreshing.items()):
+            if entry.until and entry.until <= now:
+                del self._refreshing[key]
+
+    def _end_shared_refreshes(self, refresh_token: str) -> list[str]:
+        """At sign-out: refuses every shared refresh linked to ``refresh_token``, and returns
+        the chain's other refresh tokens, to revoke as well."""
+        with self._guard:
+            now = _clock.now()
+            self._prune_refreshes(now)
+            chain = {refresh_token}
+            grown = True
+            while grown:
+                grown = False
+                for key, entry in list(self._refreshing.items()):
+                    following = entry.result.refresh_token if entry.result else None
+                    if key not in chain and (following is None or following not in chain):
+                        continue
+                    for linked in (key, following):
+                        if linked and linked not in chain:
+                            chain.add(linked)
+                            grown = True
+            for linked in chain:
+                held = self._refreshing.get(linked)
+                if held is not None and held.result is None and held.error is None:
+                    held.signed_out = True
+                    continue
+                self._refreshing[linked] = _Refresh(
+                    error=_signed_out(), until=now + _REFRESH_SHARE_SECONDS, signed_out=True
+                )
+        return [linked for linked in chain if linked != refresh_token]
+
+    def _revoke_quietly(self, refresh_token: str) -> None:
+        try:
+            discovery = self._discovery.get()
+        except IdpError as error:
+            self._report(error)
+            return
+        revoke_refresh_token(self._http, discovery, self._client, refresh_token)
 
     def _refreshed(self, stored: StoredSession, refresh_token: str) -> StoredSession:
         discovery = self._discovery.get()

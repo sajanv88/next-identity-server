@@ -64,6 +64,11 @@ function list(value: unknown): string[] {
     : [];
 }
 
+/** RFC 7519: a string `aud` is one audience. */
+function audienceOf(value: unknown): string[] {
+  return typeof value === "string" ? [value] : list(value);
+}
+
 function toAccessToken(claims: Record<string, unknown>): Omit<AccessToken, "raw"> {
   const subject = typeof claims.sub === "string" ? claims.sub : undefined;
   const clientId =
@@ -77,7 +82,7 @@ function toAccessToken(claims: Record<string, unknown>): Omit<AccessToken, "raw"
     clientId,
     isService: subject !== undefined && subject === clientId,
     scopes: list(claims.scope),
-    audience: list(claims.aud),
+    audience: audienceOf(claims.aud),
     expiresAt: typeof claims.exp === "number" ? claims.exp : undefined,
     claims,
   };
