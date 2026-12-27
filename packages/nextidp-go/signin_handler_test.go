@@ -185,6 +185,32 @@ func TestAHandlerThatWritesNothingStillSendsARefreshPrivate(t *testing.T) {
 	}
 }
 
+func TestAHandlerThatPanicsStillSendsARefreshPrivate(t *testing.T) {
+	w := newWebApp(t, func(a *app) http.Handler {
+		mux := http.NewServeMux()
+		mux.Handle("/auth/", a.Routes())
+		mux.HandleFunc("/boom", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			panic("a handler's bug")
+		})
+		inner := a.Middleware(mux)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if recover() != nil {
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}()
+			inner.ServeHTTP(w, r)
+		})
+	})
+	w.signIn("/auth/login")
+	w.app.clock.Advance(250 * time.Second)
+	response, _ := w.do(http.MethodGet, "/boom", nil)
+	if response.StatusCode != http.StatusInternalServerError || response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("%d %v", response.StatusCode, response.Header)
+	}
+}
+
 func TestRoutesRefuseABigForm(t *testing.T) {
 	w := newWebApp(t, func(a *app) http.Handler { return a.Routes() })
 	response, _ := w.do(http.MethodPost, "/auth/logout", url.Values{"x": {strings.Repeat("a", nextidp.MaxSignInFormBytes)}})

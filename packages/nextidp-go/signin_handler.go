@@ -126,13 +126,14 @@ func (p *privateWriter) Flush() {
 // Unwrap lets http.ResponseController reach the writer underneath.
 func (p *privateWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
-// serveKeptPrivate runs next and, when w is a privateWriter, sets the headers again after it:
-// a handler that writes nothing has its head written by net/http afterwards, not through w.
+// serveKeptPrivate runs next and, when w is a privateWriter, sets the headers again after it,
+// panic or not: a handler that writes nothing, or a recoverer around it, writes the head
+// afterwards, not through w.
 func serveKeptPrivate(next http.Handler, w http.ResponseWriter, r *http.Request) {
-	next.ServeHTTP(w, r)
 	if private, ok := w.(*privateWriter); ok {
-		private.keepPrivate()
+		defer private.keepPrivate()
 	}
+	next.ServeHTTP(w, r)
 }
 
 // RequireSession lets a signed-in request through. A signed-out GET or HEAD goes to sign in
