@@ -241,6 +241,18 @@ class TestBackChannelLogout:
         assert await idp.get_session(ended.header) is None
         assert await idp.get_session(kept.header) is not None
 
+    async def test_ends_a_session_whose_refreshed_id_token_left_out_its_sid(
+        self, issuer: FakeIssuer, clock: Clock
+    ) -> None:
+        idp, browser = app(MemoryStore()), Browser()
+        await sign_in(idp, issuer, browser, sid="s-1")
+        issuer.extra_claims = {}
+        issuer.refresh_id_token_sub = "user-1"
+        clock.advance(560)
+        assert (await idp.refresh_if_needed(browser.header)).session is not None
+        assert (await backchannel(idp, issuer.logout_token({"sid": "s-1"}))).status == 200
+        assert await idp.get_session(browser.header) is None
+
     async def test_without_a_sid_ends_every_session_of_the_person_begun_before(
         self, issuer: FakeIssuer, clock: Clock
     ) -> None:
