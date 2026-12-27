@@ -166,7 +166,10 @@ describe("Fastify, signing in", () => {
   it("keeps a refreshed response private with requireSession alone, without the plugin", async () => {
     issuer.settings.accessTokenLifetime = 30;
     const plain = Fastify();
-    plain.get("/me", { onRequest: auth.requireSession() }, async () => ({ ok: true }));
+    plain.get("/me", { onRequest: auth.requireSession() }, async (_request, reply) => {
+      reply.header("cache-control", "public, max-age=3600");
+      return { ok: true };
+    });
     const at = await plain.listen({ port: 0, host: "127.0.0.1" });
     try {
       const browser = new Browser();

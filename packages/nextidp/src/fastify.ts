@@ -8,7 +8,7 @@ import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
 import { createIdp, type Idp } from "./idp.js";
 import { nodeAdapter, type SessionOptions } from "./node-adapter.js";
-import { pathOf, sendWebResponse, urlOf } from "./node-http.js";
+import { markPrivate, pathOf, sendWebResponse, urlOf } from "./node-http.js";
 import type { Session } from "./session.js";
 
 /** A hook for a route's `onRequest` (or `preHandler`): it answers, or lets the request on. */
@@ -90,16 +90,7 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
   const core = createIdp(options);
   const node = nodeAdapter(core);
   // One session per request: a second read gets the first one's answer, never a second refresh.
-  const keepPrivate = (reply: FastifyReply) => {
-    const vary = reply.getHeader("vary");
-    reply.header("cache-control", "private, no-store");
-    if (vary === undefined) reply.header("vary", "Cookie");
-    else if (!/(^|,)\s*cookie\s*(,|$)/i.test(String(vary))) {
-      reply.header("vary", `${String(vary)}, Cookie`);
-    }
-  };
   const sessions = new WeakMap<FastifyRequest, Promise<Session | null>>();
-  const refreshed = new WeakSet<FastifyRequest>();
   const read = new WeakMap<FastifyRequest, Session | null>();
   const tokens = new WeakMap<FastifyRequest, AccessToken>();
 
@@ -114,11 +105,8 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
       const { session, setCookies, cookieHeader } = await core.refreshIfNeeded(cookie);
       // Through the reply, so they're added to the cookies the route sets, not replaced by them.
       for (const setCookie of setCookies) reply.header("set-cookie", setCookie);
-      // Again in onSend, after the route's own headers.
-      if (setCookies.length > 0) {
-        refreshed.add(request);
-        keepPrivate(reply);
-      }
+      // On the raw response: Fastify writes its headers through writeHead, where they're enforced.
+      if (setCookies.length > 0) markPrivate(reply.raw);
       // Whatever reads the cookies later in this request sees the new ones.
       if (cookieHeader !== undefined) request.raw.headers.cookie = cookieHeader;
       return session;
@@ -146,10 +134,6 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
             return;
           }
           await sessionFor(request, reply, refresh);
-        });
-        app.addHook("onSend", async (request, reply, payload) => {
-          if (refreshed.has(request)) keepPrivate(reply);
-          return payload;
         });
       };
       // As fastify-plugin does: the hook applies to the whole app, not only this plugin's scope.
