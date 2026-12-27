@@ -13,7 +13,7 @@ public sealed class NextIdpToken
         ClientId = StringClaim("client_id") ?? StringClaim("azp");
         IsService = Subject is not null && Subject == ClientId;
         Scopes = List("scope");
-        Audience = List("aud");
+        Audience = Audiences();
         ExpiresAt = claims.TryGetValue("exp", out var exp) && exp.ValueKind == JsonValueKind.Number && exp.TryGetInt64(out var seconds)
             ? DateTimeOffset.FromUnixTimeSeconds(seconds)
             : null;
@@ -64,6 +64,10 @@ public sealed class NextIdpToken
 
     private string? StringClaim(string name) =>
         Claims.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary><c>aud</c> as RFC 7519 has it: a string is one audience, spaces and all.</summary>
+    private string[] Audiences() =>
+        Claims.TryGetValue("aud", out var value) && value.ValueKind == JsonValueKind.String ? [value.GetString()!] : List("aud");
 
     private string[] List(string name)
     {

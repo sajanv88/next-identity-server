@@ -147,7 +147,12 @@ internal static partial class SignInEndpoints
 
         if (refreshToken is not null)
         {
+            var newer = context.RequestServices.GetRequiredService<SessionRefresher>().EndShared(refreshToken);
             await requests.RevokeAsync(refreshToken).ConfigureAwait(false);
+            foreach (var token in newer)
+            {
+                await requests.RevokeAsync(token).ConfigureAwait(false);
+            }
         }
 
         var home = origin + options.AfterSignOut;

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Signing out now also ends the session for older copies of its cookie.
+- Introspection reads a string `aud` as one audience.
+
 ## 0.3.0
 
 - The organization API's directory sync (SCIM, on a server with `SCIM=true`): `INextIdpOrganizations.GetDirectoryAsync`, `CreateDirectoryTokenAsync` and `RevokeDirectoryTokenAsync` with the new `OrganizationScopes.Directory` (`organizations:directory`), and the groups its directory pushed, `ListGroupsAsync`, `ListGroupMembersAsync` and `ListAccountGroupsAsync`, with `organizations:accounts`. New records `DirectorySync`, `DirectoryTokenInfo`, `DirectoryToken`, `DirectoryGroup`, `DirectoryGroupPage` and `DirectoryGroupMembers`.

@@ -136,16 +136,77 @@ internal sealed partial class SessionRefresher(
         }
     }
 
-    private Task<Outcome> SharedAsync(string refreshToken, string? subject)
+    /// <summary>What a refresh answers once its session signed out: a refusal, so it ends wherever it's sent.</summary>
+    private static readonly Outcome SignedOut = new(Kind.Refused, null, null);
+
+    private static string IdOf(string refreshToken) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+
+    /// <summary>Drops what's past its 30 seconds; a refresh under way has no end yet and stays. The caller holds the gate.</summary>
+    private void Prune(DateTimeOffset now)
     {
-        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+        foreach (var key in _shared.Where(entry => entry.Value.Until <= now).Select(entry => entry.Key).ToList())
+        {
+            _shared.Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Ends what refresh sharing keeps for a session that signs out with <paramref name="refreshToken"/>.
+    /// Every refresh linked to it, before or after, is refused until it would have been dropped anyway, the
+    /// signing-out token included, so an old cookie can't refresh its way back in, even before the
+    /// revocations reach the auth server; a refresh still under way is marked, and refuses when it lands.
+    /// Returns the newer refresh tokens the chain brought, to revoke as well.
+    /// </summary>
+    internal IReadOnlyList<string> EndShared(string refreshToken)
+    {
         lock (_gate)
         {
             var now = time.GetUtcNow();
-            foreach (var key in _shared.Where(entry => entry.Value.Until <= now).Select(entry => entry.Key).ToList())
+            Prune(now);
+            var chain = new HashSet<string>(StringComparer.Ordinal) { IdOf(refreshToken) };
+            var newer = new List<string>();
+            for (var grown = true; grown;)
             {
-                _shared.Remove(key);
+                grown = false;
+                foreach (var (key, entry) in _shared)
+                {
+                    var next = entry.Result?.Tokens?.RefreshToken;
+                    var nextId = next is null ? null : IdOf(next);
+                    if (!chain.Contains(key) && (nextId is null || !chain.Contains(nextId)))
+                    {
+                        continue;
+                    }
+
+                    grown |= chain.Add(key);
+                    if (nextId is not null && chain.Add(nextId))
+                    {
+                        grown = true;
+                        newer.Add(next!);
+                    }
+                }
             }
+
+            foreach (var id in chain)
+            {
+                if (_shared.TryGetValue(id, out var held) && held.Result is null)
+                {
+                    held.SignedOut = true;
+                    continue;
+                }
+
+                _shared[id] = new Shared { Task = Task.FromResult(SignedOut), Result = SignedOut, SignedOut = true, Until = now + SharedFor };
+            }
+
+            return newer;
+        }
+    }
+
+    private Task<Outcome> SharedAsync(string refreshToken, string? subject)
+    {
+        var id = IdOf(refreshToken);
+        lock (_gate)
+        {
+            Prune(time.GetUtcNow());
 
             if (_shared.TryGetValue(id, out var existing))
             {
@@ -163,9 +224,24 @@ internal sealed partial class SessionRefresher(
     {
         await Task.Yield();
         var outcome = await RefreshAsync(refreshToken, subject).ConfigureAwait(false);
+        string? revoke = null;
         lock (_gate)
         {
+            // Under the gate, so a sign-out finds it either under way (and marks it) or done (and sees
+            // the token it brought).
+            if (shared.SignedOut)
+            {
+                revoke = outcome.Tokens?.RefreshToken;
+                outcome = SignedOut;
+            }
+
+            shared.Result = outcome;
             shared.Until = time.GetUtcNow() + SharedFor;
+        }
+
+        if (revoke is not null)
+        {
+            await requests.RevokeAsync(revoke).ConfigureAwait(false);
         }
 
         return outcome;
@@ -227,5 +303,11 @@ internal sealed partial class SessionRefresher(
 
         /// <summary>Set once it's done: kept until then for the requests that arrive meanwhile.</summary>
         public DateTimeOffset? Until { get; set; }
+
+        /// <summary>What it brought, once it's done.</summary>
+        public Outcome? Result { get; set; }
+
+        /// <summary>Set by a sign-out: it refuses, and what it brought is revoked.</summary>
+        public bool SignedOut { get; set; }
     }
 }

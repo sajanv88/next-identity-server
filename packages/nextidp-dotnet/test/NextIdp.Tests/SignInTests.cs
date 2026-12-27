@@ -370,6 +370,22 @@ public sealed partial class SignInTests : IAsyncDisposable
         Assert.Equal(HttpStatusCode.Redirect, (await browser.GetAsync("/me")).StatusCode);
     }
 
+    [Fact]
+    public async Task SigningOutEndsWhatRefreshSharingKeepsForAnOldCookie()
+    {
+        var browser = await StartAsync();
+        await SignInAsync(browser);
+        var old = browser.Copy();
+        _issuer.Time.Advance(TimeSpan.FromMinutes(9.5));
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/me")).StatusCode);
+        Assert.Equal(1, RefreshCalls());
+
+        await browser.PostAsync("/auth/logout", [], FakeIssuer.AppUrl);
+        // The copy from before the refresh is due one, which sharing would answer with the refreshed session.
+        Assert.Equal(HttpStatusCode.Redirect, (await old.GetAsync("/me")).StatusCode);
+        Assert.Equal(1, RefreshCalls());
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("https://evil.example")]
