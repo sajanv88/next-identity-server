@@ -60,6 +60,11 @@ def _strings(value: object) -> tuple[str, ...]:
     return ()
 
 
+def _audience(value: object) -> tuple[str, ...]:
+    """``aud`` as RFC 7519 has it: a string is one audience, spaces and all."""
+    return (value,) if isinstance(value, str) else _strings(value)
+
+
 def to_access_token(claims: Mapping[str, object], raw: str) -> AccessToken:
     subject = claims.get("sub")
     subject = subject if isinstance(subject, str) else None
@@ -73,7 +78,7 @@ def to_access_token(claims: Mapping[str, object], raw: str) -> AccessToken:
         client_id=client_id,
         is_service=subject is not None and subject == client_id,
         scopes=_strings(claims.get("scope")),
-        audience=_strings(claims.get("aud")),
+        audience=_audience(claims.get("aud")),
         expires_at=int(expires_at)
         if isinstance(expires_at, int | float) and not isinstance(expires_at, bool)
         else None,

@@ -68,6 +68,8 @@ class TestJwtAccessTokens:
         idp = api()
         for token in (
             issuer.access_token(aud="https://other.example.test"),
+            # RFC 7519: a string aud is one audience, so this API inside a longer one isn't named.
+            issuer.access_token(aud=f"{API_URL} https://other.example.test"),
             issuer.access_token(forge=True),
             issuer.access_token(expires_in=-120),
         ):
@@ -182,8 +184,12 @@ class TestOpaqueTokens:
     ) -> None:
         other = issuer.opaque_token(aud="https://other.example.test")
         own = issuer.opaque_token(client_id=API_CLIENT_ID)
+        joined = issuer.opaque_token(aud=f"{API_URL} https://other.example.test")
         idp = self.api()
         assert (await refusal(idp, other)).message == "The access token is for another API."
+        assert (await refusal(idp, joined)).message == "The access token is for another API."
+        listed = issuer.opaque_token(aud=["https://other.example.test", API_URL])
+        assert (await idp.verify_access_token(listed)).subject
         assert (await refusal(idp, own)).message == "The access token is for another API."
         accepting = api(
             client_id=API_CLIENT_ID, client_secret=API_CLIENT_SECRET, accept_own_tokens=True
