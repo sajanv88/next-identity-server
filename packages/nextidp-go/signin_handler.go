@@ -43,7 +43,7 @@ func (i *Idp) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if w, r, ok := i.readSession(w, r); ok {
-			next.ServeHTTP(w, r)
+			serveKeptPrivate(next, w, r)
 		}
 	})
 }
@@ -62,7 +62,9 @@ func (i *Idp) readSession(w http.ResponseWriter, r *http.Request) (http.Response
 		w.Header().Add("Set-Cookie", cookie)
 	}
 	if len(state.SetCookies) > 0 {
-		w = &privateWriter{ResponseWriter: w}
+		private := &privateWriter{ResponseWriter: w}
+		private.setPrivate()
+		w = private
 	}
 	if state.CookieHeader != cookies {
 		r = r.Clone(r.Context())
@@ -86,6 +88,10 @@ func (p *privateWriter) keepPrivate() {
 		return
 	}
 	p.written = true
+	p.setPrivate()
+}
+
+func (p *privateWriter) setPrivate() {
 	header := p.Header()
 	header.Set("Cache-Control", "private, no-store")
 	for _, vary := range header.Values("Vary") {
@@ -120,6 +126,15 @@ func (p *privateWriter) Flush() {
 // Unwrap lets http.ResponseController reach the writer underneath.
 func (p *privateWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
 
+// serveKeptPrivate runs next and, when w is a privateWriter, sets the headers again after it:
+// a handler that writes nothing has its head written by net/http afterwards, not through w.
+func serveKeptPrivate(next http.Handler, w http.ResponseWriter, r *http.Request) {
+	next.ServeHTTP(w, r)
+	if private, ok := w.(*privateWriter); ok {
+		private.keepPrivate()
+	}
+}
+
 // RequireSession lets a signed-in request through. A signed-out GET or HEAD goes to sign in
 // and comes back; anything else is 401. It reads the session itself when Middleware didn't.
 // It panics while sign-in isn't set up.
@@ -135,7 +150,7 @@ func (i *Idp) RequireSession(next http.Handler) http.Handler {
 			session = SessionFrom(r.Context())
 		}
 		if session != nil {
-			next.ServeHTTP(w, r)
+			serveKeptPrivate(next, w, r)
 			return
 		}
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {

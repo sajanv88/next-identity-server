@@ -112,15 +112,20 @@ func readSession(idp *nextidp.Idp, c fiber.Ctx) (answered, refreshed bool, err e
 }
 
 // nextPrivate runs the rest of the chain and, when the response carries refreshed cookies, sets
-// Cache-Control: private, no-store and Vary: Cookie after it, over whatever the handler set.
-// Fiber sends nothing until the chain returns.
+// Cache-Control: private, no-store and Vary: Cookie before it and again after it, panic or not,
+// over whatever the handler set. A handler that sends early with c.End() sends its own.
 func nextPrivate(c fiber.Ctx, refreshed bool) error {
-	err := c.Next()
-	if refreshed {
-		c.Set(fiber.HeaderCacheControl, "private, no-store")
-		c.Vary(fiber.HeaderCookie)
+	if !refreshed {
+		return c.Next()
 	}
-	return err
+	keepPrivate(c)
+	defer keepPrivate(c)
+	return c.Next()
+}
+
+func keepPrivate(c fiber.Ctx) {
+	c.Set(fiber.HeaderCacheControl, "private, no-store")
+	c.Vary(fiber.HeaderCookie)
 }
 
 // RequireSession is a handler for a route (or app.Use after Middleware) that lets a signed-in

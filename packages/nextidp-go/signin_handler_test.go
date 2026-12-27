@@ -168,6 +168,23 @@ func TestSignInOnNetHTTP(t *testing.T) {
 	}
 }
 
+func TestAHandlerThatWritesNothingStillSendsARefreshPrivate(t *testing.T) {
+	w := newWebApp(t, func(a *app) http.Handler {
+		mux := http.NewServeMux()
+		mux.Handle("/auth/", a.Routes())
+		mux.HandleFunc("/silent", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+		})
+		return a.Middleware(mux)
+	})
+	w.signIn("/auth/login")
+	w.app.clock.Advance(250 * time.Second)
+	response, _ := w.do(http.MethodGet, "/silent", nil)
+	if len(response.Header.Values("Set-Cookie")) == 0 || response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("%v", response.Header)
+	}
+}
+
 func TestRoutesRefuseABigForm(t *testing.T) {
 	w := newWebApp(t, func(a *app) http.Handler { return a.Routes() })
 	response, _ := w.do(http.MethodPost, "/auth/logout", url.Values{"x": {strings.Repeat("a", nextidp.MaxSignInFormBytes)}})

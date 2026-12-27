@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/recover"
 	nextidp "github.com/sajanv88/next-identity-server/packages/nextidp-go"
 	"github.com/sajanv88/next-identity-server/packages/nextidp-go/fiberidp"
 	"github.com/sajanv88/next-identity-server/packages/nextidp-go/internal/fakeissuer"
@@ -174,6 +175,35 @@ func TestFiberSharesOneRefreshAndTheHandlerSeesIt(t *testing.T) {
 	}
 	if refreshes != 1 {
 		t.Fatalf("%d refreshes for one refresh token", refreshes)
+	}
+}
+
+func TestFiberKeepsARefreshPrivateWhenTheHandlerPanics(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	issuer.ExpiresIn = 30
+	idp, err := nextidp.New(nextidp.Config{
+		Issuer:       issuer.URL,
+		ClientID:     fakeissuer.ClientID,
+		ClientSecret: fakeissuer.ClientSecret,
+		AppURL:       appURL,
+		Secrets:      []string{testSecret},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := fiber.New()
+	app.Use(recover.New())
+	app.Use(fiberidp.Middleware(idp))
+	app.Get("/boom", func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "public, max-age=3600")
+		panic("a handler's bug")
+	})
+	b := &fiberBrowser{t: t, app: app, cookies: map[string]string{}}
+	login, _ := b.do("GET", "/auth/login", nil)
+	b.do("GET", issuer.Authorize(login.Header.Get("Location")), nil)
+	response, _ := b.do("GET", "/boom", nil)
+	if len(response.Header.Values("Set-Cookie")) == 0 || response.Header.Get("Cache-Control") != "private, no-store" {
+		t.Fatalf("%d %v", response.StatusCode, response.Header)
 	}
 }
 
