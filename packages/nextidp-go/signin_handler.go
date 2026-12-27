@@ -9,7 +9,8 @@ import (
 // Sign-in for net/http, which chi, http.ServeMux and gorilla/mux all are.
 
 // Routes answers sign-in's routes: GET <BasePath>/login, GET <BasePath>/callback, POST
-// <BasePath>/logout and POST <BasePath>/refresh. Mount it at BasePath: r.Mount("/auth",
+// <BasePath>/logout, POST <BasePath>/refresh, and with a Store POST
+// <BasePath>/backchannel-logout. Mount it at BasePath: r.Mount("/auth",
 // idp.Routes()) in chi, mux.Handle("/auth/", idp.Routes()) on a ServeMux. It reads the whole
 // path, so never put it behind http.StripPrefix. It panics while sign-in isn't set up.
 func (i *Idp) Routes() http.Handler {

@@ -82,6 +82,10 @@ type Config struct {
 	// OnError is told about every sign-in, refresh or sign-out step that failed. Default: a
 	// log line with its code.
 	OnError func(*Error)
+	// Store keeps sessions instead of their cookie, which then holds only a sealed reference:
+	// a sign-out ends every copy of the cookie, and POST <BasePath>/backchannel-logout lets
+	// the auth server end sessions. Default: none, the session is its cookie.
+	Store SessionStore
 }
 
 // PushedAuthorization says when sign-in pushes its parameters to the auth server first.
@@ -166,6 +170,7 @@ type signInSettings struct {
 	secure                bool
 	cookies               cookieNames
 	onError               func(*Error)
+	store                 SessionStore
 }
 
 type cookieNames struct {
@@ -195,6 +200,7 @@ func signInOf(config Config, clientID string, problems *[]string) *signInSetting
 		pushed:         config.PushedAuthorization,
 		sessionMaxAge:  config.SessionMaxAge,
 		onError:        config.OnError,
+		store:          config.Store,
 	}
 	u, err := url.Parse(strings.TrimSpace(config.AppURL))
 	switch {
@@ -326,6 +332,8 @@ func check(config Config) (settings, error) {
 	}
 	if strings.TrimSpace(config.AppURL) != "" {
 		s.signIn = signInOf(config, s.clientID, &problems)
+	} else if config.Store != nil {
+		problems = append(problems, "Store keeps sign-in's sessions, so it needs AppURL (IDP_APP_URL)")
 	}
 	if len(problems) > 0 {
 		return settings{}, newError(CodeMisconfigured, "nextidp is misconfigured: "+strings.Join(problems, "; ")+".")
