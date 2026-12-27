@@ -201,16 +201,21 @@ class SignIn:
             return Refreshed(to_session(stored))
         try:
             fresh = self._refresh_stored(stored)
+            set_cookies = self.backend.update(jar, loaded, fresh)
+            # A sign-out between the refresh and the write: the write mustn't bring it back.
+            if self._signed_out_since(stored.refresh_token):
+                raise _signed_out()
         except IdpError as error:
             self._report(error)
             if error.status not in _REFUSED:
                 return Refreshed(to_session(stored))
-            elsewhere = self._refreshed_elsewhere(jar, stored)
-            if elsewhere is not None:
-                return Refreshed(to_session(elsewhere.stored))
+            # Signed out: nothing another instance wrote may keep it.
+            if not self._signed_out_since(stored.refresh_token):
+                elsewhere = self._refreshed_elsewhere(jar, stored)
+                if elsewhere is not None:
+                    return Refreshed(to_session(elsewhere.stored))
             removed = self.backend.remove(jar)
             return Refreshed(None, removed, apply_set_cookies(cookie_header, removed))
-        set_cookies = self.backend.update(jar, loaded, fresh)
         return Refreshed(
             to_session(fresh), set_cookies, apply_set_cookies(cookie_header, set_cookies)
         )
@@ -417,6 +422,10 @@ class SignIn:
         jar = parse_cookies(request.header("cookie"))
         loaded = self.backend.load(jar)
         stored = loaded.stored if loaded else None
+        # Ended before the session is removed: a refresh finishing meanwhile then sees the mark.
+        revoke: list[str] = []
+        if stored is not None and stored.refresh_token:
+            revoke = [stored.refresh_token, *self._end_shared_refreshes(stored.refresh_token)]
         cleared = self.backend.remove(jar)
         if self.config.reauthenticate_after_sign_out:
             cleared += write_cookie(
@@ -428,9 +437,6 @@ class SignIn:
                 path=self.config.base_path,
             )
         home = f"{self.config.app_url}{self.config.after_sign_out}"
-        revoke: list[str] = []
-        if stored is not None and stored.refresh_token:
-            revoke = [stored.refresh_token, *self._end_shared_refreshes(stored.refresh_token)]
         discovery: Discovery | None = None
         try:
             discovery = self._discovery.get()
@@ -463,14 +469,18 @@ class SignIn:
             return self._error_redirect("refresh_failed", [])
         try:
             fresh = self._refresh_stored(loaded.stored)
+            written = self.backend.update(jar, loaded, fresh)
+            if self._signed_out_since(loaded.stored.refresh_token):
+                raise _signed_out()
         except IdpError as error:
             self._report(error)
             if error.status not in _REFUSED:
                 return self._error_redirect("refresh_failed", [])
-            if self._refreshed_elsewhere(jar, loaded.stored) is not None:
+            signed_out = self._signed_out_since(loaded.stored.refresh_token)
+            if not signed_out and self._refreshed_elsewhere(jar, loaded.stored) is not None:
                 return redirect(back, HTTPStatus.SEE_OTHER)
             return self._error_redirect("refresh_failed", self.backend.remove(jar))
-        return redirect(back, HTTPStatus.SEE_OTHER, self.backend.update(jar, loaded, fresh))
+        return redirect(back, HTTPStatus.SEE_OTHER, written)
 
     def _backchannel_logout(self, request: WebRequest) -> WebResponse:
         """The auth server ended a session (OIDC Back-Channel Logout 1.0): a POST from it, not
@@ -590,6 +600,11 @@ class SignIn:
                     self._revoke_quietly(fresh.refresh_token)
                 raise _signed_out()
             return fresh
+
+    def _signed_out_since(self, refresh_token: str | None) -> bool:
+        """Whether a sign-out ended the session this refresh token belongs to, since it was read."""
+        entry = self._refreshing.get(refresh_token) if refresh_token else None
+        return entry is not None and entry.signed_out
 
     def _prune_refreshes(self, now: float) -> None:
         """Drops what's past its 30 seconds; a refresh under way has no end yet and stays. The

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import quote
 
@@ -8,6 +9,7 @@ from nextidp._cookies import clear_cookie, read_cookie, write_cookie
 from nextidp._pkce import random_token
 from nextidp._session import parse_stored_session
 from nextidp._sync.backend import Loaded
+from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -191,6 +193,10 @@ class StoreBackend:
         return self._save(jar, random_token(), stored, int(_clock.now()))
 
     def update(self, jar: Mapping[str, str], loaded: Loaded, stored: StoredSession) -> list[str]:
+        # Only a session that's still kept: one removed meanwhile (a sign-out) isn't written back.
+        if loaded.id is not None and self._store.get(self._session_key(loaded.id)) is None:
+            message = "The session ended while it was refreshed."
+            raise IdpError("refresh_failed", message, status=HTTPStatus.UNAUTHORIZED)
         return self._save(
             jar,
             loaded.id or random_token(),
