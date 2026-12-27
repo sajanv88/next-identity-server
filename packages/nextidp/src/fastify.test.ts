@@ -104,7 +104,6 @@ describe("Fastify, signing in", () => {
     app.get("/dashboard", { onRequest: auth.requireSession() }, async (request, reply) => {
       // The route's own cookie: a refreshed session's must go out beside it.
       reply.header("set-cookie", "theme=dark; Path=/");
-      // A route's own cache policy, which a refreshed session's response must override.
       reply.header("cache-control", "public, max-age=3600");
       const session = auth.sessionOf(request);
       return { user: session?.user.id, accessToken: session?.accessToken };
@@ -162,6 +161,22 @@ describe("Fastify, signing in", () => {
     expect((await visit(base, browser, "/v1/me")).status).toBe(302);
     await signIn(base, browser, "/v1/me");
     expect(await (await visit(base, browser, "/v1/me")).json()).toEqual({ user: "user-1" });
+  });
+
+  it("keeps a refreshed response private with requireSession alone, without the plugin", async () => {
+    issuer.settings.accessTokenLifetime = 30;
+    const plain = Fastify();
+    plain.get("/me", { onRequest: auth.requireSession() }, async () => ({ ok: true }));
+    const at = await plain.listen({ port: 0, host: "127.0.0.1" });
+    try {
+      const browser = new Browser();
+      await signIn(base, browser, "/");
+      const page = await visit(at, browser, "/me");
+      expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
+      expect(page.headers.get("cache-control")).toBe("private, no-store");
+    } finally {
+      await plain.close();
+    }
   });
 
   it("refreshes an access token about to expire, its cookie beside the route's own", async () => {

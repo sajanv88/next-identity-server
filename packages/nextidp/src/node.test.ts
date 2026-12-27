@@ -90,6 +90,8 @@ async function signIn(base: string, browser: Browser, returnTo: string) {
   return visit(base, browser, `/auth/callback?${new URLSearchParams({ code, state })}`);
 }
 
+const headObject = { "Cache-Control": "public, max-age=3600", "X-Kept": "yes" };
+
 describe("Express", () => {
   const auth = expressIdp(settings);
   let server: Server;
@@ -105,12 +107,19 @@ describe("Express", () => {
     });
     app.get("/dashboard", auth.requireSession(), (req, res) => {
       const session = auth.sessionOf(req);
-      // A route's own cache policy, which a refreshed session's response must override.
       res.set("cache-control", "public, max-age=3600");
       res.json({ user: session?.user.id, accessToken: session?.accessToken });
     });
     app.post("/save", auth.requireSession(), (_req, res) => {
       res.json({ saved: true });
+    });
+    app.get("/head-object", (_req, res) => {
+      res.writeHead(200, headObject).end("object");
+    });
+    app.get("/head-list", (_req, res) => {
+      res
+        .writeHead(200, "OK", ["Cache-Control", "public, max-age=3600", "X-Kept", "yes"])
+        .end("list");
     });
     app.use((error: unknown, _req: ExpressRequest, res: ExpressResponse, _next: NextFunction) => {
       failures.push(error);
@@ -155,7 +164,6 @@ describe("Express", () => {
 
     const page = await visit(base, browser, "/dashboard");
     expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
-    // A response with the person's session in it: no shared cache may keep it.
     expect(page.headers.get("cache-control")).toBe("private, no-store");
     expect(page.headers.get("vary")).toContain("Cookie");
     const { accessToken } = (await page.json()) as { accessToken: string };
@@ -163,6 +171,19 @@ describe("Express", () => {
     expect(issuer.calls("/token").length).toBe(refreshes + 1);
     // The browser now holds the refreshed session.
     expect((await auth.getSession(browser.header))?.accessToken).toBe(accessToken);
+  });
+
+  it("keeps a refreshed response private whatever writeHead is handed, and leaves its headers alone", async () => {
+    issuer.settings.accessTokenLifetime = 30; // inside the minute's leeway: every visit refreshes
+    for (const path of ["/head-object", "/head-list"]) {
+      const browser = new Browser();
+      await signIn(base, browser, "/");
+      const page = await visit(base, browser, path);
+      expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
+      expect(page.headers.get("cache-control")).toBe("private, no-store");
+      expect(page.headers.get("x-kept")).toBe("yes");
+    }
+    expect(headObject).toEqual({ "Cache-Control": "public, max-age=3600", "X-Kept": "yes" });
   });
 
   it("signs out with the form, through a body parser that read it first", async () => {

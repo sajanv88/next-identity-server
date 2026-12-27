@@ -206,7 +206,6 @@ describe("an opaque token, by introspection", () => {
     expect((await refusal(introspecting().verifyAccessToken(elsewhere))).message).toMatch(
       /another API/,
     );
-    // RFC 7519: a string aud is one audience, so this API inside a longer one isn't named.
     const joined = issuer.opaqueToken({ aud: `${API_URL} https://other-api.example.test` });
     expect((await refusal(introspecting().verifyAccessToken(joined))).message).toMatch(
       /another API/,

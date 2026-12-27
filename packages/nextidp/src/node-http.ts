@@ -97,27 +97,45 @@ export function appendSetCookies(res: ServerResponse, cookies: readonly string[]
   res.setHeader("set-cookie", [...list, ...cookies]);
 }
 
-/**
- * Marks a response that carries a refreshed session's cookies: no shared cache may keep it, or
- * another visitor would be handed this person's session.
- */
+/** For a response carrying a refreshed session's cookies: no shared cache may keep it. */
 export function markPrivate(res: ServerResponse): void {
   keepPrivate(res);
   if (forcedPrivate.has(res)) return;
   forcedPrivate.add(res);
-  // Again as the head is written, after whatever the route set: its cache policy can't win.
+  // writeHead's own headers win over setHeader's, so they're applied here, without Cache-Control.
   const writeHead = res.writeHead as (...args: unknown[]) => ServerResponse;
-  res.writeHead = function (this: ServerResponse, ...args: unknown[]) {
-    for (const arg of args.slice(1)) {
-      if (arg && typeof arg === "object" && !Array.isArray(arg)) {
-        for (const name of Object.keys(arg)) {
-          if (name.toLowerCase() === "cache-control") delete (arg as Record<string, unknown>)[name];
-        }
-      }
-    }
+  res.writeHead = function (this: ServerResponse, statusCode: number, ...rest: unknown[]) {
+    const reason = typeof rest[0] === "string" ? rest[0] : undefined;
+    applyHeaders(this, reason === undefined ? rest[0] : rest[1]);
     keepPrivate(this);
-    return writeHead.apply(this, args);
+    return reason === undefined
+      ? writeHead.call(this, statusCode)
+      : writeHead.call(this, statusCode, reason);
   } as ServerResponse["writeHead"];
+}
+
+function applyHeaders(res: ServerResponse, headers: unknown): void {
+  const pairs: [string, unknown][] = [];
+  if (Array.isArray(headers)) {
+    if (headers.every((item) => Array.isArray(item))) {
+      for (const [name, value] of headers as unknown[][]) pairs.push([String(name), value]);
+    } else {
+      for (let at = 0; at + 1 < headers.length; at += 2)
+        pairs.push([String(headers[at]), headers[at + 1]]);
+    }
+  } else if (headers && typeof headers === "object") {
+    pairs.push(...Object.entries(headers));
+  }
+  const grouped = new Map<string, { name: string; values: string[] }>();
+  for (const [name, value] of pairs) {
+    if (value === undefined || name.toLowerCase() === "cache-control") continue;
+    const entry = grouped.get(name.toLowerCase()) ?? { name, values: [] };
+    entry.values.push(...(Array.isArray(value) ? value.map(String) : [String(value)]));
+    grouped.set(name.toLowerCase(), entry);
+  }
+  for (const { name, values } of grouped.values()) {
+    res.setHeader(name, values.length === 1 ? (values[0] ?? "") : values);
+  }
 }
 
 const forcedPrivate = new WeakSet<ServerResponse>();

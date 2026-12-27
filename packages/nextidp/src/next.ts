@@ -190,7 +190,6 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): NextIdp {
         }
         for (const cookie of setCookies) response.headers.append("set-cookie", cookie);
         if (setCookies.length > 0) {
-          // No shared cache may keep a response with this person's session in it.
           response.headers.set("cache-control", "private, no-store");
           response.headers.append("vary", "Cookie");
         }

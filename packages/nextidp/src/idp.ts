@@ -258,17 +258,13 @@ type State = Shared & {
   refreshing: Map<string, SharedRefresh>;
 };
 
-/** A refresh shared by the requests carrying one refresh token. */
 type SharedRefresh = {
   result: Promise<StoredSession>;
   until: number;
-  /** The session it brought, once it did. */
   settled?: StoredSession;
-  /** Set by a sign-out: the refresh answers with a refusal, and what it brought is revoked. */
   signedOut?: boolean;
 };
 
-/** What a refresh answers once its session signed out: a refusal, so it ends wherever it's sent. */
 const signedOutError = () =>
   new IdpError("refresh_failed", "The session was signed out.", { status: 401 });
 
@@ -546,7 +542,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     pruneRefreshes(s, now);
     const shared = s.refreshing.get(refreshToken);
     if (shared) return shared.result;
-    // No end while it runs: a slow refresh stays findable, by later requests and by a sign-out.
     const entry: SharedRefresh = {
       result: Promise.resolve(stored),
       until: Number.POSITIVE_INFINITY,
@@ -572,8 +567,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     })();
     entry.result = refreshed.then(
       (fresh) => {
-        // Checked as the refresh lands, in the same turn: a sign-out marks the entry either
-        // before this (and it's refused) or after (and sees the token it brought).
         entry.until = Date.now() + REFRESH_SHARE_MS;
         if (entry.signedOut) {
           if (fresh.refreshToken) void revokeLater(s, fresh.refreshToken);
@@ -595,7 +588,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     return entry.result;
   };
 
-  /** Whether a sign-out ended the session this refresh token belongs to, since it was read. */
   const signedOutSince = (s: State, refreshToken: string | undefined) =>
     refreshToken !== undefined && s.refreshing.get(refreshToken)?.signedOut === true;
 
@@ -612,11 +604,8 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
   };
 
   /**
-   * Ends what refresh sharing keeps for a session that signs out with refreshToken. Every
-   * refresh linked to it, before or after, is refused until it would have been dropped anyway,
-   * the signing-out token included, so an old cookie can't refresh its way back in, even before
-   * the revocations reach the auth server; a refresh still under way is marked, and refuses
-   * when it lands. Returns the chain's other refresh tokens, to revoke as well.
+   * At sign-out: refuses every shared refresh linked to refreshToken, and returns the chain's
+   * other refresh tokens, to revoke as well.
    */
   const endSharedRefreshes = (s: State, refreshToken: string): string[] => {
     const now = Date.now();
@@ -760,8 +749,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const sealed = await s.sealer.seal(flow, FLOW_PURPOSE, FLOW_MAX_AGE);
     return redirect(authorize.toString(), 302, [
       // Lax: the cookie comes back on the top-level redirect from the auth server.
-      // Against the request's cookies, so a flow cookie an earlier sign-in left is replaced,
-      // chunks and all, and never read in place of this one.
       ...writeCookie(parseCookies(request.headers.get("cookie")), s.config.cookies.flow, sealed, {
         secure: s.config.secure,
         maxAge: FLOW_MAX_AGE,
@@ -824,7 +811,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       choice === "true" ? true : choice === "false" ? false : s.config.signOutOfIdp;
     const jar = parseCookies(request.headers.get("cookie"));
     const stored = (await s.backend.load(jar))?.stored;
-    // Ended before the session is removed: a refresh finishing meanwhile then sees the mark.
+    // Before the remove, so a refresh finishing meanwhile sees the mark.
     const revoke = stored?.refreshToken
       ? [stored.refreshToken, ...endSharedRefreshes(s, stored.refreshToken)]
       : [];
@@ -987,7 +974,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       try {
         const next = await refreshStored(s, stored);
         const setCookies = await s.backend.update(jar, loaded, next);
-        // A sign-out between the refresh and the write: the write mustn't bring it back.
         if (signedOutSince(s, stored.refreshToken)) throw signedOutError();
         return {
           session: toSession(next),
@@ -997,7 +983,6 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       } catch (error) {
         const idpError = fail(error);
         if (!refusedForGood(idpError)) return unchanged(toSession(stored));
-        // Signed out: nothing another instance wrote may keep it.
         const elsewhere = signedOutSince(s, stored.refreshToken)
           ? undefined
           : await refreshedElsewhere(s, jar, stored);

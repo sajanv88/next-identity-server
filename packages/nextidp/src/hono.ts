@@ -58,7 +58,6 @@ export type HonoIdp = Idp & {
  */
 function putCookies(c: Context, cookies: readonly string[]): void {
   if (cookies.length === 0) return;
-  // No shared cache may keep a response with this person's session in it.
   const add = (headers: Headers) => {
     for (const cookie of cookies) headers.append("set-cookie", cookie);
     headers.set("cache-control", "private, no-store");

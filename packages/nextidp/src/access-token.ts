@@ -64,7 +64,7 @@ function list(value: unknown): string[] {
     : [];
 }
 
-/** `aud` as RFC 7519 has it: a string is one audience, spaces and all. */
+/** RFC 7519: a string `aud` is one audience. */
 function audienceOf(value: unknown): string[] {
   return typeof value === "string" ? [value] : list(value);
 }
