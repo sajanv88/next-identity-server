@@ -339,6 +339,8 @@ go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 The tests run against a fake auth server (`internal/fakeissuer`), real chi, Fiber, gRPC and MCP servers, tokens signed by `jose`, the npm package's library (`testdata/jose_vectors.json`), and cookies it sealed (`testdata/sealed_vectors.json`, the same file as the Python package's).
 
+`apps/example-go` is a chi app and a Fiber app on this package, to sign in to and out of against a local auth server; its README says how to run them.
+
 Releases are tagged `packages/nextidp-go/vX.Y.Z`: Go requires the tag to start with the module's directory.
 
 ## License
