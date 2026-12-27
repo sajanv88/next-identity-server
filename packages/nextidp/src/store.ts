@@ -157,7 +157,7 @@ export function storeBackend(store: SessionStore, settings: Settings): SessionBa
       const stored = parseStoredSession(payload);
       const createdAt = typeof payload?.createdAt === "number" ? payload.createdAt : 0;
       if (!stored) return undefined;
-      if (await ended(stored, createdAt)) {
+      if ((await store.get(endedKey(id))) || (await ended(stored, createdAt))) {
         await store.delete(sessionKey(id));
         return undefined;
       }

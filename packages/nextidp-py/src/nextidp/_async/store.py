@@ -184,7 +184,8 @@ class StoreBackend:
             return None
         created = payload.get("createdAt")
         created_at = int(created) if isinstance(created, int | float) else 0
-        if await self._ended(stored, created_at):
+        signed_out = await self._store.get(self._ended_key(session_id)) is not None
+        if signed_out or await self._ended(stored, created_at):
             await self._store.delete(self._session_key(session_id))
             return None
         return Loaded(stored, session_id, created_at)

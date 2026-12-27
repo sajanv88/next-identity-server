@@ -146,6 +146,19 @@ describe("sessions in a store", () => {
     expect((await auth.getSession(browser.header))?.accessToken).toBe(session?.accessToken);
   });
 
+  it("aren't read back after sign-out, even if the record reappears", async () => {
+    const { store, values, sessions } = visibleStore();
+    const auth = client({ store });
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const [key] = sessions();
+    const record = values.get(key ?? "") ?? "";
+    const old = browser.header;
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    await store.set(key ?? "", record, 600);
+    expect(await auth.getSession(old)).toBeNull();
+  });
+
   it("aren't written back by a refresh whose write lands just after another instance signed out", async () => {
     const inner = visibleStore();
     let hold: Promise<void> | undefined;

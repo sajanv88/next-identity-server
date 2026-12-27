@@ -118,6 +118,20 @@ class TestSessionsInAStore:
         assert refreshed.session is not None
         assert await second.get_session(header) is not None
 
+    async def test_arent_read_back_after_sign_out_even_if_the_record_reappears(
+        self, issuer: FakeIssuer
+    ) -> None:
+        store = MemoryStore()
+        idp, browser = app(store), Browser()
+        await sign_in(idp, issuer, browser)
+        (key,) = [key for key in store._values if ":session:" in key]
+        record = await store.get(key)
+        assert record is not None
+        old = browser.header
+        await idp.handle(browser.post(f"{APP_URL}/auth/logout"))
+        await store.set(key, record, 600)
+        assert await idp.get_session(old) is None
+
     async def test_arent_written_back_by_a_write_landing_just_after_another_instance_signed_out(
         self, issuer: FakeIssuer, clock: Clock
     ) -> None:
