@@ -255,8 +255,18 @@ type State = Shared & {
   /** Where sessions are kept: their cookie, or the store. */
   backend: SessionBackend;
   /** Refreshes in progress or just done, by refresh token: see refreshStored. */
-  refreshing: Map<string, { result: Promise<StoredSession>; until: number }>;
+  refreshing: Map<string, SharedRefresh>;
 };
+
+type SharedRefresh = {
+  result: Promise<StoredSession>;
+  until: number;
+  settled?: StoredSession;
+  signedOut?: boolean;
+};
+
+const signedOutError = () =>
+  new IdpError("refresh_failed", "The session was signed out.", { status: 401 });
 
 type ApiState = Shared & {
   config: ApiConfig;
@@ -529,10 +539,14 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       return Promise.reject(new IdpError("refresh_failed", "There's no refresh token."));
     }
     const now = Date.now();
-    for (const [key, entry] of s.refreshing) if (entry.until <= now) s.refreshing.delete(key);
+    pruneRefreshes(s, now);
     const shared = s.refreshing.get(refreshToken);
     if (shared) return shared.result;
-    const result = (async () => {
+    const entry: SharedRefresh = {
+      result: Promise.resolve(stored),
+      until: Number.POSITIVE_INFINITY,
+    };
+    const refreshed = (async () => {
       const discovery = await s.discovery();
       const tokens = await refreshTokens(s.http, discovery, s.client, {
         refreshToken,
@@ -551,9 +565,76 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       }
       return storedFrom(tokens, claims, stored, profile);
     })();
-    s.refreshing.set(refreshToken, { result, until: now + REFRESH_SHARE_MS });
-    result.catch(() => s.refreshing.delete(refreshToken));
-    return result;
+    entry.result = refreshed.then(
+      (fresh) => {
+        entry.until = Date.now() + REFRESH_SHARE_MS;
+        if (entry.signedOut) {
+          if (fresh.refreshToken) void revokeLater(s, fresh.refreshToken);
+          throw signedOutError();
+        }
+        entry.settled = fresh;
+        return fresh;
+      },
+      (error: unknown) => {
+        entry.until = Date.now() + REFRESH_SHARE_MS;
+        throw entry.signedOut ? signedOutError() : error;
+      },
+    );
+    s.refreshing.set(refreshToken, entry);
+    entry.result.catch(() => {
+      if (!entry.signedOut && s.refreshing.get(refreshToken) === entry)
+        s.refreshing.delete(refreshToken);
+    });
+    return entry.result;
+  };
+
+  const signedOutSince = (s: State, refreshToken: string | undefined) =>
+    refreshToken !== undefined && s.refreshing.get(refreshToken)?.signedOut === true;
+
+  const pruneRefreshes = (s: State, now: number) => {
+    for (const [key, entry] of s.refreshing) if (entry.until <= now) s.refreshing.delete(key);
+  };
+
+  const revokeLater = async (s: State, refreshToken: string) => {
+    try {
+      await revokeRefreshToken(s.http, await s.discovery(), s.client, refreshToken);
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  /**
+   * At sign-out: refuses every shared refresh linked to refreshToken, and returns the chain's
+   * other refresh tokens, to revoke as well.
+   */
+  const endSharedRefreshes = (s: State, refreshToken: string): string[] => {
+    const now = Date.now();
+    pruneRefreshes(s, now);
+    const chain = new Set([refreshToken]);
+    for (let grown = true; grown; ) {
+      grown = false;
+      for (const [key, entry] of s.refreshing) {
+        const next = entry.settled?.refreshToken;
+        if (!chain.has(key) && !(next && chain.has(next))) continue;
+        for (const linked of [key, next]) {
+          if (linked && !chain.has(linked)) {
+            chain.add(linked);
+            grown = true;
+          }
+        }
+      }
+    }
+    for (const linked of chain) {
+      const entry = s.refreshing.get(linked);
+      if (entry && !entry.settled && !entry.signedOut) {
+        entry.signedOut = true;
+        continue;
+      }
+      const refusal = Promise.reject(signedOutError());
+      refusal.catch(() => {});
+      s.refreshing.set(linked, { result: refusal, until: now + REFRESH_SHARE_MS, signedOut: true });
+    }
+    return [...chain].filter((linked) => linked !== refreshToken);
   };
 
   /** A refusal (400, 401) ends the session; a network error or a 5xx keeps it for later. */
@@ -668,7 +749,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const sealed = await s.sealer.seal(flow, FLOW_PURPOSE, FLOW_MAX_AGE);
     return redirect(authorize.toString(), 302, [
       // Lax: the cookie comes back on the top-level redirect from the auth server.
-      ...writeCookie(new Map(), s.config.cookies.flow, sealed, {
+      ...writeCookie(parseCookies(request.headers.get("cookie")), s.config.cookies.flow, sealed, {
         secure: s.config.secure,
         maxAge: FLOW_MAX_AGE,
       }),
@@ -730,6 +811,10 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       choice === "true" ? true : choice === "false" ? false : s.config.signOutOfIdp;
     const jar = parseCookies(request.headers.get("cookie"));
     const stored = (await s.backend.load(jar))?.stored;
+    // Before the remove, so a refresh finishing meanwhile sees the mark.
+    const revoke = stored?.refreshToken
+      ? [stored.refreshToken, ...endSharedRefreshes(s, stored.refreshToken)]
+      : [];
     const cleared = [
       ...(await s.backend.remove(jar)),
       // The next sign-in asks for the password again (reauthenticateAfterSignOut).
@@ -749,8 +834,8 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     } catch (error) {
       fail(error);
     }
-    if (discovery && stored?.refreshToken) {
-      await revokeRefreshToken(s.http, discovery, s.client, stored.refreshToken);
+    if (discovery) {
+      for (const token of revoke) await revokeRefreshToken(s.http, discovery, s.client, token);
     }
     if (signOutOfIdp && stored?.idToken && discovery?.end_session_endpoint) {
       // RP-initiated logout: the ID token names the session there and proves the request is
@@ -776,11 +861,18 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     if (!loaded?.stored.refreshToken) return errorRedirect(s, "refresh_failed", []);
     try {
       const next = await refreshStored(s, loaded.stored);
-      return redirect(back, 303, await s.backend.update(jar, loaded, next));
+      const written = await s.backend.update(jar, loaded, next);
+      if (signedOutSince(s, loaded.stored.refreshToken)) throw signedOutError();
+      return redirect(back, 303, written);
     } catch (error) {
       const idpError = fail(error);
       if (!refusedForGood(idpError)) return errorRedirect(s, "refresh_failed", []);
-      if (await refreshedElsewhere(s, jar, loaded.stored)) return redirect(back, 303);
+      if (
+        !signedOutSince(s, loaded.stored.refreshToken) &&
+        (await refreshedElsewhere(s, jar, loaded.stored))
+      ) {
+        return redirect(back, 303);
+      }
       return errorRedirect(s, "refresh_failed", await s.backend.remove(jar));
     }
   }
@@ -882,6 +974,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       try {
         const next = await refreshStored(s, stored);
         const setCookies = await s.backend.update(jar, loaded, next);
+        if (signedOutSince(s, stored.refreshToken)) throw signedOutError();
         return {
           session: toSession(next),
           setCookies,
@@ -890,7 +983,9 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       } catch (error) {
         const idpError = fail(error);
         if (!refusedForGood(idpError)) return unchanged(toSession(stored));
-        const elsewhere = await refreshedElsewhere(s, jar, stored);
+        const elsewhere = signedOutSince(s, stored.refreshToken)
+          ? undefined
+          : await refreshedElsewhere(s, jar, stored);
         if (elsewhere) return unchanged(toSession(elsewhere.stored));
         const setCookies = await s.backend.remove(jar);
         return { session: null, setCookies, cookieHeader: applySetCookies(header, setCookies) };

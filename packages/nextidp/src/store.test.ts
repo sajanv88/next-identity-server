@@ -146,6 +146,70 @@ describe("sessions in a store", () => {
     expect((await auth.getSession(browser.header))?.accessToken).toBe(session?.accessToken);
   });
 
+  it("aren't read back after sign-out, even if the record reappears", async () => {
+    const { store, values, sessions } = visibleStore();
+    const auth = client({ store });
+    const browser = new Browser();
+    await signIn(auth, browser);
+    const [key] = sessions();
+    const record = values.get(key ?? "") ?? "";
+    const old = browser.header;
+    await auth.handler(browser.post(`${APP_URL}/auth/logout`));
+    await store.set(key ?? "", record, 600);
+    expect(await auth.getSession(old)).toBeNull();
+  });
+
+  it("aren't written back by a refresh whose write lands just after another instance signed out", async () => {
+    const inner = visibleStore();
+    let hold: Promise<void> | undefined;
+    let release: () => void = () => {};
+    const store: SessionStore = {
+      get: (key) => inner.store.get(key),
+      delete: (key) => inner.store.delete(key),
+      async set(key, value, ttl) {
+        if (hold && key.includes(":session:")) await hold;
+        await inner.store.set(key, value, ttl);
+      },
+    };
+    const first = client({ store });
+    const second = client({ store });
+    const browser = new Browser();
+    await signIn(first, browser);
+    hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reading = first.refreshIfNeeded(browser.header, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    hold = undefined;
+    await second.handler(browser.post(`${APP_URL}/auth/logout`));
+    release();
+    expect((await reading).session).toBeNull();
+    expect(inner.sessions()).toEqual([]);
+  });
+
+  it("aren't written back by a refresh that lands after another instance signed out", async () => {
+    const { store, sessions } = visibleStore();
+    const first = client({ store });
+    const second = client({ store });
+    const browser = new Browser();
+    await signIn(first, browser);
+    let land: () => void = () => {};
+    const landed = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await issuer.fetch(input, init);
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+      return response;
+    });
+    const reading = first.refreshIfNeeded(browser.header, { leeway: 3600 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await second.handler(browser.post(`${APP_URL}/auth/logout`));
+    land();
+    expect((await reading).session).toBeNull();
+    expect(sessions()).toEqual([]);
+  });
+
   it("stay signed in when another instance refreshed first and the token was rotated", async () => {
     issuer.settings.accessTokenLifetime = 30;
     const shared = memoryStore();

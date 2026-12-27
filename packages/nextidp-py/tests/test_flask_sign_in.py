@@ -75,6 +75,8 @@ def test_refreshes_a_session_about_to_expire(
     clock.advance(560)
     response = client.get("/cookie", base_url=APP_URL)
     assert any("__Host-nextidp.session=" in c for c in response.headers.getlist("Set-Cookie"))
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert "Cookie" in response.headers["Vary"]
     grants = [form_of(call)["grant_type"] for call in issuer.calls("token")]
     assert grants.count("refresh_token") == 1
     assert client.get("/me", base_url=APP_URL).json == {"name": "Pat"}

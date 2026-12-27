@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import quote
 
@@ -8,6 +9,7 @@ from nextidp._async.backend import Loaded
 from nextidp._cookies import clear_cookie, read_cookie, write_cookie
 from nextidp._pkce import random_token
 from nextidp._session import parse_stored_session
+from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -132,6 +134,9 @@ class StoreBackend:
     def _session_key(self, session_id: str) -> str:
         return f"{self._prefix}:session:{session_id}"
 
+    def _ended_key(self, session_id: str) -> str:
+        return f"{self._prefix}:ended-session:{session_id}"
+
     def _sid_key(self, sid: str) -> str:
         return f"{self._prefix}:ended-sid:{_component(sid)}"
 
@@ -179,7 +184,8 @@ class StoreBackend:
             return None
         created = payload.get("createdAt")
         created_at = int(created) if isinstance(created, int | float) else 0
-        if await self._ended(stored, created_at):
+        signed_out = await self._store.get(self._ended_key(session_id)) is not None
+        if signed_out or await self._ended(stored, created_at):
             await self._store.delete(self._session_key(session_id))
             return None
         return Loaded(stored, session_id, created_at)
@@ -193,16 +199,26 @@ class StoreBackend:
     async def update(
         self, jar: Mapping[str, str], loaded: Loaded, stored: StoredSession
     ) -> list[str]:
-        return await self._save(
-            jar,
-            loaded.id or random_token(),
-            stored,
-            loaded.created_at if loaded.created_at is not None else int(_clock.now()),
+        ended = IdpError(
+            "refresh_failed",
+            "The session ended while it was refreshed.",
+            status=HTTPStatus.UNAUTHORIZED,
         )
+        if loaded.id is not None and await self._store.get(self._session_key(loaded.id)) is None:
+            raise ended
+        session_id = loaded.id or random_token()
+        created_at = loaded.created_at if loaded.created_at is not None else int(_clock.now())
+        written = await self._save(jar, session_id, stored, created_at)
+        # remove() marks the id before deleting: either it deletes this write, or the mark is seen.
+        if await self._store.get(self._ended_key(session_id)) is not None:
+            await self._store.delete(self._session_key(session_id))
+            raise ended
+        return written
 
     async def remove(self, jar: Mapping[str, str]) -> list[str]:
         session_id = self._referenced(jar)
         if session_id is not None:
+            await self._store.set(self._ended_key(session_id), "1", self._max_age)
             await self._store.delete(self._session_key(session_id))
         return clear_cookie(jar, self._cookie, secure=self._secure)
 
