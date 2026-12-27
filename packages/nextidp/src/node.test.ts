@@ -153,6 +153,9 @@ describe("Express", () => {
 
     const page = await visit(base, browser, "/dashboard");
     expect(page.headers.getSetCookie().join()).toContain("nextidp.session");
+    // A response with the person's session in it: no shared cache may keep it.
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
+    expect(page.headers.get("vary")).toContain("Cookie");
     const { accessToken } = (await page.json()) as { accessToken: string };
     expect(accessToken).not.toBe(before?.accessToken);
     expect(issuer.calls("/token").length).toBe(refreshes + 1);

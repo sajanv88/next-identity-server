@@ -105,6 +105,12 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
       const { session, setCookies, cookieHeader } = await core.refreshIfNeeded(cookie);
       // Through the reply, so they're added to the cookies the route sets, not replaced by them.
       for (const setCookie of setCookies) reply.header("set-cookie", setCookie);
+      if (setCookies.length > 0) {
+        // No shared cache may keep a response with this person's session in it.
+        const vary = reply.getHeader("vary");
+        reply.header("cache-control", "private, no-store");
+        reply.header("vary", vary === undefined ? "Cookie" : `${String(vary)}, Cookie`);
+      }
       // Whatever reads the cookies later in this request sees the new ones.
       if (cookieHeader !== undefined) request.raw.headers.cookie = cookieHeader;
       return session;

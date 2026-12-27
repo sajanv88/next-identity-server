@@ -255,8 +255,22 @@ type State = Shared & {
   /** Where sessions are kept: their cookie, or the store. */
   backend: SessionBackend;
   /** Refreshes in progress or just done, by refresh token: see refreshStored. */
-  refreshing: Map<string, { result: Promise<StoredSession>; until: number }>;
+  refreshing: Map<string, SharedRefresh>;
 };
+
+/** A refresh shared by the requests carrying one refresh token. */
+type SharedRefresh = {
+  result: Promise<StoredSession>;
+  until: number;
+  /** The session it brought, once it did. */
+  settled?: StoredSession;
+  /** Set by a sign-out: the refresh answers with a refusal, and what it brought is revoked. */
+  signedOut?: boolean;
+};
+
+/** What a refresh answers once its session signed out: a refusal, so it ends wherever it's sent. */
+const signedOutError = () =>
+  new IdpError("refresh_failed", "The session was signed out.", { status: 401 });
 
 type ApiState = Shared & {
   config: ApiConfig;
@@ -529,10 +543,11 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       return Promise.reject(new IdpError("refresh_failed", "There's no refresh token."));
     }
     const now = Date.now();
-    for (const [key, entry] of s.refreshing) if (entry.until <= now) s.refreshing.delete(key);
+    pruneRefreshes(s, now);
     const shared = s.refreshing.get(refreshToken);
     if (shared) return shared.result;
-    const result = (async () => {
+    const entry: SharedRefresh = { result: Promise.resolve(stored), until: now + REFRESH_SHARE_MS };
+    const refreshed = (async () => {
       const discovery = await s.discovery();
       const tokens = await refreshTokens(s.http, discovery, s.client, {
         refreshToken,
@@ -551,9 +566,71 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
       }
       return storedFrom(tokens, claims, stored, profile);
     })();
-    s.refreshing.set(refreshToken, { result, until: now + REFRESH_SHARE_MS });
-    result.catch(() => s.refreshing.delete(refreshToken));
-    return result;
+    entry.result = refreshed.then((fresh) => {
+      // Checked as the refresh lands, in the same turn: a sign-out marks the entry either
+      // before this (and it's refused) or after (and sees the token it brought).
+      if (entry.signedOut) {
+        if (fresh.refreshToken) void revokeLater(s, fresh.refreshToken);
+        throw signedOutError();
+      }
+      entry.settled = fresh;
+      return fresh;
+    });
+    s.refreshing.set(refreshToken, entry);
+    entry.result.catch(() => {
+      if (!entry.signedOut && s.refreshing.get(refreshToken) === entry)
+        s.refreshing.delete(refreshToken);
+    });
+    return entry.result;
+  };
+
+  const pruneRefreshes = (s: State, now: number) => {
+    for (const [key, entry] of s.refreshing) if (entry.until <= now) s.refreshing.delete(key);
+  };
+
+  const revokeLater = async (s: State, refreshToken: string) => {
+    try {
+      await revokeRefreshToken(s.http, await s.discovery(), s.client, refreshToken);
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  /**
+   * Ends what refresh sharing keeps for a session that signs out with refreshToken. Every
+   * refresh linked to it, before or after, is refused until it would have been dropped anyway,
+   * the signing-out token included, so an old cookie can't refresh its way back in, even before
+   * the revocations reach the auth server; a refresh still under way is marked, and refuses
+   * when it lands. Returns the chain's other refresh tokens, to revoke as well.
+   */
+  const endSharedRefreshes = (s: State, refreshToken: string): string[] => {
+    const now = Date.now();
+    pruneRefreshes(s, now);
+    const chain = new Set([refreshToken]);
+    for (let grown = true; grown; ) {
+      grown = false;
+      for (const [key, entry] of s.refreshing) {
+        const next = entry.settled?.refreshToken;
+        if (!chain.has(key) && !(next && chain.has(next))) continue;
+        for (const linked of [key, next]) {
+          if (linked && !chain.has(linked)) {
+            chain.add(linked);
+            grown = true;
+          }
+        }
+      }
+    }
+    for (const linked of chain) {
+      const entry = s.refreshing.get(linked);
+      if (entry && !entry.settled && !entry.signedOut) {
+        entry.signedOut = true;
+        continue;
+      }
+      const refusal = Promise.reject(signedOutError());
+      refusal.catch(() => {});
+      s.refreshing.set(linked, { result: refusal, until: now + REFRESH_SHARE_MS, signedOut: true });
+    }
+    return [...chain].filter((linked) => linked !== refreshToken);
   };
 
   /** A refusal (400, 401) ends the session; a network error or a 5xx keeps it for later. */
@@ -668,7 +745,9 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const sealed = await s.sealer.seal(flow, FLOW_PURPOSE, FLOW_MAX_AGE);
     return redirect(authorize.toString(), 302, [
       // Lax: the cookie comes back on the top-level redirect from the auth server.
-      ...writeCookie(new Map(), s.config.cookies.flow, sealed, {
+      // Against the request's cookies, so a flow cookie an earlier sign-in left is replaced,
+      // chunks and all, and never read in place of this one.
+      ...writeCookie(parseCookies(request.headers.get("cookie")), s.config.cookies.flow, sealed, {
         secure: s.config.secure,
         maxAge: FLOW_MAX_AGE,
       }),
@@ -742,6 +821,9 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
         : []),
     ];
     const home = new URL(s.config.afterSignOut, s.config.appUrl).toString();
+    const revoke = stored?.refreshToken
+      ? [stored.refreshToken, ...endSharedRefreshes(s, stored.refreshToken)]
+      : [];
 
     let discovery: Discovery | undefined;
     try {
@@ -749,8 +831,8 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     } catch (error) {
       fail(error);
     }
-    if (discovery && stored?.refreshToken) {
-      await revokeRefreshToken(s.http, discovery, s.client, stored.refreshToken);
+    if (discovery) {
+      for (const token of revoke) await revokeRefreshToken(s.http, discovery, s.client, token);
     }
     if (signOutOfIdp && stored?.idToken && discovery?.end_session_endpoint) {
       // RP-initiated logout: the ID token names the session there and proves the request is

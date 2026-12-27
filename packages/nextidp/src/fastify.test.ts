@@ -172,6 +172,8 @@ describe("Fastify, signing in", () => {
     const page = await visit(base, browser, "/dashboard");
     const cookies = page.headers.getSetCookie().join();
     expect(cookies).toContain("nextidp.session");
+    expect(page.headers.get("cache-control")).toBe("private, no-store");
+    expect(page.headers.get("vary")).toContain("Cookie");
     expect(cookies).toContain("theme=dark");
     const { accessToken } = (await page.json()) as { accessToken: string };
     expect(accessToken).not.toBe(before?.accessToken);

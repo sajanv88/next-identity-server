@@ -97,6 +97,16 @@ export function appendSetCookies(res: ServerResponse, cookies: readonly string[]
   res.setHeader("set-cookie", [...list, ...cookies]);
 }
 
+/**
+ * Marks a response that carries a refreshed session's cookies: no shared cache may keep it, or
+ * another visitor would be handed this person's session.
+ */
+export function markPrivate(res: ServerResponse): void {
+  res.setHeader("cache-control", "private, no-store");
+  const vary = res.getHeader("vary");
+  res.setHeader("vary", vary === undefined ? "Cookie" : `${String(vary)}, Cookie`);
+}
+
 /** Writes a Web Response to Node's response, and ends it. */
 export async function sendWebResponse(res: ServerResponse, response: Response): Promise<void> {
   res.statusCode = response.status;

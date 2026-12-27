@@ -58,13 +58,19 @@ export type HonoIdp = Idp & {
  */
 function putCookies(c: Context, cookies: readonly string[]): void {
   if (cookies.length === 0) return;
+  // No shared cache may keep a response with this person's session in it.
+  const add = (headers: Headers) => {
+    for (const cookie of cookies) headers.append("set-cookie", cookie);
+    headers.set("cache-control", "private, no-store");
+    headers.append("vary", "Cookie");
+  };
   try {
-    for (const cookie of cookies) c.res.headers.append("set-cookie", cookie);
+    add(c.res.headers);
   } catch {
     // Its headers can't be changed (a Response from fetch): send a copy. Hono's setter would
     // merge the old response's cookies over the copy's, so it's cleared first.
     const copy = new Response(c.res.body, c.res);
-    for (const cookie of cookies) copy.headers.append("set-cookie", cookie);
+    add(copy.headers);
     c.res = undefined;
     c.res = copy;
   }
