@@ -4,16 +4,9 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { AUTH_PAGES } from "./auth-pages";
 import { REMEMBERED_ACCOUNT_COOKIE_MARK } from "./constants";
+import { FRESH_SIGN_IN, freshSignInMark } from "./oidc-query";
 
 type Parameters = Record<string, unknown>;
-
-/**
- * Put on a request that asked for a fresh sign-in, and kept in every query the plugin signs for
- * it (it keeps parameters it doesn't know): the earliest a session may have started to meet it,
- * in seconds. Once the plugin has dropped a `max_age` or `prompt=login` the active account met,
- * this still holds any other account to it (`requireFreshSession`).
- */
-export const FRESH_SIGN_IN = "nis_fresh";
 
 function promptsIn(parameters: Parameters): string[] {
   return typeof parameters.prompt === "string" ? parameters.prompt.split(" ") : [];
@@ -49,13 +42,6 @@ export function freshSignInRules<T extends Parameters>(
   if (!prompts.includes("select_account")) return marked;
   const kept = prompts.filter((value) => value && value !== "select_account" && value !== "login");
   return { ...marked, prompt: ["login", ...kept].join(" ") };
-}
-
-/** The mark of a signed query: the earliest start a session may have, in seconds. */
-function freshSignInMark(oauthQuery: string): number | undefined {
-  const value = new URLSearchParams(oauthQuery).get(FRESH_SIGN_IN);
-  const earliest = value === null ? Number.NaN : Number(value);
-  return Number.isFinite(earliest) ? earliest : undefined;
 }
 
 /** Whether a signed query is for a request that asked for a fresh sign-in. */

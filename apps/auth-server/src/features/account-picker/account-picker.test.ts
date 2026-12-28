@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { freshSignInRules, pickerSafeResolver } from "@/shared/auth/account-picker";
 import { rememberedAccounts, switchAccount } from "@/shared/auth/account-switching";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
+import { authorizeUrlFrom } from "@/shared/auth/oidc-query";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
 import { continueAs, removeFromBrowser } from "./server/select";
 
@@ -261,6 +262,10 @@ describe("the account picker", () => {
       user: { email: string };
     };
     expect(session.user.email).toBe("emmy@example.com");
+    // Starting again still asks for it: met by Emmy, so on to consent, never the picker.
+    const again = await locationOf(browser, outcome.url);
+    expect(again.pathname).toBe(AUTH_PAGES.consent);
+    expect(again.searchParams.has("nis_fresh")).toBe(true);
   });
 
   it("shows itself, unasked, to a browser that has more than one person signed in", async () => {
@@ -324,6 +329,9 @@ describe("the account picker", () => {
     });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ error: "login_required" });
+    // Starting the request again asks Annie to sign in, not for the picker or consent.
+    const restart = await locationOf(browser, authorizeUrlFrom(consent.search.slice(1)) ?? "");
+    expect(restart.pathname).toBe("/login");
 
     await switchAccount(browser.caller(), sessions["katie@example.com"] ?? "");
     const allowed = await browser.request("POST", "/api/auth/oauth2/consent", {
