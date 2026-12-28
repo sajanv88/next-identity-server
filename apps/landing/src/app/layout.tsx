@@ -37,6 +37,7 @@ const keywords = [
   "Better Auth",
   "nextidp",
   "ASP.NET Core",
+  "Go",
   "FastAPI",
   "Next.js",
   "Docker",

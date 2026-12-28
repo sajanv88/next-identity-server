@@ -66,7 +66,7 @@ const FEATURES = [
   { icon: "bot", color: "#34d399", title: "AI agents", text: "MCP and its tokens" },
   { icon: "shield", color: "#fbbf24", title: "Two-factor", text: "Required per company" },
   { icon: "key", color: "#f472b6", title: "OpenID Connect", text: "PKCE, PAR, consent" },
-  { icon: "code", color: "#22d3ee", title: "SDKs", text: "Node.js, Python, .NET" },
+  { icon: "code", color: "#22d3ee", title: "SDKs", text: "Node.js, Python, .NET, Go" },
 ] as const;
 
 const FOOTNOTE = ["Open source, MIT", "Docker image", "Helm chart"];

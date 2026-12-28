@@ -37,7 +37,7 @@ const QUESTIONS = [
     id: "sdks",
     question: "Is there an SDK for my language?",
     answer:
-      "nextidp, for Node.js on npm (Next.js, Express, Fastify, Hono, NestJS, Node's own server and edge runtimes) for Python on PyPI (FastAPI, Flask and the MCP Python SDK), and for .NET on NuGet (ASP.NET Core, gRPC and the MCP C# SDK). All three sign people in, keep sessions, check API tokens and serve MCP servers the same way; the Node and Python ones share cookies and store records, so a Node app and a Python app can share sessions. Any other language connects with its own OIDC library: the server is standard OpenID Connect.",
+      "nextidp, for Node.js on npm (Next.js, Express, Fastify, Hono, NestJS, Node's own server and edge runtimes), for Python on PyPI (FastAPI, Flask and the MCP Python SDK), for .NET on NuGet (ASP.NET Core, gRPC and the MCP C# SDK), and for Go as a Go module (chi, net/http, Fiber, gRPC and the MCP Go SDK). All four sign people in, keep sessions, check API tokens and serve MCP servers the same way; the Node, Python and Go ones share cookies and store records, so a Node app and a Go app can share sessions. Any other language connects with its own OIDC library: the server is standard OpenID Connect.",
   },
   {
     id: "mcp-clients",
