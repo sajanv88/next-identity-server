@@ -430,8 +430,11 @@
     "restart": "மீண்டும் தொடங்கு",
     "title": "ஒரு கணக்கைத் தேர்ந்தெடுங்கள்",
     "description": "{client} க்குத் தொடர",
+    "accounts": "இந்த உலாவியில் உள்ள கணக்குகள்",
+    "continue": "தொடர்",
     "continueAs": "{name} ஆகத் தொடர்",
     "continuing": "தொடர்கிறது…",
+    "removeAccount": "{name} ஐ இந்த உலாவியிலிருந்து நீக்கு",
     "useAnotherAccount": "வேறு கணக்கைப் பயன்படுத்து"
   },
   "consent": {
@@ -487,7 +490,12 @@
     "admin": "நிர்வாகம்",
     "waiting": "காத்திருப்பில்",
     "signOut": "வெளியேறு",
-    "signingOut": "வெளியேறுகிறது…"
+    "signingOut": "வெளியேறுகிறது…",
+    "accounts": "கணக்குகள்",
+    "signedInAs": "{email} ஆக உள்நுழைந்துள்ளீர்கள்",
+    "switchTo": "இதற்கு மாறு",
+    "addAccount": "மற்றொரு கணக்கைச் சேர்",
+    "signOutAll": "எல்லாக் கணக்குகளிலிருந்தும் வெளியேறு"
   },
   "profile": {
     "pageTitle": "எனது சுயவிவரம்",

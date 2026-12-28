@@ -1,18 +1,7 @@
-import {
-  Alert,
-  AlertActions,
-  AlertDescription,
-  Button,
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@nuvui/react";
+import { Alert, AlertActions, AlertDescription, Button } from "@nuvui/react";
 import { format } from "@/shared/i18n/format";
 import { getI18n } from "@/shared/i18n/server";
 import { AuthCard } from "@/shared/ui/auth-card/auth-card";
-import { UserAvatar } from "@/shared/ui/user-avatar/user-avatar";
 import type { SelectAccountPageContext } from "../types";
 import { SelectAccountForm } from "./select-account-form/select-account-form";
 
@@ -44,30 +33,19 @@ export async function SelectAccountScreen(context: SelectAccountPageContext) {
           </Alert>
         </AuthCard>
       );
-    case "ready": {
-      const { account } = context;
-      const name = account.name.trim() || account.email;
+    case "ready":
       return (
         <AuthCard
           title={text.title}
           description={format(text.description, { client: context.clientName })}
         >
-          <Item variant="outline">
-            <ItemMedia>
-              <UserAvatar user={account} />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{name}</ItemTitle>
-              <ItemDescription>{account.email}</ItemDescription>
-            </ItemContent>
-          </Item>
           <SelectAccountForm
-            continueLabel={format(text.continueAs, { name })}
+            accounts={context.accounts}
             oidcQuery={context.oidcQuery}
+            addAccountHref={context.addAccountHref}
             t={text}
           />
         </AuthCard>
       );
-    }
   }
 }

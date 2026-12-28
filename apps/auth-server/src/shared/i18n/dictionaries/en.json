@@ -430,8 +430,11 @@
     "restart": "Start again",
     "title": "Choose an account",
     "description": "to continue to {client}",
+    "accounts": "Accounts on this browser",
+    "continue": "Continue",
     "continueAs": "Continue as {name}",
     "continuing": "Continuing…",
+    "removeAccount": "Remove {name} from this browser",
     "useAnotherAccount": "Use another account"
   },
   "consent": {
@@ -487,7 +490,12 @@
     "admin": "Admin",
     "waiting": "waiting",
     "signOut": "Sign out",
-    "signingOut": "Signing out…"
+    "signingOut": "Signing out…",
+    "accounts": "Accounts",
+    "signedInAs": "Signed in as {email}",
+    "switchTo": "Switch to",
+    "addAccount": "Add another account",
+    "signOutAll": "Sign out of all accounts"
   },
   "profile": {
     "pageTitle": "My profile",

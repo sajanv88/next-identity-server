@@ -2,10 +2,17 @@
 
 .select-account-form {
   display: grid;
-  gap: a.space(3);
+  gap: a.space(4);
 
-  &__other {
-    display: grid;
-    margin: 0;
+  &__actions {
+    gap: a.space(1);
+  }
+
+  &__choice {
+    display: contents;
+  }
+
+  &__another {
+    inline-size: 100%;
   }
 }

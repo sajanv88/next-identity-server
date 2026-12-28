@@ -430,8 +430,11 @@
     "restart": "Opnieuw beginnen",
     "title": "Kies een account",
     "description": "om door te gaan naar {client}",
+    "accounts": "Accounts in deze browser",
+    "continue": "Doorgaan",
     "continueAs": "Doorgaan als {name}",
     "continuing": "Bezig met doorgaan…",
+    "removeAccount": "{name} verwijderen uit deze browser",
     "useAnotherAccount": "Een ander account gebruiken"
   },
   "consent": {
@@ -487,7 +490,12 @@
     "admin": "Beheer",
     "waiting": "wachtend",
     "signOut": "Uitloggen",
-    "signingOut": "Bezig met uitloggen…"
+    "signingOut": "Bezig met uitloggen…",
+    "accounts": "Accounts",
+    "signedInAs": "Ingelogd als {email}",
+    "switchTo": "Overschakelen naar",
+    "addAccount": "Nog een account toevoegen",
+    "signOutAll": "Uitloggen bij alle accounts"
   },
   "profile": {
     "pageTitle": "Mijn profiel",

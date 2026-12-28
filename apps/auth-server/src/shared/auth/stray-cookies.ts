@@ -1,12 +1,16 @@
 // Duplicate auth cookies: what proxy.ts does when the browser sends one of our cookie names
 // twice. Nothing server-only here: the proxy imports it.
-import { AUTH_COOKIE_PREFIX } from "./constants";
+import { AUTH_COOKIE_PREFIX, REMEMBERED_ACCOUNT_COOKIE_MARK } from "./constants";
 
 const SECURE_PREFIX = "__Secure-";
 
+// A remembered account's cookie is host-only even with COOKIE_DOMAIN, and its name is its own
+// (it carries the session's token), so a copy of it is never another scope's.
 function isAuthCookie(name: string): boolean {
   const bare = name.startsWith(SECURE_PREFIX) ? name.slice(SECURE_PREFIX.length) : name;
-  return bare.startsWith(`${AUTH_COOKIE_PREFIX}.`);
+  return (
+    bare.startsWith(`${AUTH_COOKIE_PREFIX}.`) && !bare.includes(REMEMBERED_ACCOUNT_COOKIE_MARK)
+  );
 }
 
 /** How many times the Cookie header carries each of our cookie names. */

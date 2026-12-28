@@ -1,4 +1,5 @@
 import "server-only";
+import { addingAccount, keepAdding } from "@/shared/auth/adding-account";
 import { AUTH_PAGES, authPageHref } from "@/shared/auth/auth-pages";
 import { authorizeUrlFrom, signedOidcQuery } from "@/shared/auth/oidc-query";
 import { safeReturnPath } from "@/shared/auth/return-path";
@@ -10,7 +11,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 const ACCOUNT_HOME = "/account/security";
 
 /** Where the emailed link goes and comes back to, from the page's query. No session needed. */
-export function magicLinkTargets(searchParams: SearchParams): MagicLinkContext {
+export function magicLinkTargets(searchParams: SearchParams, adding = false): MagicLinkContext {
   const oidcQuery = signedOidcQuery(searchParams);
   const returnTo = safeReturnPath(searchParams.returnTo);
   const carry = oidcQuery || (returnTo === "/" ? "" : new URLSearchParams({ returnTo }).toString());
@@ -21,7 +22,7 @@ export function magicLinkTargets(searchParams: SearchParams): MagicLinkContext {
       (returnTo === "/" ? ACCOUNT_HOME : returnTo),
     errorCallbackURL: carry ? `${AUTH_PAGES.magicLink}?${carry}` : AUTH_PAGES.magicLink,
     linkFailed: Boolean(searchParams.error),
-    loginHref: authPageHref("login", carry),
+    loginHref: authPageHref("login", keepAdding(carry, adding)),
     retryHref: authPageHref("magicLink", carry),
   };
 }
@@ -33,12 +34,13 @@ export function magicLinkTargets(searchParams: SearchParams): MagicLinkContext {
  * Signed in already: on with the app's request (unless it asked for prompt=login), or to
  * returnTo, as on /login.
  */
-export async function magicLinkPageContext(searchParams: SearchParams): Promise<MagicLinkContext> {
-  if (await getSession()) {
+export async function magicLinkPageContext(shown: SearchParams): Promise<MagicLinkContext> {
+  const { query: searchParams, adding } = addingAccount(shown);
+  if (!adding && (await getSession())) {
     const restart = authorizeUrlFrom(searchParams);
     const prompt = new URLSearchParams(signedOidcQuery(searchParams)).get("prompt");
     if (restart && !prompt?.split(" ").includes("login")) redirectToSafePath(restart);
     if (!restart) redirectToSafePath(safeReturnPath(searchParams.returnTo));
   }
-  return magicLinkTargets(searchParams);
+  return magicLinkTargets(searchParams, adding);
 }

@@ -4,7 +4,9 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
+import { env } from "@/shared/config/env";
 import { SECURITY_PAGES } from "./account-pages";
+import { parseDeviceSessions } from "./account-switching";
 import { getAuth, getTwoFactorPolicy } from "./auth";
 import { safeReturnPath } from "./return-path";
 import { mustSetUpTwoFactor, twoFactorRequired } from "./two-factor-policy";
@@ -28,6 +30,37 @@ async function readSession() {
 
 /** The signed-in session for this request, or null. Read once per request. */
 export const getSession = cache(readSession);
+
+/** An account this browser remembers (ACCOUNT_PICKER), for a page to offer. Never its token. */
+export type RememberedAccountView = {
+  sessionId: string;
+  userId: string;
+  name: string;
+  email: string;
+  image: string | null;
+};
+
+type DeviceSessionsApi = { listDeviceSessions?(input: { headers: Headers }): Promise<unknown> };
+
+async function readRememberedAccounts(): Promise<RememberedAccountView[]> {
+  await connection();
+  if (!env().accountPicker) return [];
+  const requestHeaders = new Headers(await headers());
+  requestHeaders.set("cookie", (await cookies()).toString());
+  // The plugin is only there with the setting on, so the typed API doesn't know it.
+  const api = getAuth().api as unknown as DeviceSessionsApi;
+  const listed = await api.listDeviceSessions?.({ headers: requestHeaders });
+  return parseDeviceSessions(listed).map(({ sessionId, user }) => ({
+    sessionId,
+    userId: user.id,
+    name: user.name,
+    email: user.email,
+    image: user.image,
+  }));
+}
+
+/** The accounts this browser remembers, one per person. Read once per request. */
+export const getRememberedAccounts = cache(readRememberedAccounts);
 
 /**
  * The one page someone who must set up two-factor can open until it's on. Without a password

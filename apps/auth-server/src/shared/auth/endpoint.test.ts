@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { AUTH_PAGES } from "./auth-pages";
-import { continuationUrl } from "./endpoint";
+import { continuationUrl, cookiesAfter } from "./endpoint";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "./test-harness";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -104,5 +104,19 @@ describe("calling Better Auth from a server action", () => {
       "select ip_address from sessions order by created_at desc limit 1",
     );
     expect(rows).toEqual([{ ip_address: "203.0.113.184" }]);
+  });
+});
+
+describe("cookiesAfter", () => {
+  it("is the Cookie header once the browser has taken the Set-Cookie headers", () => {
+    expect(
+      cookiesAfter("theme=dark; nvx-auth.session_token=ada.sig; nvx-auth.session_token=old.sig", [
+        "nvx-auth.session_token=bob.sig; Path=/; Domain=.localtest.me; HttpOnly",
+        "nvx-auth.session_token_multi-x=; Path=/; Max-Age=0",
+        "nvx-auth.dont_remember=; Path=/",
+      ]),
+    ).toBe("theme=dark; nvx-auth.session_token=bob.sig");
+    expect(cookiesAfter(undefined, ["a=1; Path=/"])).toBe("a=1");
+    expect(cookiesAfter("a=1", ["a=2; Max-Age=0"])).toBe("");
   });
 });
