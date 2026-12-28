@@ -560,7 +560,11 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
         if (fresh.sub !== stored.claims.sub) {
           throw new IdpError("refresh_failed", "The refreshed ID token is for someone else.");
         }
-        claims = fresh;
+        // An issuer may leave sid out on refresh; back-channel logout still needs it.
+        claims =
+          fresh.sid === undefined && stored.claims.sid !== undefined
+            ? { ...fresh, sid: stored.claims.sid }
+            : fresh;
         profile = await profileFor(s, discovery, tokens.access_token, fresh.sub);
       }
       return storedFrom(tokens, claims, stored, profile);

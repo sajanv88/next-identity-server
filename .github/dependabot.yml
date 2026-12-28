@@ -61,3 +61,12 @@ updates:
         patterns: ["google.golang.org/grpc", "google.golang.org/protobuf", "google.golang.org/genproto/*"]
       nextidp-go:
         patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /apps/example-go
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      example-go:
+        patterns: ["*"]

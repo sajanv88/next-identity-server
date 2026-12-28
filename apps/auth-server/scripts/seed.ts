@@ -52,7 +52,8 @@ async function main(): Promise<void> {
   );
   say(`For apps/example-client, put this in .env:\n  EXAMPLE_CLIENT_ID=${result.client.clientId}`);
 
-  // apps/example-py and apps/example-dotnet: confidential clients, provisioned like a deployment's.
+  // apps/example-py, apps/example-dotnet and apps/example-go's two: confidential clients,
+  // provisioned like a deployment's.
   const exampleApps = [
     {
       name: "Example Python app",
@@ -65,6 +66,18 @@ async function main(): Promise<void> {
       app: "apps/example-dotnet",
       prefix: "EXAMPLE_DOTNET",
       origin: process.env.EXAMPLE_DOTNET_URL?.trim() || "http://dotnet.localtest.me:3008",
+    },
+    {
+      name: "Example Go app (chi)",
+      app: "apps/example-go",
+      prefix: "EXAMPLE_GO",
+      origin: process.env.EXAMPLE_GO_URL?.trim() || "http://go.localtest.me:3006",
+    },
+    {
+      name: "Example Go app (Fiber)",
+      app: "apps/example-go",
+      prefix: "EXAMPLE_FIBER",
+      origin: process.env.EXAMPLE_FIBER_URL?.trim() || "http://fiber.localtest.me:3007",
     },
   ];
   for (const example of exampleApps) {

@@ -275,6 +275,21 @@ describe("back-channel logout", () => {
     expect(await auth.getSession(there.header)).not.toBeNull();
   });
 
+  it("ends a session whose refreshed ID token left out its sid", async () => {
+    issuer.settings.accessTokenLifetime = 30;
+    const { store } = visibleStore();
+    const auth = client({ store });
+    const browser = new Browser();
+    await signIn(auth, browser, "idp-session-1");
+    issuer.settings.extraClaims = {};
+    issuer.settings.refreshIdTokenSub = "user-1";
+    const { session } = await auth.refreshIfNeeded(browser.header);
+    expect(session).not.toBeNull();
+
+    await backchannel(auth, await issuer.logoutToken({ sid: "idp-session-1" }));
+    expect(await auth.getSession(browser.header)).toBeNull();
+  });
+
   it("ends every session of the person begun before it when it names no session", async () => {
     const { store } = visibleStore();
     const auth = client({ store });

@@ -264,7 +264,9 @@ jobs:
         with:
           go-version: 1.27.x
           check-latest: true
-          cache-dependency-path: packages/nextidp-go/go.sum
+          cache-dependency-path: |
+            packages/nextidp-go/go.sum
+            apps/example-go/go.sum
       - name: Formatted
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - run: go mod tidy -diff
@@ -274,6 +276,15 @@ jobs:
       # The cookie vectors the npm package sealed, which the Python and Go tests both open.
       - name: Same sealed vectors as the Python package
         run: cmp testdata/sealed_vectors.json ../nextidp-py/tests/sealed_vectors.json
+      # The example apps, on the package in this checkout (a replace in their go.mod).
+      - name: The example apps
+        working-directory: apps/example-go
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go mod tidy -diff
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
   nextidp-go-tests:
     needs: changes

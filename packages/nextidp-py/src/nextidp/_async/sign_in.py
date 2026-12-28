@@ -657,6 +657,9 @@ class SignIn:
             fresh = await self._verify(discovery, tokens.id_token)
             if fresh.get("sub") != stored.claims.get("sub"):
                 raise IdpError("refresh_failed", "The refreshed ID token is for someone else.")
+            # An issuer may leave sid out on refresh; back-channel logout still needs it.
+            if "sid" not in fresh and "sid" in stored.claims:
+                fresh = {**fresh, "sid": stored.claims["sid"]}
             claims = fresh
             profile = await self._profile_for(discovery, tokens.access_token, fresh.get("sub"))
         return self._stored_from(tokens, claims, stored, profile)
