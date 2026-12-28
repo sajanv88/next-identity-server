@@ -532,6 +532,18 @@ describe("parseEnv", () => {
     ]);
   });
 
+  it("turns the account picker on only with ACCOUNT_PICKER=true", () => {
+    for (const ACCOUNT_PICKER of [undefined, "", "false"]) {
+      const result = parseEnv({ ...valid, ACCOUNT_PICKER });
+      expect(result.ok && result.env.accountPicker).toBe(false);
+    }
+    const on = parseEnv({ ...valid, ACCOUNT_PICKER: "true" });
+    expect(on.ok && on.env.accountPicker).toBe(true);
+    expect(errorsFor({ ...valid, ACCOUNT_PICKER: "yes" })).toEqual([
+      'ACCOUNT_PICKER must be "true" or "false"',
+    ]);
+  });
+
   it("turns passkeys on only with PASSKEYS=true, bound to the host unless PASSKEY_RP_ID says", () => {
     for (const PASSKEYS of [undefined, "", "false"]) {
       const result = parseEnv({ ...valid, PASSKEYS });

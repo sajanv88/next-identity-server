@@ -490,6 +490,16 @@ const RawEnvSchema = v.object({
       v.transform((value) => value === "true"),
     ),
   ),
+  // The account picker (shared/auth/account-picker.ts): "true" answers an app's
+  // prompt=select_account. Off by default.
+  ACCOUNT_PICKER: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform(emptyToUndefined),
+      v.optional(v.picklist(["true", "false"], 'must be "true" or "false"'), "false"),
+      v.transform((value) => value === "true"),
+    ),
+  ),
   // How many days the activity log keeps events (shared/auth/activity.ts): 1 to 365, 90 by
   // default.
   ACTIVITY_RETENTION_DAYS: v.optional(
@@ -663,6 +673,8 @@ export type ServerEnv = {
   twoFactorRequiredForAdmins: boolean;
   /** PASSKEYS: on, with the domain passkeys are bound to (PASSKEY_RP_ID, else the host). */
   passkeys: { rpId: string } | undefined;
+  /** ACCOUNT_PICKER: apps may ask for the account picker (prompt=select_account). */
+  accountPicker: boolean;
   /** SCIM: directory sync is on, with the key for its tokens' digests (SCIM_TOKEN_SECRET). */
   scim: { tokenSecret: string } | undefined;
   /** ACTIVITY_RETENTION_DAYS: how many days the activity log keeps events. */
@@ -937,6 +949,7 @@ const EnvSchema = v.pipe(
       passkeys: env.PASSKEYS
         ? { rpId: env.PASSKEY_RP_ID ?? new URL(env.BETTER_AUTH_URL).hostname }
         : undefined,
+      accountPicker: env.ACCOUNT_PICKER ?? false,
       scim: env.SCIM && env.SCIM_TOKEN_SECRET ? { tokenSecret: env.SCIM_TOKEN_SECRET } : undefined,
       activityRetentionDays: env.ACTIVITY_RETENTION_DAYS ?? 90,
       appName: env.APP_NAME ?? DEFAULT_APP_NAME,

@@ -25,6 +25,7 @@ import { createLocaleSettings, type LocaleSettingsCache } from "@/shared/i18n/lo
 import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
+import { selectAccountOptions } from "./account-picker";
 import { accountPolicy } from "./account-policy";
 import {
   type ActivityLog,
@@ -482,6 +483,7 @@ export function createAuth({
         consentPage: CONSENT_PAGE,
         // prompt=create (an invitation for someone without an account) opens sign-up.
         signup: { page: AUTH_PAGES.signup },
+        ...selectAccountOptions(env.accountPicker),
         // Someone who must have two-factor and hasn't set it up goes to set it up after signing
         // in, before consent or a code: an app never hears of them until it's on. The page
         // continues the flow (/oauth2/continue), which asks again.

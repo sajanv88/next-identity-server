@@ -1,0 +1,11 @@
+@use "abstracts" as a;
+
+.select-account-form {
+  display: grid;
+  gap: a.space(3);
+
+  &__other {
+    display: grid;
+    margin: 0;
+  }
+}

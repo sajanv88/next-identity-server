@@ -421,6 +421,19 @@
     "removed": "Passkey verwijderd",
     "full": "Je hebt 10 passkeys, het maximum voor een account."
   },
+  "selectAccount": {
+    "pageTitle": "Kies een account",
+    "invalidTitle": "Niets om te kiezen",
+    "invalidBody": "Deze link is geen verzoek van een app, of de app bestaat niet meer. Ga terug naar de app en log daar in.",
+    "expiredTitle": "Dit verzoek is verlopen",
+    "expiredBody": "Het is 10 minuten geldig. Begin opnieuw om een nieuw verzoek van de app te krijgen.",
+    "restart": "Opnieuw beginnen",
+    "title": "Kies een account",
+    "description": "om door te gaan naar {client}",
+    "continueAs": "Doorgaan als {name}",
+    "continuing": "Bezig met doorgaan…",
+    "useAnotherAccount": "Een ander account gebruiken"
+  },
   "consent": {
     "pageTitle": "Toegang toestaan",
     "invalidTitle": "Niets om goed te keuren",
