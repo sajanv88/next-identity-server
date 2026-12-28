@@ -19,12 +19,15 @@ const row = (overrides: Partial<ActivityRow>): ActivityRow => ({
   outcome: "ok",
   detail: null,
   actorClientId: null,
+  previousUserId: null,
   ip: null,
   userAgent: null,
   userName: null,
   userEmail: null,
   clientName: null,
   clientRowId: null,
+  previousUserName: null,
+  previousUserEmail: null,
   ...overrides,
 });
 
@@ -110,6 +113,32 @@ describe("how events are shown", () => {
 
     expect(toActivityItem(row({})).person).toEqual({ kind: "none" });
   });
+
+  it("says who a switch of account came from", () => {
+    const switched = toActivityItem(
+      row({
+        type: "account_switched",
+        userId: "u2",
+        userEmail: "bob@example.com",
+        previousUserId: "u1",
+        previousUserName: "Ada",
+        previousUserEmail: "ada@example.com",
+      }),
+    );
+    expect([switched.what, switched.how]).toEqual(["Switched account", "From Ada"]);
+    expect(switched.switchedFrom).toEqual({
+      kind: "account",
+      id: "u1",
+      name: "Ada",
+      email: "ada@example.com",
+    });
+    expect(toActivityItem(row({ type: "account_switched", previousUserId: "gone" })).how).toBe(
+      "From a deleted account",
+    );
+    expect(describeEvent({ type: "sign_out", detail: "removed" }).how).toBe(
+      "Removed from the browser",
+    );
+  });
 });
 
 describe("the export", () => {
@@ -168,7 +197,7 @@ describe("the export", () => {
     expect(sheet).toContain(
       `<c r="A2" s="2"><v>${Date.UTC(2026, 11, 25, 9) / 86_400_000 + 25_569}</v></c>`,
     );
-    expect(sheet).toContain('<autoFilter ref="A1:K2"/>');
+    expect(sheet).toContain('<autoFilter ref="A1:L2"/>');
   });
 
   it("cuts a long cell short", () => {

@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3478731e-3e61-4b3a-bdf3-ff79ae635e43",
+  "prevIds": [
+    "de9076ce-300b-4f9d-a25c-562c40ac8a96",
+    "9dfd272b-f082-40a9-8575-a6d008dbc8f0"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "activity_event_type"
+      ],
+      "writes": [
+        "s|enum|public.activity_event_type"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "activity_events",
+        "previous_user_id"
+      ],
+      "writes": [
+        "s|col|public.activity_events.previous_user_id",
+        "n|col|public.activity_events.previous_user_id",
+        "e|col|public.activity_events.previous_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.activity_events",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "activity_events",
+        "name": "previous_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"activity_event_type\"]",
+      "set": {
+        "values": [
+          "sign_in",
+          "sign_in_failed",
+          "sign_out",
+          "consent_granted",
+          "consent_denied",
+          "token_issued",
+          "token_refused",
+          "token_revoked",
+          "grant_removed",
+          "account_switched"
+        ]
+      }
+    }
+  ]
+}

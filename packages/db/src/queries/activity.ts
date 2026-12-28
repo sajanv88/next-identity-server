@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gte, inArray, lt, ne, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Executor } from "../executor";
 import {
   type ActivityEvent,
@@ -22,6 +23,7 @@ export type NewActivityEvent = {
   outcome: string;
   detail?: string | null | undefined;
   actorClientId?: string | null | undefined;
+  previousUserId?: string | null | undefined;
   ip?: string | null | undefined;
   userAgent?: string | null | undefined;
 };
@@ -62,6 +64,7 @@ export async function recordActivity(db: Executor, events: NewActivityEvent[]): 
         outcome: clip(event.outcome, 64) ?? "ok",
         detail: clip(event.detail, 128),
         actorClientId: clip(event.actorClientId, 2048),
+        previousUserId: uuidOrNull(event.previousUserId),
         ip: clip(event.ip, 64),
         userAgent: clip(event.userAgent, 256),
       };
@@ -86,7 +89,12 @@ export type ActivityRow = ActivityEvent & {
   clientName: string | null;
   /** The client's row, for its admin page, while it exists. */
   clientRowId: string | null;
+  /** For account_switched: the person switched from, while the account exists. */
+  previousUserName: string | null;
+  previousUserEmail: string | null;
 };
+
+const previousUsers = alias(users, "previous_users");
 
 function where(filter: ActivityFilter): SQL | undefined {
   const conditions: SQL[] = [];
@@ -123,16 +131,20 @@ export async function listActivity(
       outcome: activityEvents.outcome,
       detail: activityEvents.detail,
       actorClientId: activityEvents.actorClientId,
+      previousUserId: activityEvents.previousUserId,
       ip: activityEvents.ip,
       userAgent: activityEvents.userAgent,
       userName: users.name,
       userEmail: users.email,
       clientName: oauthClients.name,
       clientRowId: oauthClients.id,
+      previousUserName: previousUsers.name,
+      previousUserEmail: previousUsers.email,
     })
     .from(activityEvents)
     .leftJoin(users, eq(users.id, activityEvents.userId))
     .leftJoin(oauthClients, eq(oauthClients.clientId, activityEvents.clientId))
+    .leftJoin(previousUsers, eq(previousUsers.id, activityEvents.previousUserId))
     .where(where(filter))
     .orderBy(desc(activityEvents.at), desc(activityEvents.id))
     .limit(page.limit)

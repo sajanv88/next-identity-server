@@ -1,5 +1,5 @@
 import type { ActivityEventType, ActivityRow } from "@repo/db";
-import type { ActivityItem } from "../types";
+import type { ActivityItem, ActivityPerson } from "../types";
 
 const WHAT: Record<ActivityEventType, string> = {
   sign_in: "Signed in",
@@ -11,6 +11,7 @@ const WHAT: Record<ActivityEventType, string> = {
   token_refused: "Token refused",
   token_revoked: "Token revoked",
   grant_removed: "Access removed",
+  account_switched: "Switched account",
 };
 
 export function eventName(type: ActivityEventType): string {
@@ -38,6 +39,8 @@ const SIGN_OUTS: Record<string, string> = {
   revoked: "Session revoked",
   admin: "By an admin",
   ended: "Session ended",
+  removed: "Removed from the browser",
+  replaced: "Signed in again",
 };
 
 const SIGN_IN_STEPS: Record<string, string> = {
@@ -76,20 +79,30 @@ export function describeEvent(event: { type: ActivityEventType; detail: string |
   return { what: WHAT[event.type], how };
 }
 
+function personOf(id: string | null, name: string | null, email: string | null): ActivityPerson {
+  if (id && email) return { kind: "account", id, name: name ?? "", email };
+  return id ? { kind: "deleted" } : { kind: "none" };
+}
+
+function switchedFromText(person: ActivityPerson): string | undefined {
+  if (person.kind === "account") return `From ${person.name || person.email}`;
+  return person.kind === "deleted" ? "From a deleted account" : undefined;
+}
+
 export function toActivityItem(row: ActivityRow): ActivityItem {
   const { what, how } = describeEvent(row);
+  const switchedFrom =
+    row.type === "account_switched"
+      ? personOf(row.previousUserId, row.previousUserName, row.previousUserEmail)
+      : undefined;
   return {
     id: row.id,
     at: row.at,
     type: row.type,
     what,
-    how,
-    person:
-      row.userId && row.userEmail
-        ? { kind: "account", id: row.userId, name: row.userName ?? "", email: row.userEmail }
-        : row.userId
-          ? { kind: "deleted" }
-          : { kind: "none" },
+    how: switchedFrom ? switchedFromText(switchedFrom) : how,
+    person: personOf(row.userId, row.userName, row.userEmail),
+    switchedFrom,
     app: row.clientId
       ? {
           clientId: row.clientId,
