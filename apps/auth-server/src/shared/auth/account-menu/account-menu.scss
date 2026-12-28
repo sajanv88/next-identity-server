@@ -1,0 +1,15 @@
+@use "abstracts" as a;
+
+.account-menu {
+  &__account {
+    gap: a.space(2);
+  }
+
+  &__person {
+    display: grid;
+  }
+
+  &__email {
+    font-size: var(--text-xs);
+  }
+}
