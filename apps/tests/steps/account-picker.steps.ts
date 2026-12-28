@@ -10,7 +10,7 @@ function other(world: World): Person {
 }
 
 async function openAccountMenu(page: Page) {
-  await page.getByRole("banner").getByRole("button", { name: "Accounts" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Accounts", exact: true }).click();
   await expect(page.getByRole("menu")).toBeVisible();
 }
 
