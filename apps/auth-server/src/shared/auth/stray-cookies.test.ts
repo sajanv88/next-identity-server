@@ -95,6 +95,18 @@ describe("strayAuthCookieDeletions", () => {
     ).toEqual([]);
   });
 
+  it("never expires a remembered account's cookie, which is host-only by design", () => {
+    expect(
+      strayAuthCookieDeletions({
+        cookieHeader:
+          "nvx-auth.session_token_multi-abc=abc.sig; __Secure-nvx-auth.session_token_multi-def=def.sig",
+        method: "POST",
+        hostname,
+        cookieDomain: ".localtest.me",
+      }),
+    ).toEqual([]);
+  });
+
   it("has nothing to expire on a host without parents, when COOKIE_DOMAIN is unset", () => {
     for (const host of ["localhost", "127.0.0.1", "::1"]) {
       expect(

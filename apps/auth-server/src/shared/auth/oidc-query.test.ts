@@ -95,6 +95,17 @@ describe("an invitation's prompt=create", () => {
     expect(kept.searchParams.get("prompt")).toBe("create consent");
   });
 
+  it("asks for a prompt as well, once", () => {
+    const picker = (query: string) =>
+      new URL(
+        authorizeUrlFrom(query, { withPrompts: ["select_account"] }) ?? "",
+        "https://x.example",
+      ).searchParams.get("prompt");
+    expect(picker(invitation)).toBe("create consent select_account");
+    expect(picker("client_id=a&response_type=code")).toBe("select_account");
+    expect(picker("client_id=a&response_type=code&prompt=select_account")).toBe("select_account");
+  });
+
   it("reads the prompts and the hinted email", () => {
     expect([...promptsOf(invitation)]).toEqual(["create", "consent"]);
     expect(promptsOf("client_id=a").size).toBe(0);

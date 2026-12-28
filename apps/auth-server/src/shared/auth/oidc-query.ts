@@ -73,7 +73,12 @@ export function signedOidcQuery(input: SearchParamsInput): string {
  */
 export function authorizeUrlFrom(
   input: SearchParamsInput,
-  options: { freshSignIn?: boolean; withoutPrompts?: readonly string[] } = {},
+  options: {
+    freshSignIn?: boolean;
+    withoutPrompts?: readonly string[];
+    /** Prompt values to ask for as well, such as `select_account`. */
+    withPrompts?: readonly string[];
+  } = {},
 ): string | undefined {
   const params = toParams(input);
   if (!params.get("client_id") || !params.get("response_type")) return undefined;
@@ -93,6 +98,12 @@ export function authorizeUrlFrom(
       .filter((value) => value !== "" && !dropped.has(value));
     if (prompt.length > 0) fresh.set("prompt", prompt.join(" "));
     else fresh.delete("prompt");
+  }
+  const added = (options.withPrompts ?? []).filter(
+    (value) => !promptsOf(fresh.toString()).has(value),
+  );
+  if (added.length > 0) {
+    fresh.set("prompt", [...promptsOf(fresh.toString()), ...added].join(" "));
   }
   return `${AUTHORIZE_PATH}?${fresh.toString()}`;
 }

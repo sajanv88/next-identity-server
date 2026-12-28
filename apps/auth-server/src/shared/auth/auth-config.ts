@@ -51,6 +51,7 @@ import { organizationApi } from "./organization-api";
 import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
+import { rememberedAccountPlugins } from "./remembered-accounts";
 import { directorySync } from "./scim";
 import {
   capTestSessionUpdate,
@@ -560,6 +561,10 @@ export function createAuth({
         : []),
       // Directory sync over SCIM, for organizations' identity providers (SCIM=true).
       ...directorySync({ env, database, sendEmail, localeSettings }),
+
+      // More than one account in a browser, with the account picker (remembered-accounts.ts).
+      // After the plugins that create sessions; before the activity log, which records switches.
+      ...rememberedAccountPlugins(env.accountPicker),
 
       // The activity log: consent, tokens, revocations and failed sign-ins (activity.ts).
       activityRecording(database, activityLog),
