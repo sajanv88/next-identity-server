@@ -569,6 +569,21 @@ public sealed class Customers(INextIdpOrganizations organizations)
     }
 }`}
         />
+        <Code
+          language="go"
+          title="Go"
+          label="Organizations in Go"
+          code={`mgmt, err := management.New(nextidp.ConfigFromEnv())
+orgs := mgmt.Organizations()
+me := management.ActingUser(user.ID)
+
+_, err = orgs.Create(ctx, management.NewOrganization{ID: org.ID, Name: org.Name, Domains: []string{"acme.com"}}, me)
+link, err := orgs.SetupLink(ctx, org.ID, me)
+on := true
+_, err = orgs.Settings(ctx, org.ID, management.Settings{RequireTwoFactor: &on}, me)
+made, err := orgs.DirectoryToken(ctx, org.ID, me) // shown once
+page, err := orgs.Groups(ctx, org.ID)`}
+        />
         <p className="article__text">
           The sign-in side is a link in each:{" "}
           <DocsLink page="node" id="node-links">
@@ -577,10 +592,14 @@ public sealed class Customers(INextIdpOrganizations organizations)
           ,{" "}
           <DocsLink page="python" id="python-links">
             Python
-          </DocsLink>{" "}
-          and{" "}
+          </DocsLink>
+          ,{" "}
           <DocsLink page="dotnet" id="dotnet-links">
             .NET
+          </DocsLink>{" "}
+          and{" "}
+          <DocsLink page="go" id="go-links">
+            Go
           </DocsLink>
           .
         </p>

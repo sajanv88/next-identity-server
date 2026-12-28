@@ -20,7 +20,7 @@ import { PRODUCT_NAME } from "@/content/site";
 export const metadata: Metadata = {
   title: `Guide · ${PRODUCT_NAME}`,
   description:
-    "Run the auth server with Docker Compose, seed an admin, add Google, Microsoft or GitHub sign-in, define scopes and APIs, register apps with PKCE and secrets, sign people in to Node.js, Python and .NET apps with nextidp, put sign-in in front of an MCP server, send email over SMTP, and deploy to Kubernetes.",
+    "Run the auth server with Docker Compose, seed an admin, add Google, Microsoft or GitHub sign-in, define scopes and APIs, register apps with PKCE and secrets, sign people in to Node.js, Python, .NET and Go apps with nextidp, put sign-in in front of an MCP server, send email over SMTP, and deploy to Kubernetes.",
 };
 
 // In page order: every id is a heading's id in the guide.
