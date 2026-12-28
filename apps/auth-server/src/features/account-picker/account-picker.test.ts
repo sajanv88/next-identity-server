@@ -122,6 +122,18 @@ describe("the account picker", () => {
     expect(location.pathname).toBe("/login");
   });
 
+  it("asks again with the picker when the sign-out fails", async () => {
+    const [, query] = await atPicker("dorothy@example.com", "203.0.113.167");
+    const refused = async () => ({
+      ok: false as const,
+      status: 500,
+      error: { status: 500 },
+      setCookies: [],
+    });
+    const restart = new URL(await signOutForAnotherAccount(refused, query), BASE_URL);
+    expect(restart.searchParams.get("prompt")).toBe("select_account");
+  });
+
   it("starts again without the picker when the query was altered", async () => {
     const [katherine, query] = await atPicker("katherine@example.com", "203.0.113.165");
     const altered = new URLSearchParams(query);

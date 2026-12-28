@@ -25,12 +25,13 @@ export async function continueAsSignedIn(
 
 /**
  * "Use another account": sign out, then the request again through sign-in. Signing in is the
- * choice, so the picker isn't asked for again.
+ * choice, so the picker isn't asked for again. If the sign-out fails, the picker comes back:
+ * without it the request would go on as the account still signed in.
  */
 export async function signOutForAnotherAccount(
   call: AuthCaller,
   oauthQuery: string,
 ): Promise<string> {
-  await call({ path: "/sign-out" });
-  return withoutPicker(oauthQuery);
+  const signedOut = await call({ path: "/sign-out" });
+  return signedOut.ok ? withoutPicker(oauthQuery) : (authorizeUrlFrom(oauthQuery) ?? "/");
 }
