@@ -1,6 +1,8 @@
 "use server";
 
 import * as v from "valibot";
+import { keepAdding } from "@/shared/auth/adding-account";
+import { authPageHref } from "@/shared/auth/auth-pages";
 import { authorizeUrlFrom, signedOidcQuery } from "@/shared/auth/oidc-query";
 import { callAuth, continueTo } from "@/shared/auth/server-endpoint";
 import { redirectToSafePath } from "@/shared/auth/session";
@@ -47,13 +49,14 @@ export async function consentAction(previous: ConsentState, form: FormData): Pro
 
 /**
  * "Use another account": sign out, then start the app's request again (through sign-in). With
- * the account picker, signing out would end every account in the browser, so the request starts
- * again with the picker instead, which offers them and one more.
+ * the account picker, signing out would end every account in the browser, so the other account
+ * signs in instead, and the request goes on as it. Not the picker: by now the request may have
+ * lost a prompt=login or max_age the account signed in had met, which another wouldn't.
  */
 export async function switchAccountAction(form: FormData): Promise<void> {
   const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
-  if (env().accountPicker) {
-    redirectToSafePath(authorizeUrlFrom(oidcQuery, { withPrompts: ["select_account"] }) ?? "/");
+  if (env().accountPicker && oidcQuery) {
+    redirectToSafePath(authPageHref("login", keepAdding(oidcQuery, true)));
   }
   await traceFlow("auth.consent.switch_account", () => signOutHere(callAuth));
   redirectToSafePath(authorizeUrlFrom(oidcQuery) ?? "/");

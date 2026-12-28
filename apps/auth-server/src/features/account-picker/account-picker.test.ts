@@ -3,6 +3,7 @@
 // remembers.
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { freshSignInOverPicker, pickerSafeResolver } from "@/shared/auth/account-picker";
 import { rememberedAccounts } from "@/shared/auth/account-switching";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
@@ -227,5 +228,77 @@ describe("the account picker", () => {
     const location = await locationOf(ada, authorizePath(clientId, "none select_account"));
     expect(location.pathname).not.toBe(AUTH_PAGES.selectAccount);
     expect(location.searchParams.get("error")).toBe("invalid_request");
+  });
+
+  it("sends a request for a fresh sign-in to sign in, not the picker, even when it's met", async () => {
+    const ada = await signedIn(h, "ida@example.com", "203.0.113.171");
+    for (const [prompt, extra] of [
+      ["select_account", "&max_age=3600"],
+      ["login select_account", ""],
+    ] as const) {
+      const location = await locationOf(ada, `${authorizePath(clientId, prompt)}${extra}`);
+      expect(location.pathname).toBe("/login");
+      expect(location.searchParams.get("prompt")).toBe("login");
+    }
+  });
+
+  it("switches only for a request that asked for the picker", async () => {
+    const [browser, query] = await atPicker("lise@example.com", "203.0.113.172");
+    await signInHere(h, browser, "emmy@example.com");
+    const sessions = await sessionsOf(browser);
+    // Consent's query: signed by the plugin, past the picker, and maybe past a max_age.
+    const consent = await locationOf(browser, authorizePath(clientId, "consent"));
+    expect(consent.pathname).toBe(AUTH_PAGES.consent);
+    expect(query).toContain("select_account");
+
+    const outcome = await continueAs(browser.caller(), consent.search.slice(1), {
+      sessionId: sessions["lise@example.com"] ?? "",
+      activeSessionId: sessions["emmy@example.com"],
+    });
+    expect(outcome.kind).toBe("restart");
+    const session = (await (await browser.request("GET", "/api/auth/get-session")).json()) as {
+      user: { email: string };
+    };
+    expect(session.user.email).toBe("emmy@example.com");
+  });
+
+  it("refuses an app's request on the endpoints that switch or remove an account", async () => {
+    const [browser, query] = await atPicker("chien@example.com", "203.0.113.173");
+    await signInHere(h, browser, "maria@example.com");
+    const sessions = await rememberedAccounts(browser.caller());
+    const chien = sessions.find((account) => account.user.email === "chien@example.com");
+    for (const path of ["/multi-session/set-active", "/multi-session/revoke"]) {
+      const response = await browser.request("POST", `/api/auth${path}`, {
+        json: { sessionToken: chien?.token, oauth_query: query },
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(await activeSessionId(browser)).not.toBe(chien?.sessionId);
+  });
+});
+
+describe("a fresh sign-in over the picker", () => {
+  it("asks to sign in instead, keeping the other prompts", () => {
+    expect(freshSignInOverPicker({ prompt: "select_account", max_age: "0" })).toEqual({
+      prompt: "login",
+      max_age: "0",
+    });
+    expect(freshSignInOverPicker({ prompt: "consent select_account login" })).toEqual({
+      prompt: "login consent",
+    });
+    expect(freshSignInOverPicker({ prompt: "select_account consent" })).toBeUndefined();
+    expect(freshSignInOverPicker({ prompt: "login", max_age: "60" })).toBeUndefined();
+  });
+
+  it("holds a pushed request to it too, only with the picker on", async () => {
+    const pushed = async (_input: unknown) => ({
+      prompt: "select_account",
+      max_age: "60",
+      client_id: "a",
+    });
+    expect(await pickerSafeResolver(pushed, true)({} as never)).toMatchObject({ prompt: "login" });
+    expect(await pickerSafeResolver(pushed, false)({} as never)).toMatchObject({
+      prompt: "select_account",
+    });
   });
 });

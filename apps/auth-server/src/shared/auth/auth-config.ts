@@ -25,7 +25,7 @@ import { createLocaleSettings, type LocaleSettingsCache } from "@/shared/i18n/lo
 import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
-import { selectAccountOptions } from "./account-picker";
+import { accountPickerGuard, pickerSafeResolver, selectAccountOptions } from "./account-picker";
 import { accountPolicy } from "./account-policy";
 import {
   type ActivityLog,
@@ -470,6 +470,8 @@ export function createAuth({
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),
 
+      // Before oauthProvider: what it mustn't see with the account picker (account-picker.ts).
+      ...accountPickerGuard(env.accountPicker),
       jwt({
         // The OIDC issuer is the bare public origin, so discovery lives at
         // <origin>/.well-known/openid-configuration.
@@ -530,7 +532,7 @@ export function createAuth({
         ...(insecureRedirects ? { allowInsecureRedirectUri: insecureRedirects } : {}),
         // Pushed authorization requests (RFC 9126): a request_uri from /oauth2/par stands in for
         // the parameters, once, for the client that pushed them (pushed-authorization.ts).
-        requestUriResolver: pushedRequestResolver(database),
+        requestUriResolver: pickerSafeResolver(pushedRequestResolver(database), env.accountPicker),
       }),
       // /oauth2/par and its discovery field. After oauthProvider, which it extends.
       pushedAuthorizationRequests(database),

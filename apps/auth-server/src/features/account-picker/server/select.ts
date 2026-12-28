@@ -1,7 +1,7 @@
 import "server-only";
 import { removeAccount, switchAccount } from "@/shared/auth/account-switching";
 import { type AuthCaller, continuationUrl } from "@/shared/auth/endpoint";
-import { authorizeUrlFrom } from "@/shared/auth/oidc-query";
+import { authorizeUrlFrom, promptsOf } from "@/shared/auth/oidc-query";
 
 export type SelectOutcome = { kind: "continue"; url: string } | { kind: "restart"; url: string };
 
@@ -14,12 +14,19 @@ function askAgain(oauthQuery: string): string {
  * Continue as one of the accounts: the browser switches to it unless it's the active one, then
  * the OAuth plugin checks the signed query and that session, drops `select_account` and goes on
  * (consent, a step the account still owes such as setting up two-factor, or the app).
+ *
+ * Only for a request that asked for the picker. One that asked for a fresh sign-in never does
+ * (account-picker.ts); any other signed query may have lost a `max_age` or `prompt=login` the
+ * active account met, which a switch would skip.
  */
 export async function continueAs(
   call: AuthCaller,
   oauthQuery: string,
   choice: { sessionId: string; activeSessionId: string | undefined },
 ): Promise<SelectOutcome> {
+  if (!promptsOf(oauthQuery).has("select_account")) {
+    return { kind: "restart", url: askAgain(oauthQuery) };
+  }
   let after: string[] | undefined;
   if (choice.sessionId !== choice.activeSessionId) {
     const switched = await switchAccount(call, choice.sessionId, oauthQuery);
