@@ -1,10 +1,12 @@
 // The account picker against the real auth configuration (PGlite), over HTTP: the OAuth
-// plugin's prompt=select_account, and what the picker's two choices do.
+// plugin's prompt=select_account, and what the picker's choices do with the accounts a browser
+// remembers.
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { rememberedAccounts } from "@/shared/auth/account-switching";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
-import { continueAsSignedIn, signOutForAnotherAccount } from "./server/select";
+import { continueAs, removeFromBrowser } from "./server/select";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
 type Browser = ReturnType<Harness["browser"]>;
@@ -36,6 +38,29 @@ async function signedIn(h: Harness, email: string, ip: string): Promise<Browser>
   });
   await browser.request("GET", linkIn(h.emails.at(-1)));
   return browser;
+}
+
+/** Signs one more person in, in a browser that may have someone signed in already. */
+async function signInHere(h: Harness, browser: Browser, email: string) {
+  await h.auth.api.signUpEmail({ body: { email, password, name: email.split("@")[0] ?? "" } });
+  await h.sql("update users set email_verified = true where email = $1", [email]);
+  const response = await browser.request("POST", "/api/auth/sign-in/email", {
+    json: { email, password },
+  });
+  expect(response.status).toBe(200);
+}
+
+async function sessionsOf(browser: Browser) {
+  return Object.fromEntries(
+    (await rememberedAccounts(browser.caller())).map((a) => [a.user.email, a.sessionId]),
+  );
+}
+
+async function activeSessionId(browser: Browser): Promise<string | undefined> {
+  const session = (await (await browser.request("GET", "/api/auth/get-session")).json()) as {
+    session?: { id?: string };
+  } | null;
+  return session?.session?.id;
 }
 
 function authorizePath(clientId: string, prompt: string): string {
@@ -91,7 +116,11 @@ describe("the account picker", () => {
 
   it("continues as the account signed in: on to consent, then a code for that person", async () => {
     const [grace, query] = await atPicker("grace@example.com", "203.0.113.163");
-    const outcome = await continueAsSignedIn(grace.caller(), query);
+    const active = await activeSessionId(grace);
+    const outcome = await continueAs(grace.caller(), query, {
+      sessionId: active ?? "",
+      activeSessionId: active,
+    });
     if (outcome.kind !== "continue") throw new Error("expected to continue");
     const consent = new URL(outcome.url, BASE_URL);
     expect(consent.pathname).toBe(AUTH_PAGES.consent);
@@ -109,40 +138,88 @@ describe("the account picker", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("uses another account: signs out, then the request again without the picker", async () => {
-    const [alan, query] = await atPicker("alan@example.com", "203.0.113.164");
-    const restart = await signOutForAnotherAccount(alan.caller(), query);
-    const restarted = new URL(restart, BASE_URL);
-    expect(restarted.pathname).toBe("/api/auth/oauth2/authorize");
-    expect(restarted.searchParams.has("prompt")).toBe(false);
+  it("continues as another account the browser remembers, and records the switch for the app", async () => {
+    const [browser, query] = await atPicker("alan@example.com", "203.0.113.164");
+    await signInHere(h, browser, "joan@example.com");
+    await h.sql("delete from activity_events");
+    const sessions = await sessionsOf(browser);
 
-    const session = await alan.request("GET", "/api/auth/get-session");
-    expect(await session.json()).toBeNull();
-    const location = await locationOf(alan, restart);
-    expect(location.pathname).toBe("/login");
-  });
-
-  it("asks again with the picker when the sign-out fails", async () => {
-    const [, query] = await atPicker("dorothy@example.com", "203.0.113.167");
-    const refused = async () => ({
-      ok: false as const,
-      status: 500,
-      error: { status: 500 },
-      setCookies: [],
+    const outcome = await continueAs(browser.caller(), query, {
+      sessionId: sessions["alan@example.com"] ?? "",
+      activeSessionId: sessions["joan@example.com"],
     });
-    const restart = new URL(await signOutForAnotherAccount(refused, query), BASE_URL);
-    expect(restart.searchParams.get("prompt")).toBe("select_account");
+    if (outcome.kind !== "continue") throw new Error("expected to continue");
+    const consent = new URL(outcome.url, BASE_URL);
+    expect(consent.pathname).toBe(AUTH_PAGES.consent);
+    const session = (await (await browser.request("GET", "/api/auth/get-session")).json()) as {
+      user: { email: string };
+    };
+    expect(session.user.email).toBe("alan@example.com");
+    const { rows } = await h.sql(
+      "select client_id from activity_events where type = 'account_switched'",
+    );
+    expect(rows).toEqual([{ client_id: clientId }]);
   });
 
-  it("starts again without the picker when the query was altered", async () => {
+  it("asks again when the chosen account isn't one this browser remembers", async () => {
+    const [browser, query] = await atPicker("dorothy@example.com", "203.0.113.167");
+    const other = await signedIn(h, "hedy@example.com", "203.0.113.168");
+    const outcome = await continueAs(browser.caller(), query, {
+      sessionId: (await activeSessionId(other)) ?? "",
+      activeSessionId: await activeSessionId(browser),
+    });
+    expect(outcome.kind).toBe("restart");
+    expect(new URL(outcome.url, BASE_URL).searchParams.get("prompt")).toBe("select_account");
+    const session = (await (await browser.request("GET", "/api/auth/get-session")).json()) as {
+      user: { email: string };
+    };
+    expect(session.user.email).toBe("dorothy@example.com");
+  });
+
+  it("adds another account inside the request: signing in goes on as that person", async () => {
+    const [browser, query] = await atPicker("barbara@example.com", "203.0.113.169");
+    await h.auth.api.signUpEmail({
+      body: { email: "frances@example.com", password, name: "Frances" },
+    });
+    await h.sql("update users set email_verified = true where email = 'frances@example.com'");
+    // What /login?add=1 posts: the password, with the request's signed query.
+    const signedIn = await browser.caller()({
+      path: "/sign-in/email",
+      body: { email: "frances@example.com", password },
+      oauthQuery: query,
+    });
+    const next = new URL(String(signedIn.ok && signedIn.data.url), BASE_URL);
+    expect(next.pathname).toBe(AUTH_PAGES.consent);
+    expect(Object.keys(await sessionsOf(browser)).sort()).toEqual([
+      "barbara@example.com",
+      "frances@example.com",
+    ]);
+  });
+
+  it("removes an account from the browser, then asks again", async () => {
+    const [browser, query] = await atPicker("radia@example.com", "203.0.113.170");
+    await signInHere(h, browser, "susan@example.com");
+    const sessions = await sessionsOf(browser);
+    const again = await removeFromBrowser(
+      browser.caller(),
+      query,
+      sessions["susan@example.com"] ?? "",
+    );
+    expect(new URL(again, BASE_URL).searchParams.get("prompt")).toBe("select_account");
+    expect(Object.keys(await sessionsOf(browser))).toEqual(["radia@example.com"]);
+  });
+
+  it("starts the request again when the query was altered", async () => {
     const [katherine, query] = await atPicker("katherine@example.com", "203.0.113.165");
     const altered = new URLSearchParams(query);
     altered.set("scope", "openid profile email offline_access");
-    const outcome = await continueAsSignedIn(katherine.caller(), altered.toString());
+    const active = await activeSessionId(katherine);
+    const outcome = await continueAs(katherine.caller(), altered.toString(), {
+      sessionId: active ?? "",
+      activeSessionId: active,
+    });
     expect(outcome.kind).toBe("restart");
-    const restarted = new URL(outcome.url, BASE_URL);
-    expect(restarted.pathname).toBe("/api/auth/oauth2/authorize");
-    expect(restarted.searchParams.has("prompt")).toBe(false);
+    expect(new URL(outcome.url, BASE_URL).pathname).toBe("/api/auth/oauth2/authorize");
   });
 
   it("refuses prompt=none with select_account", async () => {

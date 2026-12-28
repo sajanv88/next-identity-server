@@ -2,19 +2,22 @@ import "server-only";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import { db, getOAuthClientPublicInfo } from "@repo/db";
 import { notFound } from "next/navigation";
+import { keepAdding } from "@/shared/auth/adding-account";
+import { authPageHref } from "@/shared/auth/auth-pages";
 import {
   authorizeUrlFrom,
   type SearchParamsInput,
   signedOidcQuery,
 } from "@/shared/auth/oidc-query";
-import { getSession, redirectToSafePath } from "@/shared/auth/session";
+import { getRememberedAccounts, getSession, redirectToSafePath } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
-import type { SelectAccountPageContext } from "../types";
+import type { PickerAccount, SelectAccountPageContext } from "../types";
 
 /**
  * What /select-account shows. The OAuth plugin sends an app's `prompt=select_account` here
  * with the signed request; the page shows only what that signature vouches for, as consent
- * does. Without a session the request starts again through sign-in.
+ * does. It offers every account the browser remembers, the active one first. Without a session
+ * the request starts again through sign-in.
  */
 export async function selectAccountPageContext(
   searchParams: SearchParamsInput,
@@ -37,10 +40,20 @@ export async function selectAccountPageContext(
   if (!client || client.disabled) return { status: "invalid" };
 
   const { user } = session;
+  const active: PickerAccount = {
+    sessionId: session.session.id,
+    name: user.name,
+    email: user.email,
+    image: user.image ?? null,
+  };
+  const others = (await getRememberedAccounts())
+    .filter((account) => account.userId !== user.id)
+    .map(({ sessionId, name, email, image }) => ({ sessionId, name, email, image }));
   return {
     status: "ready",
     clientName: client.name ?? client.clientId,
-    account: { name: user.name, email: user.email, image: user.image ?? null },
+    accounts: [active, ...others],
     oidcQuery: query,
+    addAccountHref: authPageHref("login", keepAdding(query, true)),
   };
 }

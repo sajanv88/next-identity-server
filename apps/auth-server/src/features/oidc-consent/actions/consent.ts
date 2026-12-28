@@ -4,6 +4,7 @@ import * as v from "valibot";
 import { authorizeUrlFrom, signedOidcQuery } from "@/shared/auth/oidc-query";
 import { callAuth, continueTo } from "@/shared/auth/server-endpoint";
 import { redirectToSafePath } from "@/shared/auth/session";
+import { env } from "@/shared/config/env";
 import { errorText } from "@/shared/i18n/messages";
 import { getI18n } from "@/shared/i18n/server";
 import { traceFlow } from "@/shared/telemetry/trace-flow";
@@ -44,8 +45,16 @@ export async function consentAction(previous: ConsentState, form: FormData): Pro
   return { status: "leaving", attempt, url: continueTo(answer.url).away };
 }
 
-/** "Use another account": sign out, then start the app's request again (through sign-in). */
+/**
+ * "Use another account": sign out, then start the app's request again (through sign-in). With
+ * the account picker, signing out would end every account in the browser, so the request starts
+ * again with the picker instead, which offers them and one more.
+ */
 export async function switchAccountAction(form: FormData): Promise<void> {
+  const oidcQuery = signedOidcQuery(text(form, "oidcQuery"));
+  if (env().accountPicker) {
+    redirectToSafePath(authorizeUrlFrom(oidcQuery, { withPrompts: ["select_account"] }) ?? "/");
+  }
   await traceFlow("auth.consent.switch_account", () => signOutHere(callAuth));
-  redirectToSafePath(authorizeUrlFrom(signedOidcQuery(text(form, "oidcQuery"))) ?? "/");
+  redirectToSafePath(authorizeUrlFrom(oidcQuery) ?? "/");
 }
