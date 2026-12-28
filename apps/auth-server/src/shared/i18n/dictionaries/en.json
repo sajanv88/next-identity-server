@@ -421,6 +421,19 @@
     "removed": "Passkey removed",
     "full": "You have 10 passkeys, the most an account can have."
   },
+  "selectAccount": {
+    "pageTitle": "Choose an account",
+    "invalidTitle": "Nothing to choose",
+    "invalidBody": "This link isn't a request from an app, or the app no longer exists. Go back to the app and sign in from there.",
+    "expiredTitle": "This request has expired",
+    "expiredBody": "It's good for 10 minutes. Start again to get a fresh one from the app.",
+    "restart": "Start again",
+    "title": "Choose an account",
+    "description": "to continue to {client}",
+    "continueAs": "Continue as {name}",
+    "continuing": "Continuing…",
+    "useAnotherAccount": "Use another account"
+  },
   "consent": {
     "pageTitle": "Allow access",
     "invalidTitle": "Nothing to approve",
