@@ -3,8 +3,8 @@
 // remembers.
 import { createHash, randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
-import { freshSignInOverPicker, pickerSafeResolver } from "@/shared/auth/account-picker";
-import { rememberedAccounts } from "@/shared/auth/account-switching";
+import { freshSignInRules, pickerSafeResolver } from "@/shared/auth/account-picker";
+import { rememberedAccounts, switchAccount } from "@/shared/auth/account-switching";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { APP_ORIGIN, BASE_URL, createHarness, linkIn } from "@/shared/auth/test-harness";
 import { continueAs, removeFromBrowser } from "./server/select";
@@ -242,14 +242,15 @@ describe("the account picker", () => {
     }
   });
 
-  it("switches only for a request that asked for the picker", async () => {
-    const [browser, query] = await atPicker("lise@example.com", "203.0.113.172");
+  it("never switches for a request that asked for a fresh sign-in, met by the active account", async () => {
+    const [browser] = await atPicker("lise@example.com", "203.0.113.172");
     await signInHere(h, browser, "emmy@example.com");
     const sessions = await sessionsOf(browser);
-    // Consent's query: signed by the plugin, past the picker, and maybe past a max_age.
-    const consent = await locationOf(browser, authorizePath(clientId, "consent"));
+    // Met by Emmy's new session: the plugin drops max_age, and our mark stays in consent's query.
+    const consent = await locationOf(browser, `${authorizePath(clientId, "consent")}&max_age=3600`);
     expect(consent.pathname).toBe(AUTH_PAGES.consent);
-    expect(query).toContain("select_account");
+    expect(consent.searchParams.has("max_age")).toBe(false);
+    expect(Number(consent.searchParams.get("nis_fresh"))).toBeLessThan(Date.now() / 1000 - 3500);
 
     const outcome = await continueAs(browser.caller(), consent.search.slice(1), {
       sessionId: sessions["lise@example.com"] ?? "",
@@ -260,6 +261,75 @@ describe("the account picker", () => {
       user: { email: string };
     };
     expect(session.user.email).toBe("emmy@example.com");
+  });
+
+  it("shows itself, unasked, to a browser that has more than one person signed in", async () => {
+    const browser = await signedIn(h, "rosalind@example.com", "203.0.113.174");
+    expect((await locationOf(browser, authorizePath(clientId, "consent"))).pathname).toBe(
+      AUTH_PAGES.consent,
+    );
+    await signInHere(h, browser, "dorothea@example.com");
+    const plain = `${authorizePath(clientId, "consent")}`.replace("prompt=consent&", "");
+    const picker = await locationOf(browser, plain);
+    expect(picker.pathname).toBe(AUTH_PAGES.selectAccount);
+
+    // Choosing goes on, and doesn't ask again.
+    const sessions = await sessionsOf(browser);
+    const outcome = await continueAs(browser.caller(), picker.search.slice(1), {
+      sessionId: sessions["rosalind@example.com"] ?? "",
+      activeSessionId: sessions["dorothea@example.com"],
+    });
+    if (outcome.kind !== "continue") throw new Error("expected to continue");
+    expect(new URL(outcome.url, BASE_URL).pathname).toBe(AUTH_PAGES.consent);
+  });
+
+  it("doesn't show itself for a silent request, a fresh sign-in, or a hint for the active person", async () => {
+    const browser = await signedIn(h, "jocelyn@example.com", "203.0.113.175");
+    await signInHere(h, browser, "vera@example.com");
+    const base = authorizePath(clientId, "consent");
+    const cases: [string, string][] = [
+      ["silent", base.replace("prompt=consent", "prompt=none")],
+      ["fresh", `${base}&max_age=3600`],
+      ["active", `${base}&login_hint=vera%40example.com`],
+      ["nobody here", `${base}&login_hint=someone%40example.com`],
+    ];
+    for (const [label, path] of cases) {
+      const location = await locationOf(browser, path);
+      expect([label, location.pathname]).not.toEqual([label, AUTH_PAGES.selectAccount]);
+      expect(location.searchParams.get("error")).not.toBe("account_selection_required");
+    }
+    const other = await locationOf(browser, `${base}&login_hint=Jocelyn%40example.com`);
+    expect(other.pathname).toBe(AUTH_PAGES.selectAccount);
+  });
+
+  it("holds consent to the request's fresh sign-in after a switch in the top bar", async () => {
+    const browser = await signedIn(h, "annie@example.com", "203.0.113.176");
+    await signInHere(h, browser, "katie@example.com");
+    const sessions = await sessionsOf(browser);
+    // A forged mark on the browser's own request is worked out again.
+    const consent = await locationOf(
+      browser,
+      `${authorizePath(clientId, "consent")}&max_age=3600&nis_fresh=0`,
+    );
+    expect(consent.pathname).toBe(AUTH_PAGES.consent);
+    expect(consent.searchParams.get("nis_fresh")).not.toBe("0");
+
+    // Annie's session is new too: make it older than the request allows, then switch to it.
+    await h.sql("update sessions set created_at = now() - interval '2 hours' where id = $1", [
+      sessions["annie@example.com"],
+    ]);
+    await switchAccount(browser.caller(), sessions["annie@example.com"] ?? "");
+    const refused = await browser.request("POST", "/api/auth/oauth2/consent", {
+      json: { accept: true, oauth_query: consent.search.slice(1) },
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: "login_required" });
+
+    await switchAccount(browser.caller(), sessions["katie@example.com"] ?? "");
+    const allowed = await browser.request("POST", "/api/auth/oauth2/consent", {
+      json: { accept: true, oauth_query: consent.search.slice(1) },
+    });
+    expect(allowed.status).toBe(200);
   });
 
   it("refuses an app's request on the endpoints that switch or remove an account", async () => {
@@ -278,16 +348,35 @@ describe("the account picker", () => {
 });
 
 describe("a fresh sign-in over the picker", () => {
-  it("asks to sign in instead, keeping the other prompts", () => {
-    expect(freshSignInOverPicker({ prompt: "select_account", max_age: "0" })).toEqual({
+  const now = Date.UTC(2026, 11, 28, 12, 0, 0);
+  const seconds = now / 1000;
+
+  it("asks to sign in instead, keeping the other prompts, and marks the earliest start", () => {
+    expect(freshSignInRules({ prompt: "select_account", max_age: "60" }, now)).toEqual({
       prompt: "login",
-      max_age: "0",
+      max_age: "60",
+      nis_fresh: String(seconds - 60),
     });
-    expect(freshSignInOverPicker({ prompt: "consent select_account login" })).toEqual({
+    expect(freshSignInRules({ prompt: "consent select_account login" }, now)).toEqual({
       prompt: "login consent",
+      nis_fresh: String(seconds),
     });
-    expect(freshSignInOverPicker({ prompt: "select_account consent" })).toBeUndefined();
-    expect(freshSignInOverPicker({ prompt: "login", max_age: "60" })).toBeUndefined();
+    expect(freshSignInRules({ prompt: "consent", max_age: "0" }, now)).toEqual({
+      prompt: "consent",
+      max_age: "0",
+      nis_fresh: String(seconds),
+    });
+    expect(freshSignInRules({ prompt: "select_account consent" }, now)).toBeUndefined();
+  });
+
+  it("never takes a mark from the request itself", () => {
+    expect(freshSignInRules({ prompt: "consent", nis_fresh: "0" }, now)).toEqual({
+      prompt: "consent",
+    });
+    expect(freshSignInRules({ max_age: "60", nis_fresh: "0" }, now)).toEqual({
+      max_age: "60",
+      nis_fresh: String(seconds - 60),
+    });
   });
 
   it("holds a pushed request to it too, only with the picker on", async () => {
@@ -296,8 +385,12 @@ describe("a fresh sign-in over the picker", () => {
       max_age: "60",
       client_id: "a",
     });
-    expect(await pickerSafeResolver(pushed, true)({} as never)).toMatchObject({ prompt: "login" });
-    expect(await pickerSafeResolver(pushed, false)({} as never)).toMatchObject({
+    const input = { requestUri: "u", clientId: "a", ctx: {} } as never;
+    expect(await pickerSafeResolver(pushed, true)(input)).toMatchObject({
+      prompt: "login",
+      nis_fresh: expect.any(String),
+    });
+    expect(await pickerSafeResolver(pushed, false)(input)).toMatchObject({
       prompt: "select_account",
     });
   });

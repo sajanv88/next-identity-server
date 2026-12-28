@@ -237,7 +237,8 @@ describe("remembered accounts", () => {
       }),
     });
 
-    async function connect(browser: Browser) {
+    // With the login hint naming the active account, so the picker doesn't ask.
+    async function connect(browser: Browser, email: string) {
       const verifier = randomBytes(32).toString("base64url");
       const authorize = await browser.request(
         "GET",
@@ -249,6 +250,7 @@ describe("remembered accounts", () => {
           state: "s",
           code_challenge: createHash("sha256").update(verifier).digest("base64url"),
           code_challenge_method: "S256",
+          login_hint: email,
         })}`,
       );
       const code = new URL(authorize.headers.get("location") ?? "").searchParams.get("code");
@@ -270,9 +272,9 @@ describe("remembered accounts", () => {
     await signUp("kim@localtest.me");
     const browser = fresh();
     await signIn(browser, "jo@localtest.me");
-    await connect(browser);
+    await connect(browser, "jo@localtest.me");
     await signIn(browser, "kim@localtest.me");
-    await connect(browser);
+    await connect(browser, "kim@localtest.me");
     await h.sql("delete from activity_events");
     delivered = [];
 
