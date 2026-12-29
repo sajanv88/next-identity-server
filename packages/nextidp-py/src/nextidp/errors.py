@@ -52,6 +52,7 @@ IdpErrorCode = Literal[
     "userinfo_failed",
     "pushed_authorization_failed",
     "invalid_logout_token",
+    "invalid_webhook",
     "misconfigured",
     "discovery_failed",
     "missing_token",
@@ -68,6 +69,8 @@ IdpErrorCode = Literal[
 - ``pushed_authorization_failed``: a sign-in's pushed authorization request (RFC 9126) was
   refused or got no answer, or it's required and the auth server doesn't offer it.
 - ``invalid_logout_token``: a back-channel logout token didn't verify.
+- ``invalid_webhook``: a webhook wasn't a Security Event Token for this service (400);
+  ``webhook_error`` is RFC 8935's code for it.
 - ``misconfigured``: a setting is missing or wrong; the message names it.
 - ``discovery_failed``: the auth server's discovery document, keys or introspection endpoint
   couldn't be reached, or answered something invalid.
@@ -95,6 +98,8 @@ class IdpError(Exception):
     """For a token error: the scopes the route needs, named in the challenge."""
     resource_metadata: str | None
     """For a token error: this API's protected resource metadata URL (RFC 9728)."""
+    webhook_error: str | None
+    """For a refused webhook: RFC 8935's error code, answered as ``err``."""
 
     def __init__(
         self,
@@ -104,12 +109,14 @@ class IdpError(Exception):
         status: int | None = None,
         scopes: Sequence[str] = (),
         resource_metadata: str | None = None,
+        webhook_error: str | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.status = status
         self.scopes = tuple(scopes)
         self.resource_metadata = resource_metadata
+        self.webhook_error = webhook_error
 
     @property
     def message(self) -> str:
