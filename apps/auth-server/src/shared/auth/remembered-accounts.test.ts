@@ -143,6 +143,25 @@ describe("remembered accounts", () => {
     expect(remembered(notKept)).toContain("_multi-");
     expect(remembered(notKept)).not.toMatch(/max-age|expires/i);
     expect(remembered(notKept)).not.toMatch(/domain=/i);
+
+    // Each account keeps its own choice when it becomes active again.
+    const sessionCookie = (cookies: string[]) =>
+      cookies.find((cookie) => cookie.startsWith("nvx-auth.session_token=")) ?? "";
+    const dontRemember = (cookies: string[]) =>
+      cookies.find((cookie) => cookie.startsWith("nvx-auth.dont_remember=")) ?? "";
+    const accounts = await rememberedAccounts(browser.caller());
+    const idOf = (email: string) =>
+      accounts.find((account) => account.user.email === email)?.sessionId ?? "";
+    const toCleo = await switchAccount(browser.caller(), idOf("cleo@localtest.me"));
+    expect(sessionCookie(toCleo?.setCookies ?? [])).toMatch(/max-age=[1-9]/i);
+    expect(dontRemember(toCleo?.setCookies ?? [])).toMatch(/max-age=0/i);
+    const toDan = await switchAccount(browser.caller(), idOf("dan@localtest.me"));
+    expect(sessionCookie(toDan?.setCookies ?? [])).not.toMatch(/max-age|expires/i);
+    expect(dontRemember(toDan?.setCookies ?? [])).toMatch(/^nvx-auth\.dont_remember=[^;]+/);
+    expect(dontRemember(toDan?.setCookies ?? [])).not.toMatch(/max-age=0/i);
+    expect(toDan?.setCookies.filter((c) => c.startsWith("nvx-auth.session_token="))).toHaveLength(
+      1,
+    );
   });
 
   it("switches only to a session this browser remembers", async () => {
