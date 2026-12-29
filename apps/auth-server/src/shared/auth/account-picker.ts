@@ -150,17 +150,25 @@ export function pickerSafeResolver(
 const AUTHORIZE = "/oauth2/authorize";
 
 /**
- * Consent and the plugin's continue go on with a signed query and whichever session is active
- * now, which another account may be since the query was signed (a switch in the top bar). For a
- * request that asked for a fresh sign-in, that session must have started late enough.
+ * Consent, the plugin's continue, and its run of authorize after any response that sets a
+ * session cookie go on with a signed query and the session the plugin has now, which another
+ * account's may be since the query was signed (a switch in the top bar), or an old one (an
+ * endpoint that only refreshes the cookie). For a request that asked for a fresh sign-in, that
+ * session must have started late enough.
  */
-async function requireFreshSession(ctx: GenericEndpointContext) {
-  const query = (ctx.body as Parameters | undefined)?.oauth_query;
+async function requireFreshSession(
+  ctx: GenericEndpointContext,
+  query: unknown,
+  current?: { session: { createdAt: Date | string } } | null,
+) {
   const earliest = typeof query === "string" ? freshSignInMark(query) : undefined;
   if (earliest === undefined) return;
-  const cookie = ctx.context.authCookies.sessionToken.name;
-  const token = await ctx.getSignedCookie(cookie, ctx.context.secret);
-  const found = token ? await ctx.context.internalAdapter.findSession(token) : null;
+  let found = current ?? null;
+  if (!found) {
+    const cookie = ctx.context.authCookies.sessionToken.name;
+    const token = await ctx.getSignedCookie(cookie, ctx.context.secret);
+    found = token ? await ctx.context.internalAdapter.findSession(token) : null;
+  }
   if (found && new Date(found.session.createdAt).getTime() < earliest * 1000) {
     throw new APIError("FORBIDDEN", {
       error: "login_required",
@@ -192,20 +200,27 @@ export function accountPickerGuard(enabled: boolean): BetterAuthPlugin[] {
           },
           {
             matcher: (ctx) => ctx.path === "/oauth2/consent" || ctx.path === "/oauth2/continue",
-            handler: createAuthMiddleware(async (ctx) => requireFreshSession(ctx)),
+            handler: createAuthMiddleware(async (ctx) =>
+              requireFreshSession(ctx, (ctx.body as Parameters | undefined)?.oauth_query),
+            ),
           },
           {
             matcher: (ctx) => ctx.path === "/oauth2/authorize",
             handler: createAuthMiddleware(async (ctx) => {
+              // The plugin runs authorize again after a sign-in or a choice, from its signed
+              // query in ctx.query (the method and body are the other endpoint's): that keeps its
+              // mark. A request from a browser is worked out afresh.
+              const direct = !ctx.request || new URL(ctx.request.url).pathname.endsWith(AUTHORIZE);
               const posted =
-                ctx.method === "POST" && ctx.body && typeof ctx.body === "object"
+                direct && ctx.method === "POST" && ctx.body && typeof ctx.body === "object"
                   ? (ctx.body as Parameters)
                   : undefined;
               const original = posted ?? ((ctx.query ?? {}) as Parameters);
-              // The plugin runs authorize again after a sign-in or a choice, from its signed
-              // query: that keeps its mark. A request from a browser is worked out afresh.
-              const direct = !ctx.request || new URL(ctx.request.url).pathname.endsWith(AUTHORIZE);
               const changed = direct ? freshSignInRules(original) : undefined;
+              if (!direct) {
+                const query = new URLSearchParams(original as Record<string, string>).toString();
+                await requireFreshSession(ctx, query, ctx.context.session);
+              }
               rememberHints(ctx, changed ?? original);
               if (!changed) return;
               return { context: posted ? { body: changed } : { query: changed } };
