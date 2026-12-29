@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Receiving Next-Identity Server's webhooks: `Idp.verify_webhook(body, content_type=...)` (both clients) checks a Security Event Token against the issuer's keys, addressed to the service's `client_id`; `idp.webhook_event` is a FastAPI dependency (refusals answered by `install`), and `require_webhook` with `current_webhook()` does the same for Flask. New `WebhookEvent`, `WebhookConfig`, `WebhookErrorCode`, `webhook_error_answer` and the `invalid_webhook` error code.
+
 ## 0.6.2
 
 - A session keeps its `sid` when a refreshed ID token leaves it out, so back-channel logout still ends it.
