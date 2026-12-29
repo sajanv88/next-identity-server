@@ -88,6 +88,20 @@ describe("sending one", () => {
     expect(received).toHaveLength(2);
   });
 
+  it("settles at once when a receiver switches protocols or hangs up", async () => {
+    const answers = [
+      (request: IncomingMessage) =>
+        request.socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n",
+        ),
+      (request: IncomingMessage) => request.socket.destroy(),
+    ];
+    const { url } = await receiver((request) => answers.shift()?.(request));
+    const send = webhookTransport(development);
+    expect(await send(url, "a.b.c")).toEqual({ kind: "answered", status: 101 });
+    expect(await send(url, "a.b.c")).toEqual({ kind: "unreachable" });
+  }, 3_000);
+
   it("refuses this machine in production, and says when nothing answers", async () => {
     const { url, received } = await receiver((_, response) => response.writeHead(202).end());
     expect(await webhookTransport(production)(url, "a.b.c")).toEqual({ kind: "private-address" });
