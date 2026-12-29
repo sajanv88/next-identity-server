@@ -18,8 +18,9 @@ const maxReturnPath = 8 << 10
 // so anything that could lead to another site is refused: //evil.example, /\evil.example,
 // https://..., javascript:... and control characters.
 func safePath(value string) (string, bool) {
-	if len(value) > maxReturnPath || !strings.HasPrefix(value, "/") || strings.HasPrefix(value, "//") || strings.Contains(value, `\`) ||
-		strings.ContainsFunc(value, isControl) {
+	if len(value) > maxReturnPath || !strings.HasPrefix(value, "/") ||
+		len(value) > 1 && (value[1] == '/' || value[1] == '\\') ||
+		strings.Contains(value, `\`) || strings.ContainsFunc(value, isControl) {
 		return "", false
 	}
 	u, err := url.Parse(value)
