@@ -1,0 +1,32 @@
+@use "abstracts" as a;
+
+.deliveries-table {
+  &__event {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  &__date {
+    white-space: nowrap;
+  }
+
+  &__next {
+    display: block;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-xs);
+  }
+
+  &__answer {
+    display: grid;
+    gap: a.space(0.5);
+  }
+
+  &__problem {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-xs);
+  }
+
+  &__none {
+    color: var(--color-muted-foreground);
+  }
+}

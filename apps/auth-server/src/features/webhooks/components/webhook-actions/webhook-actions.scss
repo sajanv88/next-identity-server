@@ -1,0 +1,25 @@
+@use "abstracts" as a;
+
+.webhook-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: a.space(2);
+
+  &__form {
+    display: grid;
+    gap: a.space(5);
+  }
+
+  &__personal {
+    display: flex;
+    gap: a.space(3);
+    align-items: center;
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__problem {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}

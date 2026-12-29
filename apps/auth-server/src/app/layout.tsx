@@ -6,6 +6,8 @@ import "@nuvui/react/themes/ember.css";
 import "@nuvui/react/themes/high-contrast.css";
 import "@nuvui/backgrounds/styles.css";
 import "@nuvui/barcodes/styles.css";
+// The webhooks screen's payload previews use CodeBlock alone.
+import "@nuvui/chat/css/code-block.css";
 import "@nuvui/table/styles.css";
 import "@/shared/styles/globals.scss";
 

@@ -1,0 +1,51 @@
+@use "abstracts" as a;
+
+.event-choices {
+  display: grid;
+  gap: a.space(5);
+
+  &__group {
+    --nuv-fieldset-gap: #{a.space(2)};
+  }
+
+  &__legend {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__row {
+    display: flex;
+    gap: a.space(3);
+    align-items: center;
+  }
+
+  &__label {
+    display: grid;
+    flex: 1;
+    gap: a.space(0.5);
+    min-inline-size: 0;
+  }
+
+  &__type {
+    color: var(--color-muted-foreground);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  &__toggle {
+    flex-shrink: 0;
+  }
+
+  // Spacing inside the collapsible's content, so its height animates without a jump.
+  &__preview {
+    --nuv-code-block-max-height: 18rem;
+
+    padding-block: a.space(2) a.space(1);
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+  }
+}
