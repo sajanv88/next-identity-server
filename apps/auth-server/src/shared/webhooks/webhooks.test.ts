@@ -283,6 +283,31 @@ describe("webhook events from the server's flows", () => {
     ]);
   });
 
+  it("tells of a two-factor sign-in only once the code is right", async () => {
+    const dee = await person("dee@example.com");
+    const enabled = (await (
+      await dee.browser.request("POST", "/api/auth/two-factor/enable", { json: { password } })
+    ).json()) as { totpURI: string };
+    await dee.browser.request("POST", "/api/auth/two-factor/verify-totp", {
+      json: { code: totp(enabled.totpURI) },
+    });
+    const signIns = async () =>
+      (await eventsFor(dee.id)).filter(([type]) => type === "user.signed_in").length;
+    const before = await signIns();
+
+    const browser = h.browser("198.51.100.251");
+    const passwordOnly = await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email: dee.email, password },
+    });
+    expect(await passwordOnly.json()).toMatchObject({ twoFactorRedirect: true });
+    expect(await signIns()).toBe(before);
+
+    await browser.request("POST", "/api/auth/two-factor/verify-totp", {
+      json: { code: totp(enabled.totpURI) },
+    });
+    expect(await signIns()).toBe(before + 1);
+  });
+
   it("tells of a password reset through the emailed link", async () => {
     const fay = await person("fay@example.com");
     const before = (await eventsFor(fay.id)).length;

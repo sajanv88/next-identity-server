@@ -32,7 +32,7 @@ const CREDENTIAL_PATHS: Record<string, Credential> = {
   "/passkey/delete-passkey": { credential_type: "fido2-platform", change_type: "delete" },
 };
 
-export function webhookSources(webhooks: WebhookEvents): BetterAuthPlugin {
+export function webhookSources(webhooks: WebhookEvents, database: Executor): BetterAuthPlugin {
   const after = (
     paths: readonly string[],
     emit: (ctx: GenericEndpointContext, returned: unknown) => void,
@@ -49,6 +49,24 @@ export function webhookSources(webhooks: WebhookEvents): BetterAuthPlugin {
     id: "webhook-sources",
     hooks: {
       after: [
+        {
+          matcher: (ctx: { context: object }) => pendingSignIns.has(ctx.context),
+          handler: createAuthMiddleware(async (ctx) => {
+            const signIn = pendingSignIns.get(ctx.context);
+            pendingSignIns.delete(ctx.context);
+            if (!signIn || ctx.context.newSession?.session.id !== signIn.sessionId) return;
+            webhooks.emit(
+              "user.signed_in",
+              (async () => ({
+                user_id: signIn.userId,
+                auth_methods: signIn.authMethods,
+                organization_id: signIn.providerId
+                  ? await ssoProviderOrganization(database, signIn.providerId)
+                  : undefined,
+              }))(),
+            );
+          }),
+        },
         after(Object.keys(CREDENTIAL_PATHS), (ctx) => {
           const credential = ctx.path ? CREDENTIAL_PATHS[ctx.path] : undefined;
           const userId = ctx.context.session?.user.id;
@@ -138,24 +156,26 @@ export function afterCommit(emit: () => void): Promise<void> {
  * A new session is a sign-in, as the activity log counts them: not one that replaces this
  * browser's own session for the same person, nor one made without a request.
  */
-export function emitSignedIn(
-  webhooks: WebhookEvents,
-  database: Executor,
-  session: { userId: string; authMethods?: unknown; ssoProviderId?: unknown },
+type SignIn = {
+  sessionId: string;
+  userId: string;
+  authMethods: string | undefined;
+  providerId: string | undefined;
+};
+
+// Kept by the request's context until the after hooks: a password sign-in's session is deleted
+// again by the two-factor plugin while the code is still to come, and isn't a sign-in.
+const pendingSignIns = new WeakMap<object, SignIn>();
+
+export function noteSignIn(
+  session: { id: string; userId: string; authMethods?: unknown; ssoProviderId?: unknown },
   ctx: GenericEndpointContext | null,
-): Promise<void> | undefined {
-  if (!ctx?.path || ctx.context.session?.session.userId === session.userId) return undefined;
-  const providerId = text(session.ssoProviderId);
-  return afterCommit(() =>
-    webhooks.emit(
-      "user.signed_in",
-      (async () => ({
-        user_id: session.userId,
-        auth_methods: text(session.authMethods),
-        organization_id: providerId
-          ? await ssoProviderOrganization(database, providerId)
-          : undefined,
-      }))(),
-    ),
-  );
+): void {
+  if (!ctx?.path || ctx.context.session?.session.userId === session.userId) return;
+  pendingSignIns.set(ctx.context, {
+    sessionId: session.id,
+    userId: session.userId,
+    authMethods: text(session.authMethods),
+    providerId: text(session.ssoProviderId),
+  });
 }

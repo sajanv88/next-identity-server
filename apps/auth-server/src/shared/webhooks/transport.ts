@@ -82,6 +82,22 @@ async function errorCode(response: IncomingMessage): Promise<string | undefined>
 }
 
 export function webhookTransport(env: Pick<ServerEnv, "isProduction">): SendSecurityEvent {
+  const sendOnce = sender(env);
+  // A bound on the whole attempt, the DNS lookup included, so no receiver can hold up the round.
+  return async (target, token) => {
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<DeliveryResult>((resolve) => {
+      timer = setTimeout(() => resolve({ kind: "timeout" }), TIMEOUT_MS + 1_000);
+    });
+    try {
+      return await Promise.race([sendOnce(target, token), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+}
+
+function sender(env: Pick<ServerEnv, "isProduction">): SendSecurityEvent {
   return async (target, token) => {
     if (!webhookUrlAllowed(target, env)) return { kind: "private-address" };
     const url = new URL(target);
@@ -97,6 +113,7 @@ export function webhookTransport(env: Pick<ServerEnv, "isProduction">): SendSecu
     const send = url.protocol === "https:" ? httpsRequest : httpRequest;
     const body = Buffer.from(token, "utf8");
     return new Promise<DeliveryResult>((resolve) => {
+      let answered = false;
       const outgoing = send(
         url,
         {
@@ -115,6 +132,7 @@ export function webhookTransport(env: Pick<ServerEnv, "isProduction">): SendSecu
           },
         },
         (response) => {
+          answered = true;
           const status = response.statusCode ?? 0;
           if (status !== 400) {
             response.resume();
@@ -127,7 +145,16 @@ export function webhookTransport(env: Pick<ServerEnv, "isProduction">): SendSecu
           );
         },
       );
-      outgoing.once("error", () => resolve({ kind: signal.aborted ? "timeout" : "unreachable" }));
+      const failed = () => resolve({ kind: signal.aborted ? "timeout" : "unreachable" });
+      outgoing.once("error", failed);
+      outgoing.once("close", () => {
+        if (!answered) failed();
+      });
+      outgoing.once("upgrade", (response, socket) => {
+        answered = true;
+        socket.destroy();
+        resolve({ kind: "answered", status: response.statusCode ?? 101 });
+      });
       outgoing.end(body);
     });
   };

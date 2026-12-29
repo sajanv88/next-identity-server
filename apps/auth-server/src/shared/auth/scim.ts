@@ -278,17 +278,17 @@ export function directorySync({
             await queueAfterTransactionHook(() => notify(user, false), {
               onError: () => undefined,
             });
-            await queueAfterTransactionHook(
-              async () =>
-                emitAccountAction(webhooks, {
-                  action: "user.disable",
-                  targetUserId: userId,
-                  organizationId: organizationId ?? undefined,
-                  byDirectory: true,
-                }),
-              { onError: () => undefined },
-            );
           }
+          await queueAfterTransactionHook(
+            async () =>
+              emitAccountAction(webhooks, {
+                action: "user.disable",
+                targetUserId: userId,
+                organizationId: organizationId ?? undefined,
+                byDirectory: true,
+              }),
+            { onError: () => undefined },
+          );
           return;
         }
 
@@ -321,6 +321,16 @@ export function directorySync({
             where: [{ field: "id", value: userId }],
             update: { banExpires: earlierEnd, updatedAt: now },
           });
+          await queueAfterTransactionHook(
+            async () =>
+              emitAccountAction(webhooks, {
+                action: "user.disable",
+                targetUserId: userId,
+                organizationId: organizationId ?? undefined,
+                detail: earlierEnd.toISOString(),
+              }),
+            { onError: () => undefined },
+          );
           return;
         }
         await database.update({
