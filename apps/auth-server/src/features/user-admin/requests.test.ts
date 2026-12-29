@@ -61,6 +61,7 @@ describe("deciding service requests", () => {
       db: h.database,
       actor: { userId: found.id },
       sendEmail: h.sendEmail,
+      webhooks: h.webhooks,
       env: h.env,
     };
     return { ...found, deps };

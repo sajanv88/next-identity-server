@@ -94,6 +94,7 @@ describe("managing users", () => {
       db: h.database,
       actor: { userId: admin.id },
       sendEmail: h.sendEmail,
+      webhooks: h.webhooks,
       env: h.env,
     };
   });
@@ -334,5 +335,31 @@ describe("managing users", () => {
       "Your account has been deleted",
     );
     expect(await history(pat.id)).toEqual([["user.delete", null]]);
+  });
+
+  it("tells webhooks what an admin did, never the reason, and a deleted person as they were", async () => {
+    const { deliveries } = await h.webhookReceiver({ personal: true });
+    const eve = await person("eve@example.com");
+    await disableUser(deps, { userId: eve.id, reason: "fraud review", period: "7d" });
+    await enableUser(deps, eve.id);
+    await signOutUser(deps, eve.id);
+    await deleteUser(deps, { userId: eve.id, confirmation: "eve@example.com" });
+
+    const events = (await deliveries()).filter((row) => row.payload.user_id === eve.id);
+    expect(events.map((row) => row.event_type)).toEqual([
+      "user.created",
+      "user.signed_in",
+      "user.disabled",
+      "user.enabled",
+      "user.signed_out_everywhere",
+      "user.deleted",
+    ]);
+    expect(events[2]?.payload).toMatchObject({
+      actor_user_id: deps.actor.userId,
+      until: expect.any(String),
+    });
+    expect(events[4]?.payload).toMatchObject({ initiating_entity: "admin" });
+    expect(events[5]?.payload).toMatchObject({ email: "eve@example.com", name: "eve" });
+    expect(JSON.stringify(events)).not.toContain("fraud");
   });
 });
