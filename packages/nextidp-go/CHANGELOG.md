@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
 - `management`: Next-Identity Server's management API (account lookups, and sign-out, disable and enable requests that wait for an admin) and its organization API (organizations, their domains and setup links, the accounts they manage, directory sync tokens and directory groups), with the service's own token per scope, renewed once on a 401.
 - Sessions in a store: `Store` with `redisstore` (go-redis v9) or `NewMemoryStore`, in the npm and Python packages' keys and format, so apps on any of them share it. A sign-out ends every copy of the cookie, and a refresh that lands after a sign-out on another instance isn't kept. `POST <BasePath>/backchannel-logout` ends sessions when the auth server says so (OIDC Back-Channel Logout 1.0).
