@@ -269,3 +269,183 @@ export async function deleteWebhookDeliveriesBefore(
     .returning({ id: webhookDeliveries.id });
   return deleted.length;
 }
+
+// The admin screen's reads and changes.
+
+export type WebhookSummary = {
+  id: string;
+  clientId: string;
+  /** The service's name, null if it has none. */
+  clientName: string | null;
+  clientDisabled: boolean;
+  url: string;
+  events: string[];
+  includePersonalData: boolean;
+  enabled: boolean;
+  createdAt: Date;
+  lastDeliveredAt: Date | null;
+  /** The latest delivery that ended failed or was refused, or one is waiting to retry. */
+  failing: boolean;
+};
+
+const failing = sql<boolean>`(
+  exists (
+    select 1 from ${webhookDeliveries} d
+    where d.webhook_id = ${webhooks.id} and d.status = 'pending' and d.attempts > 0
+  )
+  or coalesce((
+    select d.status in ('failed', 'refused') from ${webhookDeliveries} d
+    where d.webhook_id = ${webhooks.id} and d.status <> 'pending'
+    order by d.created_at desc, d.id desc
+    limit 1
+  ), false)
+)`;
+
+const summary = {
+  id: webhooks.id,
+  clientId: webhooks.clientId,
+  clientName: oauthClients.name,
+  clientDisabled: oauthClients.disabled,
+  url: webhooks.url,
+  events: webhooks.events,
+  includePersonalData: webhooks.includePersonalData,
+  enabled: webhooks.enabled,
+  createdAt: webhooks.createdAt,
+  lastDeliveredAt: webhooks.lastDeliveredAt,
+  failing: failing.as("failing"),
+};
+
+/** Every webhook, newest first. */
+export async function listWebhooks(db: Executor): Promise<WebhookSummary[]> {
+  const rows = await db
+    .select(summary)
+    .from(webhooks)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, webhooks.clientId))
+    .orderBy(sql`${webhooks.createdAt} desc`, webhooks.id);
+  return rows.map((row) => ({ ...row, clientDisabled: row.clientDisabled ?? false }));
+}
+
+export async function countWebhooks(db: Executor): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(webhooks);
+  return row?.count ?? 0;
+}
+
+export async function getWebhook(db: Executor, id: string): Promise<WebhookSummary | undefined> {
+  const [row] = await db
+    .select(summary)
+    .from(webhooks)
+    .innerJoin(oauthClients, eq(oauthClients.clientId, webhooks.clientId))
+    .where(eq(webhooks.id, id))
+    .limit(1);
+  return row ? { ...row, clientDisabled: row.clientDisabled ?? false } : undefined;
+}
+
+/** Whether a service already has a webhook at this URL. */
+export async function webhookExists(db: Executor, clientId: string, url: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: webhooks.id })
+    .from(webhooks)
+    .where(and(eq(webhooks.clientId, clientId), eq(webhooks.url, url)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** True if the webhook was there to change. */
+export async function updateWebhook(
+  db: Executor,
+  id: string,
+  change: { events?: readonly string[]; includePersonalData?: boolean; enabled?: boolean },
+): Promise<boolean> {
+  const { events, ...rest } = change;
+  const rows = await db
+    .update(webhooks)
+    .set({ ...rest, ...(events ? { events: [...events] } : {}) })
+    .where(eq(webhooks.id, id))
+    .returning({ id: webhooks.id });
+  return rows.length > 0;
+}
+
+/** Its deliveries go with it. True if it was there. */
+export async function deleteWebhook(db: Executor, id: string): Promise<boolean> {
+  const rows = await db.delete(webhooks).where(eq(webhooks.id, id)).returning({ id: webhooks.id });
+  return rows.length > 0;
+}
+
+export type WebhookDeliveryRow = Pick<
+  WebhookDeliveryRecord,
+  | "id"
+  | "eventType"
+  | "status"
+  | "attempts"
+  | "lastStatus"
+  | "lastProblem"
+  | "createdAt"
+  | "deliveredAt"
+  | "nextAttemptAt"
+>;
+
+type WebhookDeliveryRecord = typeof webhookDeliveries.$inferSelect;
+
+/** A webhook's deliveries, newest first. */
+export async function listWebhookDeliveries(
+  db: Executor,
+  webhookId: string,
+  page: { limit: number; offset: number },
+): Promise<WebhookDeliveryRow[]> {
+  return db
+    .select({
+      id: webhookDeliveries.id,
+      eventType: webhookDeliveries.eventType,
+      status: webhookDeliveries.status,
+      attempts: webhookDeliveries.attempts,
+      lastStatus: webhookDeliveries.lastStatus,
+      lastProblem: webhookDeliveries.lastProblem,
+      createdAt: webhookDeliveries.createdAt,
+      deliveredAt: webhookDeliveries.deliveredAt,
+      nextAttemptAt: webhookDeliveries.nextAttemptAt,
+    })
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.webhookId, webhookId))
+    .orderBy(sql`${webhookDeliveries.createdAt} desc`, webhookDeliveries.id)
+    .limit(page.limit)
+    .offset(page.offset);
+}
+
+export async function countWebhookDeliveries(db: Executor, webhookId: string): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(webhookDeliveries)
+    .where(eq(webhookDeliveries.webhookId, webhookId));
+  return row?.count ?? 0;
+}
+
+/**
+ * Sends a delivery again from its first attempt, with the same `jti`: one waiting for a retry
+ * goes now. Not one being sent this minute. True if it was this webhook's and could go.
+ */
+export async function resendWebhookDelivery(
+  db: Executor,
+  delivery: { webhookId: string; id: string },
+  now = new Date(),
+): Promise<boolean> {
+  const rows = await db
+    .update(webhookDeliveries)
+    .set({
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: now,
+      claimedUntil: null,
+      deliveredAt: null,
+      lastStatus: null,
+      lastProblem: null,
+    })
+    .where(
+      and(
+        eq(webhookDeliveries.id, delivery.id),
+        eq(webhookDeliveries.webhookId, delivery.webhookId),
+        or(isNull(webhookDeliveries.claimedUntil), lt(webhookDeliveries.claimedUntil, now)),
+      ),
+    )
+    .returning({ id: webhookDeliveries.id });
+  return rows.length > 0;
+}
