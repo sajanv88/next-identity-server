@@ -108,6 +108,27 @@ describe("verifyWebhook", () => {
     expect((await auth.verifyWebhook(post(created.token), { maxAge: 3600 })).jti).toBe(created.jti);
   });
 
+  it("stops reading a body past 64 KB, even without a Content-Length", async () => {
+    const chunk = new TextEncoder().encode("a".repeat(16 * 1024));
+    let sent = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    });
+    const request = new Request("https://billing.example.com/identity-events", {
+      method: "POST",
+      headers: { "content-type": "application/secevent+jwt" },
+      body: endless,
+      duplex: "half",
+    } as RequestInit);
+    await expect(createIdp(settings).verifyWebhook(request)).rejects.toMatchObject({
+      webhookError: "invalid_request",
+    });
+    expect(sent).toBeLessThan(128 * 1024);
+  });
+
   it("can't check one while the issuer's keys can't be fetched", async () => {
     keysDown = true;
     await expect(createIdp(settings).verifyWebhook(post(created.token))).rejects.toMatchObject({

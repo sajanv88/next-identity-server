@@ -187,9 +187,32 @@ export async function securityEventTokenOf(request: Request): Promise<string> {
   if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) {
     throw refused("invalid_request", "The body is too large.");
   }
-  const body = await request.text();
-  if (body.length > MAX_BODY_BYTES) throw refused("invalid_request", "The body is too large.");
-  return body.trim();
+  return (await boundedText(request)).trim();
+}
+
+/** The body as text, read no further than MAX_BODY_BYTES whatever Content-Length says. */
+async function boundedText(request: Request): Promise<string> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw refused("invalid_request", "The body is too large.");
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
 }
 
 /**
