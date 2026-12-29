@@ -22,6 +22,7 @@ describe("the admin overview's counts", () => {
       managementApi: false,
       deploymentOrigins: 2,
       locales: { enabled: ["en", "nl"], defaultLocale: "nl" },
+      webhooksOn: false,
     });
     expect(off).toEqual({
       users: { total: 3, disabled: 1 },
@@ -31,12 +32,14 @@ describe("the admin overview's counts", () => {
       origins: { deployment: 2, added: 1 },
       sso: { total: 0, ready: 0 },
       languages: { enabled: 2, defaultName: "Dutch" },
+      webhooks: { total: 0, on: false },
     });
 
     const on = await adminOverviewCounts(h.database, {
       managementApi: true,
       deploymentOrigins: 0,
       locales: ENGLISH_ONLY,
+      webhooksOn: true,
     });
     expect(on.requests).toBe(0);
   });
@@ -50,7 +53,7 @@ describe("the admin overview's counts", () => {
     );
     const counts = await adminOverviewCounts(
       h.database,
-      { managementApi: false, deploymentOrigins: 0, locales: ENGLISH_ONLY },
+      { managementApi: false, deploymentOrigins: 0, locales: ENGLISH_ONLY, webhooksOn: false },
       now,
     );
     expect(counts.users).toEqual({ total: 1, disabled: 0 });
