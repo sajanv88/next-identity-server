@@ -16,6 +16,11 @@ export type EndpointCall = {
   oauthQuery?: string | undefined;
   /** The form's Turnstile token, for the captcha plugin (sent as X-Captcha-Response). */
   captcha?: string | undefined;
+  /**
+   * The Set-Cookie headers of an earlier call in the same action: the browser doesn't hold them
+   * yet, so this call goes with its cookies as they'll be (a switched account's session).
+   */
+  after?: readonly string[] | undefined;
 };
 
 /** What the browser's request carried, passed on so Better Auth sees the same client. */
@@ -48,6 +53,28 @@ export type EndpointResult = (
 /** Runs one endpoint call. Something like a sign-in or a code check, never a navigation. */
 export type AuthCaller = (call: EndpointCall) => Promise<EndpointResult>;
 
+/** A Cookie header as it is once the browser has taken these Set-Cookie headers. */
+export function cookiesAfter(
+  cookieHeader: string | null | undefined,
+  setCookies: readonly string[],
+): string {
+  const pairs = (cookieHeader ?? "")
+    .split(";")
+    .map((pair) => pair.trim())
+    .filter(Boolean);
+  for (const header of setCookies) {
+    const [pair = ""] = header.split(";");
+    const name = pair.slice(0, pair.indexOf("=")).trim();
+    if (!name) continue;
+    const kept = pairs.filter((existing) => existing.slice(0, existing.indexOf("=")) !== name);
+    pairs.length = 0;
+    pairs.push(...kept);
+    const expired = pair.slice(pair.indexOf("=") + 1) === "" || /;\s*max-age=0\b/i.test(header);
+    if (!expired) pairs.push(pair.trim());
+  }
+  return pairs.join("; ");
+}
+
 export async function callEndpoint(
   auth: Auth,
   baseUrl: string,
@@ -61,7 +88,8 @@ export async function callEndpoint(
     // The request comes from this server's own form: the auth server's own origin.
     origin: baseUrl,
   });
-  if (context.cookie) headers.set("cookie", context.cookie);
+  const cookie = call.after ? cookiesAfter(context.cookie, call.after) : context.cookie;
+  if (cookie) headers.set("cookie", cookie);
   if (context.forwardedFor) headers.set("x-forwarded-for", context.forwardedFor);
   if (context.userAgent) headers.set("user-agent", context.userAgent);
   if (context.locale) headers.set(PAGE_LOCALE_HEADER, context.locale);

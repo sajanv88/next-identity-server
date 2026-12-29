@@ -27,6 +27,18 @@ const COLUMNS: { title: string; width: number; value: (item: ActivityItem) => Ce
     width: 30,
     value: (item) => ({ text: item.person.kind === "account" ? item.person.email : "" }),
   },
+  {
+    title: "Switched from",
+    width: 30,
+    value: (item) => ({
+      text:
+        item.switchedFrom?.kind === "account"
+          ? item.switchedFrom.email
+          : item.switchedFrom?.kind === "deleted"
+            ? "Deleted account"
+            : "",
+    }),
+  },
   { title: "App", width: 24, value: (item) => ({ text: item.app?.name ?? "" }) },
   { title: "Client ID", width: 36, value: (item) => ({ text: item.app?.clientId ?? "" }) },
   { title: "APIs", width: 36, value: (item) => ({ text: item.resources.join(" ") }) },

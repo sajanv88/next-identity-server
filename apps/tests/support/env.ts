@@ -52,6 +52,9 @@ export const DIRECTORY_READY = ORGANIZATIONS_READY && process.env.SCIM?.trim() =
 /** Whether the auth server signs people in with passkeys (PASSKEYS=true): 18-passkeys.feature. */
 export const PASSKEYS_READY = process.env.PASSKEYS?.trim() === "true";
 
+/** Whether a browser keeps several accounts (ACCOUNT_PICKER=true): 21-account-picker.feature. */
+export const ACCOUNT_PICKER_READY = process.env.ACCOUNT_PICKER?.trim() === "true";
+
 /**
  * Where the server wrapper (scripts/serve.ts) writes each app's output. Outside the repo: the
  * dev servers watch the whole workspace, so a log inside it changes with every request, and on

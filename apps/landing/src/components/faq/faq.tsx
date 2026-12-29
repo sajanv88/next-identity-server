@@ -22,6 +22,12 @@ const QUESTIONS = [
       "The authorization code flow with PKCE (S256) for apps that sign people in, refresh tokens that rotate, client credentials for services that call your APIs, and token exchange (RFC 8693) for MCP servers that call them for the person. An app can push its authorization request from its server first (PAR, RFC 9126): it's authenticated and checked before the user sees anything, and the browser carries only a one-time request_uri. No implicit flow and no device flow: they're the ones that go wrong.",
   },
   {
+    id: "accounts",
+    question: "Can someone stay signed in to two accounts?",
+    answer:
+      "Yes, with ACCOUNT_PICKER=true. A browser keeps up to five accounts signed in and switches between them from the top bar. When an app signs someone in and more than one account is there, they pick which, so reconnecting an app, such as Claude to an MCP server, can sign in as the other account. Sign out signs out of all of them.",
+  },
+  {
     id: "clients",
     question: "How do I add an app?",
     answer:

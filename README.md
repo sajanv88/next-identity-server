@@ -212,6 +212,7 @@ charts/auth-server       the Helm chart
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` | config | Port 465 is TLS from the first byte; any other port must offer STARTTLS. The certificate is always verified. |
 | `SMTP_PASSWORD` | **secret** | The SMTP password or API token. |
 | `TWO_FACTOR_REQUIRED_FOR_ADMINS` | config | `true` makes every admin set up two-factor before anything else. |
+| `ACCOUNT_PICKER` | config | `true` lets a browser keep up to five accounts signed in, switched between in the top bar, and shows an account picker when an app asks for one (`prompt=select_account`). Sign out then signs out of all of them. Off, one account per browser, and such a request is refused. |
 | `PASSKEYS`, `PASSKEY_RP_ID` | config | `true` lets people add passkeys on My profile and sign in with them. Passkeys are tied to the host of `BETTER_AUTH_URL` (or `PASSKEY_RP_ID`, a parent domain of it), so changing it later stops every passkey working. |
 | `SCIM` | config | `true` serves directory sync (SCIM 2.0) at `/api/auth/scim/v2` for organizations' identity providers. Needs `ORGANIZATION_API=true`. |
 | `SCIM_TOKEN_SECRET` | **secret** | With `SCIM=true`: at least 32 random characters, not `BETTER_AUTH_SECRET`. It keys the stored digests of the directories' tokens, so changing it stops every token working. |

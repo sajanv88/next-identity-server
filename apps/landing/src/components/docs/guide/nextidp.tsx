@@ -87,9 +87,10 @@ export function Nextidp() {
         A failed sign-in lands on <C>/?error=</C> with <C>access_denied</C>, <C>expired</C>,{" "}
         <C>state_mismatch</C>, <C>token_failed</C> or <C>invalid_id_token</C>, for your page to
         explain. The login route passes on <C>prompt</C> (<C>login</C>, <C>consent</C>,{" "}
-        <C>select_account</C>, or <C>create</C> for an invitation), <C>login_hint</C> (an email,
-        which sends someone at a company with <a href="#sso">single sign-on</a> straight to it),{" "}
-        <C>ui_locales</C> and <C>organization</C> (see{" "}
+        <C>select_account</C>, which needs <a href="#security-accounts">the account picker</a>, or{" "}
+        <C>create</C> for an invitation), <C>login_hint</C> (an email, which sends someone at a
+        company with <a href="#sso">single sign-on</a> straight to it), <C>ui_locales</C> and{" "}
+        <C>organization</C> (see{" "}
         <DocsLink page="organizations" id="org-sign-in">
           Organizations
         </DocsLink>

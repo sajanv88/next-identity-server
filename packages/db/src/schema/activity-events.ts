@@ -11,6 +11,7 @@ export const activityEventType = pgEnum("activity_event_type", [
   "token_refused",
   "token_revoked",
   "grant_removed",
+  "account_switched",
 ]);
 
 // What happened at sign-in and at the token endpoint, for admins. Not one of Better Auth's
@@ -35,6 +36,8 @@ export const activityEvents = snakeCase.table(
     detail: text(),
     // For token exchange: the client acting for the person.
     actorClientId: text(),
+    // For account_switched: the person the browser switched from.
+    previousUserId: uuid(),
     ip: text(),
     userAgent: text(),
   },

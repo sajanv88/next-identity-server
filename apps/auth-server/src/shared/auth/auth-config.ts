@@ -25,6 +25,7 @@ import { createLocaleSettings, type LocaleSettingsCache } from "@/shared/i18n/lo
 import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
 import { SECURITY_PAGES } from "./account-pages";
+import { accountPickerGuard, pickerSafeResolver, selectAccountOptions } from "./account-picker";
 import { accountPolicy } from "./account-policy";
 import {
   type ActivityLog,
@@ -50,6 +51,7 @@ import { organizationApi } from "./organization-api";
 import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
 import { createPlatformClient, type PlatformClient } from "./platform-client";
 import { pushedAuthorizationRequests, pushedRequestResolver } from "./pushed-authorization";
+import { rememberedAccountPlugins } from "./remembered-accounts";
 import { directorySync } from "./scim";
 import {
   capTestSessionUpdate,
@@ -468,6 +470,8 @@ export function createAuth({
       // Before oauthProvider(): see the guard.
       socialTwoFactorGuard(LOGIN_PAGE),
 
+      // Before oauthProvider: what it mustn't see with the account picker (account-picker.ts).
+      ...accountPickerGuard(env.accountPicker),
       jwt({
         // The OIDC issuer is the bare public origin, so discovery lives at
         // <origin>/.well-known/openid-configuration.
@@ -482,6 +486,7 @@ export function createAuth({
         consentPage: CONSENT_PAGE,
         // prompt=create (an invitation for someone without an account) opens sign-up.
         signup: { page: AUTH_PAGES.signup },
+        ...selectAccountOptions(env.accountPicker),
         // Someone who must have two-factor and hasn't set it up goes to set it up after signing
         // in, before consent or a code: an app never hears of them until it's on. The page
         // continues the flow (/oauth2/continue), which asks again.
@@ -527,7 +532,7 @@ export function createAuth({
         ...(insecureRedirects ? { allowInsecureRedirectUri: insecureRedirects } : {}),
         // Pushed authorization requests (RFC 9126): a request_uri from /oauth2/par stands in for
         // the parameters, once, for the client that pushed them (pushed-authorization.ts).
-        requestUriResolver: pushedRequestResolver(database),
+        requestUriResolver: pickerSafeResolver(pushedRequestResolver(database), env.accountPicker),
       }),
       // /oauth2/par and its discovery field. After oauthProvider, which it extends.
       pushedAuthorizationRequests(database),
@@ -558,6 +563,10 @@ export function createAuth({
         : []),
       // Directory sync over SCIM, for organizations' identity providers (SCIM=true).
       ...directorySync({ env, database, sendEmail, localeSettings }),
+
+      // More than one account in a browser, with the account picker (remembered-accounts.ts).
+      // After the plugins that create sessions; before the activity log, which records switches.
+      ...rememberedAccountPlugins(env.accountPicker),
 
       // The activity log: consent, tokens, revocations and failed sign-ins (activity.ts).
       activityRecording(database, activityLog),

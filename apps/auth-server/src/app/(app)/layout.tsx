@@ -4,8 +4,10 @@ import type { ReactNode } from "react";
 import { ADMIN_PAGES } from "@/features/admin-area";
 import { managementApiEnabled } from "@/features/user-admin";
 import { AppearanceMenu } from "@/shared/appearance/appearance-menu";
-import { requireSession } from "@/shared/auth/session";
+import { AccountMenu } from "@/shared/auth/account-menu/account-menu";
+import { getRememberedAccounts, requireSession } from "@/shared/auth/session";
 import { SignOutButton } from "@/shared/auth/sign-out-button";
+import { env } from "@/shared/config/env";
 import { LanguageMenu } from "@/shared/i18n/language-menu";
 import { getI18n, languageChoices } from "@/shared/i18n/server";
 import { PageShell, type ShellLink } from "@/shared/ui/page-shell/page-shell";
@@ -24,6 +26,10 @@ export default async function SignedInLayout({ children }: { children: ReactNode
   const [{ t }, languages] = await Promise.all([getI18n(), languageChoices()]);
   // One link to the admin area, with how many requests wait there (as of this render).
   const waiting = isAdmin && managementApiEnabled() ? await countPendingManagementRequests(db) : 0;
+  // With the account picker: the browser's other accounts, and sign-out ends all of them.
+  const others = (await getRememberedAccounts())
+    .filter((account) => account.userId !== session.user.id)
+    .map(({ sessionId, name, email, image }) => ({ sessionId, name, email, image }));
   const links: ShellLink[] = [
     { href: "/account/security", label: t.shell.myProfile },
     ...(isAdmin
@@ -45,7 +51,23 @@ export default async function SignedInLayout({ children }: { children: ReactNode
         <>
           <LanguageMenu choices={languages} />
           <AppearanceMenu />
-          <SignOutButton labels={t.shell} />
+          {env().accountPicker ? (
+            <AccountMenu
+              current={{
+                name: session.user.name,
+                email: session.user.email,
+                image: session.user.image ?? null,
+              }}
+              others={others}
+              labels={t.shell}
+            />
+          ) : null}
+          <SignOutButton
+            labels={{
+              signOut: others.length > 0 ? t.shell.signOutAll : t.shell.signOut,
+              signingOut: t.shell.signingOut,
+            }}
+          />
         </>
       }
     >

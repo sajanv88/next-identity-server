@@ -1,6 +1,7 @@
 import "server-only";
 import { db, findSsoProviderForEmail, organizationForSignIn } from "@repo/db";
 import * as v from "valibot";
+import { addingAccount, keepAdding } from "@/shared/auth/adding-account";
 import { AUTH_PAGES, authPageHref } from "@/shared/auth/auth-pages";
 import {
   authorizeUrlFrom,
@@ -86,13 +87,14 @@ export async function companySignInRedirect(
  * Signed in already: on with the app's request (unless it asked for prompt=login), or to
  * returnTo, as on /login.
  */
-export async function ssoSignInPageContext(searchParams: SearchParams): Promise<SsoSignInContext> {
+export async function ssoSignInPageContext(shown: SearchParams): Promise<SsoSignInContext> {
+  const { query: searchParams, adding } = addingAccount(shown);
   const { error, error_description: _description, ...query } = searchParams;
   const input: SearchParamsInput = query;
   const oidcQuery = signedOidcQuery(input);
   const returnTo = safeReturnPath(query.returnTo);
 
-  if (await getSession()) {
+  if (!adding && (await getSession())) {
     const restart = authorizeUrlFrom(input);
     const prompt = new URLSearchParams(oidcQuery).get("prompt");
     if (restart && !prompt?.split(" ").includes("login")) redirectToSafePath(restart);
@@ -107,7 +109,10 @@ export async function ssoSignInPageContext(searchParams: SearchParams): Promise<
     returnTo,
     loginHref: enforced
       ? undefined
-      : authPageHref("login", hint ? `${carry}&${PASSWORD_CHOSEN.join("=")}` : carry),
+      : authPageHref(
+          "login",
+          keepAdding(hint ? `${carry}&${PASSWORD_CHOSEN.join("=")}` : carry, adding),
+        ),
     email: hint ?? "",
     problem: typeof error === "string" ? ssoProblem(error) : undefined,
   };

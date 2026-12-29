@@ -21,6 +21,7 @@ export const KNOWN_ROUTES = [
   "/two-factor",
   "/verify-email",
   "/consent",
+  "/select-account",
   "/account/security",
   "/account/security/two-factor",
   "/account/security/sessions",

@@ -148,6 +148,26 @@ describe("activity", () => {
     });
   });
 
+  it("names the person a switch came from", async () => {
+    const fresh = await createTestDb();
+    const [ada, bob] = await fresh
+      .insert(users)
+      .values(["ada", "bob"].map((name) => ({ email: `${name}@example.com`, name })))
+      .returning({ id: users.id });
+    await recordActivity(fresh, [
+      { type: "account_switched", userId: bob?.id, previousUserId: ada?.id, outcome: "ok" },
+      { type: "account_switched", userId: bob?.id, previousUserId: "not-a-uuid", outcome: "ok" },
+    ]);
+    const rows = await listActivity(fresh, { types: ["account_switched"] }, { limit: 10 });
+    expect(rows.map((row) => [row.userName, row.previousUserId, row.previousUserName])).toEqual(
+      expect.arrayContaining([
+        ["bob", ada?.id, "ada"],
+        ["bob", null, null],
+      ]),
+    );
+    expect(rows.find((row) => row.previousUserName)?.previousUserEmail).toBe("ada@example.com");
+  });
+
   it("deletes what's older than the cutoff, in batches", async () => {
     const fresh = await createTestDb();
     await recordActivity(

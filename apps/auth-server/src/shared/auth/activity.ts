@@ -5,6 +5,7 @@ import {
   stripAccessTokenAuthorizationScheme,
 } from "@better-auth/core/oauth2";
 import { getIP } from "@better-auth/core/utils/ip";
+import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 import {
   deleteActivityBefore,
   type Executor,
@@ -107,6 +108,7 @@ const SIGN_OUT_DETAIL: Record<string, string> = {
   "/admin/revoke-user-sessions": "admin",
   "/admin/ban-user": "admin",
   "/admin/remove-user": "admin",
+  "/multi-session/revoke": "removed",
 };
 
 const storedValue = (token: string) => createHash("sha256").update(token).digest("base64url");
@@ -220,6 +222,15 @@ function remembered<T>() {
   };
 }
 
+/**
+ * The app's signed request a switch is for, in set-active's body: for the log only. Under
+ * `oauth_query` the OAuth plugin would take the new session cookie for a sign-in and go on with
+ * the request itself, prompt=login dropped.
+ */
+export const SWITCH_APP_QUERY = "app_query";
+
+type Switch = { previousUserId: string | undefined; clientId: string | undefined };
+
 type RevokeTarget = { kind: "access" | "refresh"; userId: string | null; clientId: string };
 
 /**
@@ -230,9 +241,23 @@ type RevokeTarget = { kind: "access" | "refresh"; userId: string | null; clientI
 function beforeEndpoints(database: Executor) {
   const refreshOwners = remembered<string>();
   const revokeTargets = remembered<RevokeTarget>();
+  const switches = remembered<Switch>();
   return {
     refreshOwners,
     revokeTargets,
+    switches,
+    /** Who was active before, and the app whose sign-in it is when the query is vouched for. */
+    async rememberSwitch(ctx: GenericEndpointContext, request: object, token: string) {
+      const cookie = ctx.context.authCookies.sessionToken.name;
+      const active = await ctx.getSignedCookie(cookie, ctx.context.secret);
+      const session = active ? await ctx.context.internalAdapter.findSession(active) : null;
+      const query = text((ctx.body as Record<string, unknown> | undefined)?.[SWITCH_APP_QUERY]);
+      const vouched = query ? await verifyOAuthQueryParams(query, ctx.context.secret) : false;
+      switches.set(request, token, {
+        previousUserId: session?.user.id,
+        clientId: vouched ? (new URLSearchParams(query).get("client_id") ?? undefined) : undefined,
+      });
+    },
     async rememberRefresh(request: object, token: string) {
       const key = storedValue(token);
       const owner = await storedRefreshToken(database, key).catch(() => undefined);
@@ -389,6 +414,29 @@ function consentEvent(ctx: GenericEndpointContext, _database: Executor, returned
   return () => event;
 }
 
+/** The browser made another of its remembered accounts the active one. */
+function switchEvent(
+  ctx: GenericEndpointContext,
+  _database: Executor,
+  returned: unknown,
+  memory: Memory,
+) {
+  const token = text((ctx.body as Record<string, unknown> | undefined)?.sessionToken);
+  const before = token ? memory.switches.take(ctx.request, token) : undefined;
+  if (!before || refusalCode(returned)) return undefined;
+  const userId = text((returned as { user?: { id?: unknown } } | undefined)?.user?.id);
+  if (!userId || userId === before.previousUserId) return undefined;
+  const event: NewActivityEvent = {
+    type: "account_switched",
+    userId,
+    previousUserId: before.previousUserId,
+    clientId: before.clientId,
+    outcome: "ok",
+    ...requestOf(ctx),
+  };
+  return () => event;
+}
+
 function signInFailure(ctx: GenericEndpointContext, database: Executor, returned: unknown) {
   const outcome = refusalCode(returned);
   if (!outcome) return undefined;
@@ -442,12 +490,23 @@ export function activityRecording(database: Executor, log: ActivityLog): BetterA
             if (ctx.request && token) await memory.rememberRevoke(ctx.request, token);
           }),
         },
+        {
+          matcher: (ctx) => ctx.path === "/multi-session/set-active",
+          handler: createAuthMiddleware(async (ctx) => {
+            const token = text((ctx.body as Record<string, unknown> | undefined)?.sessionToken);
+            if (ctx.request && token) await memory.rememberSwitch(ctx, ctx.request, token);
+          }),
+        },
       ],
       after: [
         { matcher: (ctx) => ctx.path === "/oauth2/token", handler: record(tokenEvent) },
         { matcher: (ctx) => ctx.path === "/oauth2/revoke", handler: record(revokeEvent) },
         { matcher: (ctx) => ctx.path === "/oauth2/consent", handler: record(consentEvent) },
         { matcher: (ctx) => SIGN_IN_PATHS.has(ctx.path ?? ""), handler: record(signInFailure) },
+        {
+          matcher: (ctx) => ctx.path === "/multi-session/set-active",
+          handler: record(switchEvent),
+        },
       ],
     },
   };
@@ -493,7 +552,10 @@ export function recordSessionDeleted(
   ctx: GenericEndpointContext | null,
 ): void {
   if (!ctx?.path || ctx.path === "/get-session") return;
-  const detail = SIGN_OUT_DETAIL[ctx.path] ?? "ended";
+  // A sign-in in a browser that remembers this person's older session ends that one.
+  const replacing = ctx.context.newSession?.session;
+  const replaced = replacing?.userId === session.userId && replacing.id !== session.id;
+  const detail = replaced ? "replaced" : (SIGN_OUT_DETAIL[ctx.path] ?? "ended");
   const request = requestOf(ctx);
   log.record(() => ({
     type: "sign_out",

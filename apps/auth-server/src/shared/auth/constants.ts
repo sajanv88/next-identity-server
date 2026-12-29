@@ -5,6 +5,9 @@ import { AUTH_PAGES } from "./auth-pages";
 /** Prefix of every Better Auth cookie, so ours don't clash with other apps on the domain. */
 export const AUTH_COOKIE_PREFIX = "nvx-auth";
 
+/** In the name of each remembered account's cookie (Better Auth's multi-session plugin). */
+export const REMEMBERED_ACCOUNT_COOKIE_MARK = "_multi-";
+
 export const LOGIN_PATH = AUTH_PAGES.login;
 
 /** Password length rules, enforced by Better Auth and checked first by the forms. */

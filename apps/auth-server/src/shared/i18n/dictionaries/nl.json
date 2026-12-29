@@ -421,6 +421,22 @@
     "removed": "Passkey verwijderd",
     "full": "Je hebt 10 passkeys, het maximum voor een account."
   },
+  "selectAccount": {
+    "pageTitle": "Kies een account",
+    "invalidTitle": "Niets om te kiezen",
+    "invalidBody": "Deze link is geen verzoek van een app, of de app bestaat niet meer. Ga terug naar de app en log daar in.",
+    "expiredTitle": "Dit verzoek is verlopen",
+    "expiredBody": "Het is 10 minuten geldig. Begin opnieuw om een nieuw verzoek van de app te krijgen.",
+    "restart": "Opnieuw beginnen",
+    "title": "Kies een account",
+    "description": "om door te gaan naar {client}",
+    "accounts": "Accounts in deze browser",
+    "continue": "Doorgaan",
+    "continueAs": "Doorgaan als {name}",
+    "continuing": "Bezig met doorgaan…",
+    "removeAccount": "{name} verwijderen uit deze browser",
+    "useAnotherAccount": "Een ander account gebruiken"
+  },
   "consent": {
     "pageTitle": "Toegang toestaan",
     "invalidTitle": "Niets om goed te keuren",
@@ -474,7 +490,12 @@
     "admin": "Beheer",
     "waiting": "wachtend",
     "signOut": "Uitloggen",
-    "signingOut": "Bezig met uitloggen…"
+    "signingOut": "Bezig met uitloggen…",
+    "accounts": "Accounts",
+    "signedInAs": "Ingelogd als {email}",
+    "switchTo": "Overschakelen naar",
+    "addAccount": "Nog een account toevoegen",
+    "signOutAll": "Uitloggen bij alle accounts"
   },
   "profile": {
     "pageTitle": "Mijn profiel",

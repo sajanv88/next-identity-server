@@ -278,6 +278,36 @@ describe("the two-factor actions' server side, as the actions call it", () => {
     expect(new URL(right.url, BASE_URL).pathname).toBe(AUTH_PAGES.consent);
   });
 
+  // The password step ends the session already here, so the code is checked for the sign-in.
+  it("signs in someone with two-factor where someone else was signed in", async () => {
+    const hopper = h.browser("203.0.113.204");
+    await hopper.request("POST", "/api/auth/sign-up/email", {
+      json: { email: "hopper@example.com", password, name: "Hopper" },
+    });
+    await hopper.request("GET", linkIn(h.emails.at(-1)));
+    const started = await startSetup(hopper.caller(), password, 1);
+    if (!started.ok) throw new Error("expected setup to start");
+    await confirmSetup(hopper.caller(), totp(started.totpURI));
+
+    const browser = h.browser("203.0.113.205");
+    await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email: "admin@example.com", password },
+    });
+    await browser.caller()({
+      path: "/sign-in/email",
+      body: { email: "hopper@example.com", password },
+    });
+    expect(
+      await verifySecondFactor(
+        browser.caller(),
+        { method: "totp", code: totp(started.totpURI), trustDevice: false },
+        "",
+      ),
+    ).toEqual({ kind: "verified" });
+    const session = await (await browser.request("GET", "/api/auth/get-session")).json();
+    expect(session?.user.email).toBe("hopper@example.com");
+  });
+
   it("the sign-in step without a pending sign-in says it expired", async () => {
     expect(
       await verifySecondFactor(

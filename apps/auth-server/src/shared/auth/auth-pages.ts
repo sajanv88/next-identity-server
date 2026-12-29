@@ -10,9 +10,13 @@ export const AUTH_PAGES = {
   sso: "/login/sso",
   twoFactor: "/two-factor",
   consent: "/consent",
+  selectAccount: "/select-account",
 } as const;
 
 export type AuthPage = keyof typeof AUTH_PAGES;
+
+/** In a sign-in page's query: someone signed in is adding another account (adding-account.ts). */
+export const ADD_ACCOUNT = ["add", "1"] as const;
 
 /**
  * A link to an auth page, with an optional query. Typed routes only know a page once it

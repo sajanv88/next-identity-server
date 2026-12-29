@@ -183,6 +183,9 @@ config:
   # to set it up first, before any other page or app. Admins can also require it of anyone
   # on the Users screens.
   TWO_FACTOR_REQUIRED_FOR_ADMINS: "false"
+  # "true": a browser keeps up to five accounts signed in, and an app that asks for the account
+  # picker (prompt=select_account) gets it; off, the request is refused.
+  ACCOUNT_PICKER: "false"
   # "true": people can add passkeys on My profile and sign in with them. A passkey sign-in counts
   # as two factors.
   PASSKEYS: "false"
