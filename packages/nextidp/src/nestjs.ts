@@ -4,7 +4,9 @@
 // Written without decorator syntax: the decorators are applied as calls, with explicit
 // injection tokens, so the build needs neither experimentalDecorators nor the type metadata
 // Nest's own compiler emits, and works with Nest 11 (CommonJS) and 12 (ES modules) alike.
+import type { IncomingMessage } from "node:http";
 import {
+  BadRequestException,
   type CanActivate,
   createParamDecorator,
   type DynamicModule,
@@ -24,6 +26,8 @@ import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
 import { createIdp, type Idp } from "./idp.js";
 import { type ManagementOptions, management } from "./management.js";
+import { toWebRequest } from "./node-http.js";
+import type { WebhookEvent } from "./webhook.js";
 
 /** The injection token of the `Idp` instance the module was given. */
 export const IDP = "nextidp:idp";
@@ -42,6 +46,12 @@ export const Public = () => SetMetadata(PUBLIC_KEY, true);
 export const CurrentToken = createParamDecorator(
   (_data: unknown, context: ExecutionContext): AccessToken | undefined =>
     context.switchToHttp().getRequest<{ idp?: { token: AccessToken } }>().idp?.token,
+);
+
+/** The webhook WebhookGuard checked for this request: `receive(@CurrentWebhook() event: WebhookEvent)`. */
+export const CurrentWebhook = createParamDecorator(
+  (_data: unknown, context: ExecutionContext): WebhookEvent | undefined =>
+    context.switchToHttp().getRequest<{ idp?: { webhook?: WebhookEvent } }>().idp?.webhook,
 );
 
 type HttpRequest = {
@@ -107,6 +117,59 @@ export class IdpGuard implements CanActivate {
   }
 }
 Injectable()(IdpGuard);
+
+type WebhookRequest = {
+  body?: unknown;
+  /** Fastify's request wraps Node's. */
+  raw?: IncomingMessage;
+  idp?: { webhook?: WebhookEvent };
+};
+
+/**
+ * Checks a webhook (a Security Event Token, RFC 8935) on the routes it guards, for
+ * `@CurrentWebhook()`. A refusal is RFC 8935's 400 with `err`, and keys that can't be fetched
+ * 503, so the server sends it again. Mark the route @Public(), as it carries no bearer token,
+ * and answer 202:
+ *
+ * ```ts
+ * @Public()
+ * @UseGuards(WebhookGuard)
+ * @Post("identity-events")
+ * @HttpCode(202)
+ * receive(@CurrentWebhook() event: WebhookEvent) { … }
+ * ```
+ *
+ * On Fastify, add a content type parser for `application/secevent+jwt` that keeps the body
+ * as a string.
+ */
+export class WebhookGuard implements CanActivate {
+  constructor(private readonly auth: Idp) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== "http") {
+      throw new BadRequestException("nextidp's WebhookGuard checks HTTP requests only.");
+    }
+    const request = context.switchToHttp().getRequest<WebhookRequest>();
+    const raw = (request.raw ?? request) as IncomingMessage & { body?: unknown };
+    if (typeof request.body === "string" || request.body instanceof Uint8Array) {
+      raw.body = request.body;
+    }
+    try {
+      const webhook = await this.auth.verifyWebhook(await toWebRequest(raw, "http://localhost"));
+      request.idp = { ...request.idp, webhook };
+      return true;
+    } catch (error) {
+      if (isIdpError(error) && error.code === "invalid_webhook" && error.webhookError) {
+        throw new BadRequestException({ err: error.webhookError, description: error.message });
+      }
+      throw new ServiceUnavailableException(
+        `The webhook can't be checked now (${isIdpError(error) ? error.code : "unexpected error"}).`,
+      );
+    }
+  }
+}
+Injectable()(WebhookGuard);
+Inject(IDP)(WebhookGuard, undefined, 0);
 Inject(IDP)(IdpGuard, undefined, 0);
 Inject(Reflector)(IdpGuard, undefined, 1);
 
@@ -146,7 +209,11 @@ function managementProvider(
 }
 
 function guards(protectAll: boolean | undefined): Provider[] {
-  return [IdpGuard, ...(protectAll === false ? [] : [{ provide: APP_GUARD, useClass: IdpGuard }])];
+  return [
+    IdpGuard,
+    WebhookGuard,
+    ...(protectAll === false ? [] : [{ provide: APP_GUARD, useClass: IdpGuard }]),
+  ];
 }
 
 /**
@@ -168,7 +235,7 @@ export class IdpModule {
         ...guards(options.protectAll),
         ...managementProvider(options.management, () => (isIdp(auth) ? {} : auth)),
       ],
-      exports: [IDP, IdpGuard, ...(options.management ? [MANAGEMENT] : [])],
+      exports: [IDP, IdpGuard, WebhookGuard, ...(options.management ? [MANAGEMENT] : [])],
     };
   }
 
@@ -197,7 +264,7 @@ export class IdpModule {
             ]
           : []),
       ],
-      exports: [IDP, IdpGuard, ...(options.management ? [MANAGEMENT] : [])],
+      exports: [IDP, IdpGuard, WebhookGuard, ...(options.management ? [MANAGEMENT] : [])],
     };
   }
 }
@@ -214,3 +281,4 @@ export type {
   ServiceTokenOptions,
   UseServiceTokenOptions,
 } from "./service.js";
+export type { WebhookErrorCode, WebhookEvent, WebhookEventType } from "./webhook.js";

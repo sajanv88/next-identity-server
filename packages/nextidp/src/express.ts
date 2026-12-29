@@ -5,9 +5,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type AccessToken, type TokenRequirements, tokenRefusal } from "./access-token.js";
 import type { IdpOptions } from "./config.js";
 import { isTokenError } from "./errors.js";
-import { createIdp, type Idp } from "./idp.js";
+import { createIdp, type Idp, type WebhookOptions } from "./idp.js";
 import { nodeAdapter, type SessionOptions } from "./node-adapter.js";
+import { BodyTooLarge, sendWebResponse, toWebRequest } from "./node-http.js";
 import type { Session } from "./session.js";
+import { refused, type WebhookEvent, webhookErrorResponse } from "./webhook.js";
 
 /**
  * A request nextidp's middleware saw: `req.idp.session` after `auth.express()` (null when
@@ -23,7 +25,22 @@ export type Middleware = (
   next: (error?: unknown) => void,
 ) => void;
 
-export type ExpressIdp = Idp & {
+export type ExpressIdp = Omit<Idp, "webhook"> & {
+  /**
+   * A route for webhooks: each is checked, `handler` is called with it, and the answer is
+   * 202; a refusal is RFC 8935's 400, and a handler that throws 500, so it's sent again. Mount
+   * it before any body parser that reads every content type.
+   *
+   * ```ts
+   * app.post("/identity-events", auth.webhook(async (event) => {
+   *   if (event.type === "user.deleted") await removeCustomer(event.payload.user_id);
+   * }));
+   * ```
+   */
+  webhook(
+    handler: (event: WebhookEvent, req: IncomingMessage) => void | Promise<void>,
+    options?: WebhookOptions,
+  ): Middleware;
   /**
    * The sign-in middleware, once, before your routes: `app.use(auth.express())`. It answers
    * nextidp's routes under `basePath`, and for every other request reads the session
@@ -94,6 +111,19 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): ExpressIdp {
   const node = nodeAdapter(core);
   return {
     ...core,
+    webhook(handler, options) {
+      return (req, res, next) => {
+        const respond = core.webhook((event) => handler(event, req), options);
+        // The URL plays no part: what's checked is the token.
+        toWebRequest(req, "http://localhost")
+          .then(respond, (error: unknown) => {
+            if (!(error instanceof BodyTooLarge)) throw error;
+            return webhookErrorResponse(refused("invalid_request", "The body is too large."));
+          })
+          .then((response) => sendWebResponse(res, response))
+          .catch(next);
+      };
+    },
 
     express(sessionOptions = {}) {
       return (req, res, next) => {
@@ -177,7 +207,7 @@ export {
   type TokenErrorCode,
 } from "./errors.js";
 export type { ExchangeTokenOptions } from "./exchange.js";
-export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
+export type { Idp, Refreshed, SignInPathOptions, WebhookHandler, WebhookOptions } from "./idp.js";
 export type { SessionOptions } from "./node-adapter.js";
 export type {
   InterceptableClient,
@@ -186,3 +216,4 @@ export type {
 } from "./service.js";
 export type { IdpUser, Session } from "./session.js";
 export { memoryStore, type SessionStore } from "./store.js";
+export type { WebhookErrorCode, WebhookEvent, WebhookEventType } from "./webhook.js";
