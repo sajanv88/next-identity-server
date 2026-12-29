@@ -340,6 +340,32 @@ describe("the account picker", () => {
     expect(allowed.status).toBe(200);
   });
 
+  it("holds the plugin's own run of authorize to the fresh sign-in, after any endpoint that sets the cookie", async () => {
+    const browser = await signedIn(h, "mae@example.com", "203.0.113.177");
+    await signInHere(h, browser, "lynn@example.com");
+    const sessions = await sessionsOf(browser);
+    const consent = await locationOf(browser, `${authorizePath(clientId, "consent")}&max_age=3600`);
+    expect(consent.pathname).toBe(AUTH_PAGES.consent);
+    await h.sql("update sessions set created_at = now() - interval '2 hours' where id = $1", [
+      sessions["mae@example.com"],
+    ]);
+    await switchAccount(browser.caller(), sessions["mae@example.com"] ?? "");
+    const afterSwitch = await browser.request("POST", "/api/auth/update-user", {
+      json: { name: "Mae", oauth_query: consent.search.slice(1) },
+    });
+    expect(afterSwitch.status).toBe(403);
+    expect(await afterSwitch.json()).toMatchObject({ error: "login_required" });
+
+    // No switch: the login page's own query, prompt=login, while the old session is active.
+    const login = await locationOf(browser, authorizePath(clientId, "login"));
+    expect(login.pathname).toBe("/login");
+    const withoutSwitch = await browser.request("POST", "/api/auth/update-user", {
+      json: { name: "Mae", oauth_query: login.search.slice(1) },
+    });
+    expect(withoutSwitch.status).toBe(403);
+    expect(await withoutSwitch.json()).toMatchObject({ error: "login_required" });
+  });
+
   it("refuses an app's request on the endpoints that switch or remove an account", async () => {
     const [browser, query] = await atPicker("chien@example.com", "203.0.113.173");
     await signInHere(h, browser, "maria@example.com");
