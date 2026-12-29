@@ -124,6 +124,27 @@ describe("remembered accounts", () => {
     ]);
   });
 
+  it("forgets an account with the browser when it wasn't to be kept signed in", async () => {
+    await signUp("cleo@localtest.me");
+    await signUp("dan@localtest.me");
+    const remembered = (response: Response) =>
+      response.headers.getSetCookie().find((cookie) => cookie.includes("_multi-")) ?? "";
+    const browser = fresh();
+    const kept = await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email: "cleo@localtest.me", password, rememberMe: true },
+    });
+    expect(remembered(kept)).toMatch(/max-age=[1-9]/i);
+
+    const notKept = await browser.request("POST", "/api/auth/sign-in/email", {
+      json: { email: "dan@localtest.me", password, rememberMe: false },
+      headers: { "x-forwarded-for": "198.51.100.250, 10.0.0.2" },
+    });
+    expect(notKept.status).toBe(200);
+    expect(remembered(notKept)).toContain("_multi-");
+    expect(remembered(notKept)).not.toMatch(/max-age|expires/i);
+    expect(remembered(notKept)).not.toMatch(/domain=/i);
+  });
+
   it("switches only to a session this browser remembers", async () => {
     await signUp("cy@localtest.me");
     await signUp("dee@localtest.me");
