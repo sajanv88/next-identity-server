@@ -6,12 +6,14 @@ import {
   getLocaleSettings,
   getPlatformClientId,
   getUserSecurityByEmail,
+  getWebhookSettings,
   trustedOriginValues,
   twoFactorRequiredDomains,
 } from "@repo/db";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { admin, captcha, genericOAuth, jwt, magicLink, twoFactor } from "better-auth/plugins";
+import type { JwtOptions } from "better-auth/plugins/jwt";
 import type { OAuthApiConfig, ServerEnv } from "@/shared/config/env";
 import {
   type EmailContent,
@@ -24,6 +26,16 @@ import {
 import { createLocaleSettings, type LocaleSettingsCache } from "@/shared/i18n/locale-settings";
 import { emailLocale, requestedLocale } from "@/shared/i18n/negotiate";
 import { turnstileHostnames } from "@/shared/security/turnstile";
+import { createWebhookEvents, type WebhookEvents } from "@/shared/webhooks/emitter";
+import { createWebhookSettings } from "@/shared/webhooks/settings";
+import { securityEventSigning } from "@/shared/webhooks/signing";
+import {
+  afterCommit,
+  createdVia,
+  emitSignedIn,
+  twoFactorChanges,
+  webhookSources,
+} from "@/shared/webhooks/sources";
 import { SECURITY_PAGES } from "./account-pages";
 import { accountPickerGuard, pickerSafeResolver, selectAccountOptions } from "./account-picker";
 import { accountPolicy } from "./account-policy";
@@ -193,6 +205,8 @@ export type AuthDeps = {
   twoFactorDomains?: TwoFactorDomains;
   /** Where the activity log's events go; tests pass one they can wait for. */
   activityLog?: ActivityLog;
+  /** Where webhook events go; the app passes the one that wakes its sender. */
+  webhooks?: WebhookEvents;
 };
 
 /** Loopback hosts, as `URL.hostname` writes them. */
@@ -230,6 +244,10 @@ export function createAuth({
   platformClient = createPlatformClient(() => getPlatformClientId(database)),
   twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database)),
   activityLog = createActivityLog(database),
+  webhooks = createWebhookEvents({
+    database,
+    enabled: createWebhookSettings(() => getWebhookSettings(database)),
+  }),
 }: AuthDeps) {
   const insecureRedirects = allowInsecureRedirectUri(env);
   const hostnames = turnstileHostnames(env);
@@ -244,6 +262,16 @@ export function createAuth({
   // The SCIM plugin's server calls, for the organization API's directory token endpoints: filled
   // once auth is built, and used only inside a request.
   const directoryApi: { current?: DirectoryApi } = {};
+
+  const jwtOptions = {
+    // The OIDC issuer is the bare public origin, so discovery lives at
+    // <origin>/.well-known/openid-configuration.
+    jwt: { issuer: env.betterAuthUrl },
+    // RS256: OIDC Core 15.1 requires it of providers, and every client library has it.
+    jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
+    disableSettingJwtHeader: true,
+  } satisfies JwtOptions;
+  const twoFactorChange = twoFactorChanges(webhooks);
   const directory = () => {
     if (!directoryApi.current) throw new Error("directory sync isn't ready");
     return directoryApi.current;
@@ -288,8 +316,10 @@ export function createAuth({
             const data = (await ssoSessionPolicy(session, context))?.data ?? session;
             return { data: { ...data, authMethods: authMethodsOf(context, session.userId) } };
           },
-          after: async (session, context) =>
-            recordSessionCreated(activityLog, database, session, context),
+          after: async (session, context) => {
+            recordSessionCreated(activityLog, database, session, context);
+            await emitSignedIn(webhooks, database, session, context);
+          },
         },
         update: {
           before: async (data, context) => capTestSessionUpdate(data, context),
@@ -304,6 +334,18 @@ export function createAuth({
           before: async (user, context) => ({
             data: { ...user, locale: requestedLocale(context?.request) },
           }),
+          after: async (user, context) => {
+            await afterCommit(() =>
+              webhooks.emit("user.created", { user_id: user.id, via: createdVia(context) }),
+            );
+          },
+        },
+        // Two-factor turned on or off (shared/webhooks/sources.ts).
+        update: {
+          before: async (data, context) => {
+            twoFactorChange.before(data, context);
+          },
+          after: async (user, context) => twoFactorChange.after(user, context),
         },
       },
     },
@@ -316,6 +358,14 @@ export function createAuth({
       maxPasswordLength: PASSWORD_MAX_LENGTH,
       resetPasswordTokenExpiresIn: LIFETIMES.passwordReset,
       revokeSessionsOnPasswordReset: true,
+      onPasswordReset: async ({ user }) => {
+        webhooks.emit("user.credential_changed", {
+          user_id: user.id,
+          credential_type: "password",
+          change_type: "update",
+          initiating_entity: "user",
+        });
+      },
       // Sign-up answers an existing address exactly like a new one; the owner gets this
       // instead, so "check your email" is true either way and they learn of the attempt.
       onExistingUserSignUp: async ({ user }, request) => {
@@ -472,14 +522,9 @@ export function createAuth({
 
       // Before oauthProvider: what it mustn't see with the account picker (account-picker.ts).
       ...accountPickerGuard(env.accountPicker),
-      jwt({
-        // The OIDC issuer is the bare public origin, so discovery lives at
-        // <origin>/.well-known/openid-configuration.
-        jwt: { issuer: env.betterAuthUrl },
-        // RS256: OIDC Core 15.1 requires it of providers, and every client library has it.
-        jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
-        disableSettingJwtHeader: true,
-      }),
+      jwt(jwtOptions),
+      // Webhooks are Security Event Tokens signed with the same keys (shared/webhooks).
+      securityEventSigning(env.betterAuthUrl, jwtOptions),
 
       oauthProvider({
         loginPage: LOGIN_PAGE,
@@ -541,7 +586,13 @@ export function createAuth({
       // auth_methods and sso_org in ID tokens (auth-methods.ts).
       authMethodClaims(database),
       // MCP clients' Client ID Metadata Documents, from MCP_CLIENT_HOSTS (client-metadata.ts).
-      ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata),
+      ...clientMetadataDocuments(env.oauth, database, fetchClientMetadata, (client) =>
+        webhooks.emit("client.created", {
+          client_id: client.clientId,
+          kind: client.tokenEndpointAuthMethod === "none" ? "public" : "web",
+          origin: "metadata",
+        }),
+      ),
       // What a dynamically registered client may ask tokens for: the MCP servers.
       clientRegistrationPolicy(env.oauth),
       // The management API, for services that manage accounts (MANAGEMENT_API=true).
@@ -556,13 +607,14 @@ export function createAuth({
               platformClient,
               twoFactorDomains,
               localeSettings,
+              webhooks,
               resolveTxt,
               directory: env.scim ? directory : undefined,
             }),
           ]
         : []),
       // Directory sync over SCIM, for organizations' identity providers (SCIM=true).
-      ...directorySync({ env, database, sendEmail, localeSettings }),
+      ...directorySync({ env, database, sendEmail, localeSettings, webhooks }),
 
       // More than one account in a browser, with the account picker (remembered-accounts.ts).
       // After the plugins that create sessions; before the activity log, which records switches.
@@ -570,6 +622,8 @@ export function createAuth({
 
       // The activity log: consent, tokens, revocations and failed sign-ins (activity.ts).
       activityRecording(database, activityLog),
+      // Webhook events read from Better Auth's endpoints (shared/webhooks/sources.ts).
+      webhookSources(webhooks),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before
