@@ -32,7 +32,7 @@ import { securityEventSigning } from "@/shared/webhooks/signing";
 import {
   afterCommit,
   createdVia,
-  emitSignedIn,
+  noteSignIn,
   twoFactorChanges,
   webhookSources,
 } from "@/shared/webhooks/sources";
@@ -318,7 +318,7 @@ export function createAuth({
           },
           after: async (session, context) => {
             recordSessionCreated(activityLog, database, session, context);
-            await emitSignedIn(webhooks, database, session, context);
+            noteSignIn(session, context);
           },
         },
         update: {
@@ -623,7 +623,7 @@ export function createAuth({
       // The activity log: consent, tokens, revocations and failed sign-ins (activity.ts).
       activityRecording(database, activityLog),
       // Webhook events read from Better Auth's endpoints (shared/webhooks/sources.ts).
-      webhookSources(webhooks),
+      webhookSources(webhooks, database),
 
       // Cloudflare Turnstile on every endpoint a form posts typed input to (captcha.ts), only
       // when it's configured. A request without a token Cloudflare accepts is refused before
