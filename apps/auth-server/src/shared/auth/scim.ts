@@ -10,6 +10,8 @@ import type { ServerEnv } from "@/shared/config/env";
 import { accountDisabledTemplate, accountEnabledTemplate, type EmailContent } from "@/shared/email";
 import type { LocaleSettingsCache } from "@/shared/i18n/locale-settings";
 import { accountLocale } from "@/shared/i18n/negotiate";
+import { emitAccountAction } from "@/shared/webhooks/account-events";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 import { AUTH_PAGES } from "./auth-pages";
 
 const SCIM_ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
@@ -21,6 +23,7 @@ type Reader = Pick<SCIMIdentityResolutionContext["database"], "findMany" | "find
 type UserRow = {
   id: string;
   email: string;
+  name?: string | null;
   emailVerified: boolean;
   role?: string | null;
   banned?: boolean | null;
@@ -36,6 +39,7 @@ export type DirectorySyncDeps = {
   /** createAuth's sendEmail: renders and sends after the response. */
   sendEmail: (to: string, email: Promise<EmailContent>) => void;
   localeSettings: LocaleSettingsCache;
+  webhooks: WebhookEvents;
 };
 
 function refuse(detail: string): APIError {
@@ -90,7 +94,13 @@ async function inAnotherDirectory(database: Reader, userId: string, organization
  * managed accounts: an email at its verified domains, never an admin's. Deactivating disables
  * the account; reactivating enables it only when the directory was the one that disabled it.
  */
-export function directorySync({ env, database: db, sendEmail, localeSettings }: DirectorySyncDeps) {
+export function directorySync({
+  env,
+  database: db,
+  sendEmail,
+  localeSettings,
+  webhooks,
+}: DirectorySyncDeps) {
   if (!env.scim) return [];
 
   async function notify(user: UserRow, enabled: boolean) {
@@ -161,6 +171,15 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
             organizationId: provisioningDomainId,
           }))
         ) {
+          emitAccountAction(
+            webhooks,
+            {
+              action: "user.delete",
+              targetUserId: existing.id,
+              organizationId: provisioningDomainId,
+            },
+            { email: existing.email, emailVerified: false, name: existing.name ?? "" },
+          );
           return { action: "create" };
         }
         if (!existing) return { action: "create" };
@@ -259,6 +278,16 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
             await queueAfterTransactionHook(() => notify(user, false), {
               onError: () => undefined,
             });
+            await queueAfterTransactionHook(
+              async () =>
+                emitAccountAction(webhooks, {
+                  action: "user.disable",
+                  targetUserId: userId,
+                  organizationId: organizationId ?? undefined,
+                  byDirectory: true,
+                }),
+              { onError: () => undefined },
+            );
           }
           return;
         }
@@ -310,6 +339,16 @@ export function directorySync({ env, database: db, sendEmail, localeSettings }: 
           },
         });
         await queueAfterTransactionHook(() => notify(user, true), { onError: () => undefined });
+        await queueAfterTransactionHook(
+          async () =>
+            emitAccountAction(webhooks, {
+              action: "user.enable",
+              targetUserId: userId,
+              organizationId: organizationId ?? undefined,
+              byDirectory: true,
+            }),
+          { onError: () => undefined },
+        );
       },
     },
   });

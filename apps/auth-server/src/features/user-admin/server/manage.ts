@@ -5,6 +5,7 @@ import {
   type Executor,
   getOAuthClient,
   getUserDetail,
+  type NewAdminAction,
   recordActivity,
   recordAdminAction,
   removeUserGrant,
@@ -29,6 +30,9 @@ import {
 } from "@/shared/email";
 import type { Locale, LocaleSettings } from "@/shared/i18n/locales";
 import { accountLocale } from "@/shared/i18n/negotiate";
+import { emitAccountAction } from "@/shared/webhooks/account-events";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
+import type { Person } from "@/shared/webhooks/events";
 import {
   type ChangeRoleInput,
   type DeleteUserInput,
@@ -57,6 +61,7 @@ export type AdminDeps = {
   >;
   /** The Languages screen's settings; the deployment's by default. */
   localeSettings?: (() => Promise<LocaleSettings>) | undefined;
+  webhooks: WebhookEvents;
 };
 
 const NOT_FOUND = { ok: false, problem: "not-found" } as const;
@@ -113,9 +118,19 @@ export async function run(
   return { ok: false, problem };
 }
 
-function record(deps: AdminDeps, entry: Omit<Parameters<typeof recordAdminAction>[1], "actor">) {
+/** Records what was done to the account, and tells the webhooks that want to know. */
+export async function recordAccountAction(
+  deps: AdminDeps,
+  entry: NewAdminAction,
+  person?: Person,
+): Promise<void> {
+  await recordAdminAction(deps.db, entry);
+  emitAccountAction(deps.webhooks, entry, person);
+}
+
+function record(deps: AdminDeps, entry: Omit<NewAdminAction, "actor">, person?: Person) {
   const actor: AdminActor = { userId: deps.actor.userId };
-  return recordAdminAction(deps.db, { ...entry, actor });
+  return recordAccountAction(deps, { ...entry, actor }, person);
 }
 
 /**
@@ -297,7 +312,12 @@ export async function deleteUser(deps: AdminDeps, input: DeleteUserInput): Promi
   }
   const result = await run(deps, "/admin/remove-user", { userId: input.userId });
   if (!result.ok) return result;
-  await record(deps, { action: "user.delete", targetUserId: input.userId });
+  const { email, emailVerified, name } = found.user;
+  await record(
+    deps,
+    { action: "user.delete", targetUserId: input.userId },
+    { email, emailVerified, name },
+  );
   deps.sendEmail(
     found.user.email,
     languageOf(deps, found.user.locale).then((locale) =>

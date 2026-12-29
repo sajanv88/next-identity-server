@@ -58,7 +58,7 @@ describe("adding and removing origins", () => {
       "insert into users (name, email, role) values ('Ada Admin', 'ada@example.com', 'admin') returning id",
     );
     adminId = (rows[0] as { id: string }).id;
-    deps = { db: h.database, env: testEnv, addedOrigins: h.addedOrigins };
+    deps = { db: h.database, env: testEnv, addedOrigins: h.addedOrigins, webhooks: h.webhooks };
   });
 
   const add = (origin: string, overrides: Partial<OriginDeps> = {}) =>
@@ -121,12 +121,31 @@ describe("adding and removing origins", () => {
     const [row] = (await trustedOriginsList(h.database, [])).rows;
     if (row?.source !== "added") throw new Error("not listed");
     const clear = vi.spyOn(h.addedOrigins, "clear");
-    expect(await removeOrigin(deps, row.id)).toEqual({
+    expect(await removeOrigin(deps, adminId, row.id)).toEqual({
       kind: "removed",
       origin: "https://billing.example.com",
     });
     expect(clear).toHaveBeenCalledTimes(1);
     expect(await h.addedOrigins.get()).toEqual([]);
-    expect(await removeOrigin(deps, row.id)).toEqual({ kind: "missing" });
+    expect(await removeOrigin(deps, adminId, row.id)).toEqual({ kind: "missing" });
+  });
+
+  it("tells webhooks of an origin added and removed, and who did it", async () => {
+    const { deliveries } = await h.webhookReceiver();
+    await add("https://billing.example.com");
+    const { rows } = await h.sql("select id from trusted_origins");
+    await removeOrigin(deps, adminId, (rows[0] as { id: string }).id);
+    await removeOrigin(deps, adminId, (rows[0] as { id: string }).id);
+
+    expect((await deliveries()).map((row) => [row.event_type, row.payload])).toEqual([
+      [
+        "trusted_origin.added",
+        expect.objectContaining({ origin: "https://billing.example.com", actor_user_id: adminId }),
+      ],
+      [
+        "trusted_origin.removed",
+        expect.objectContaining({ origin: "https://billing.example.com", actor_user_id: adminId }),
+      ],
+    ]);
   });
 });

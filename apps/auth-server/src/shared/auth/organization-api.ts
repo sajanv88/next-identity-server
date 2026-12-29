@@ -19,6 +19,7 @@ import {
   listAccountDirectoryGroups,
   listDirectoryGroups,
   listUsers,
+  type NewAdminAction,
   type OrganizationActionKind,
   type OrganizationSummary,
   organizationIdUsedBefore,
@@ -59,6 +60,8 @@ import {
   isPublicMailDomain,
   MAX_ORGANIZATION_DOMAINS,
 } from "@/shared/validation/email-domains";
+import { emitAccountAction } from "@/shared/webhooks/account-events";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 import { SECURITY_PAGES } from "./account-pages";
 import { AUTH_PAGES } from "./auth-pages";
 import {
@@ -198,6 +201,7 @@ export type OrganizationApiDeps = {
   /** Cleared after any change, so the two-factor policy sees it at once in this process. */
   twoFactorDomains: TwoFactorDomains;
   localeSettings: LocaleSettingsCache;
+  webhooks: WebhookEvents;
   /** DNS, for checking domains; tests pass a stub. */
   resolveTxt?: ((name: string) => Promise<string[][]>) | undefined;
   /** With SCIM=true: the SCIM plugin's server calls, for the directory token endpoints. */
@@ -208,6 +212,11 @@ export type OrganizationApiDeps = {
 export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
   const { env, database, sendEmail, platformClient, twoFactorDomains, localeSettings } = deps;
   const caller = serviceCaller(managementResource(env.betterAuthUrl));
+
+  async function recordAccountAction(entry: NewAdminAction) {
+    await recordAdminAction(database, entry);
+    emitAccountAction(deps.webhooks, entry);
+  }
 
   /** The platform's client, with the scope, and who it says asked. */
   async function platform(ctx: EndpointContext, scope: string) {
@@ -684,7 +693,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           // Through Better Auth, so each session's apps get their back-channel logout.
           await ctx.context.internalAdapter.deleteUserSessions(userId);
           await revokeUserOAuthTokens(database, userId);
-          await recordAdminAction(database, {
+          await recordAccountAction({
             action: "user.sign_out",
             targetUserId: userId,
             actor: { clientId: who.clientId },
@@ -725,7 +734,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           });
           await ctx.context.internalAdapter.deleteUserSessions(input.userId);
           await revokeUserOAuthTokens(database, input.userId);
-          await recordAdminAction(database, {
+          await recordAccountAction({
             action: "user.disable",
             targetUserId: input.userId,
             actor: { clientId: who.clientId },
@@ -771,7 +780,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             banReason: null,
             banExpires: null,
           });
-          await recordAdminAction(database, {
+          await recordAccountAction({
             action: "user.enable",
             targetUserId: userId,
             actor: { clientId: who.clientId },
@@ -803,7 +812,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
           const passkeys = await countPasskeys(database, userId);
           if (user.twoFactorEnabled || passkeys > 0) {
             await resetTwoFactor(database, userId);
-            await recordAdminAction(database, {
+            await recordAccountAction({
               action: "user.two_factor.reset",
               targetUserId: userId,
               actor: { clientId: who.clientId },

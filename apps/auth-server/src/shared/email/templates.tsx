@@ -16,6 +16,10 @@ import PasskeyAdded, { type PasskeyAddedProps } from "./emails/passkey-added";
 import ResetPassword, { type ResetPasswordProps } from "./emails/reset-password";
 import TwoFactorReset, { type TwoFactorResetProps } from "./emails/two-factor-reset";
 import VerifyEmail, { type VerifyEmailProps } from "./emails/verify-email";
+import WebhookFailed, {
+  type WebhookFailedProps,
+  webhookFailedSubject,
+} from "./emails/webhook-failed";
 import type { EmailContent } from "./types";
 
 // The emails are React Email components in ./emails (`pnpm email:dev` previews them). React
@@ -128,4 +132,9 @@ export function accountDeletedTemplate(props: AccountDeletedProps): Promise<Emai
 /** To the admins: always English, like the admin screens. */
 export function managementRequestTemplate(props: ManagementRequestProps): Promise<EmailContent> {
   return renderEmail(managementRequestSubject, props.appName, <ManagementRequest {...props} />);
+}
+
+/** To the admins: always English, like the admin screens. */
+export function webhookFailedTemplate(props: WebhookFailedProps): Promise<EmailContent> {
+  return renderEmail(webhookFailedSubject, props.appName, <WebhookFailed {...props} />);
 }

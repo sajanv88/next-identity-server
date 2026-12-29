@@ -1,0 +1,161 @@
+import type { GenericEndpointContext } from "@better-auth/core";
+import { queueAfterTransactionHook } from "@better-auth/core/context";
+import { type Executor, ssoProviderOrganization } from "@repo/db";
+import type { BetterAuthPlugin } from "better-auth";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
+import type { WebhookEvents } from "./emitter";
+import type { UserCreatedVia, WebhookEventData } from "./events";
+
+// Events read from Better Auth's own endpoints, after they answered: what a person changed
+// about their sign-in, and the OAuth clients an admin, provisioning or a registration made.
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+const bodyOf = (ctx: GenericEndpointContext) => (ctx.body ?? {}) as Record<string, unknown>;
+
+function clientKind(client: Record<string, unknown>): "web" | "public" | "service" {
+  const grants = Array.isArray(client.grant_types) ? client.grant_types : [];
+  if (grants.includes("client_credentials") && !grants.includes("authorization_code")) {
+    return "service";
+  }
+  return client.token_endpoint_auth_method === "none" ? "public" : "web";
+}
+
+type Credential = Pick<
+  WebhookEventData["user.credential_changed"],
+  "credential_type" | "change_type"
+>;
+
+const CREDENTIAL_PATHS: Record<string, Credential> = {
+  "/change-password": { credential_type: "password", change_type: "update" },
+  "/passkey/verify-registration": { credential_type: "fido2-platform", change_type: "create" },
+  "/passkey/delete-passkey": { credential_type: "fido2-platform", change_type: "delete" },
+};
+
+export function webhookSources(webhooks: WebhookEvents): BetterAuthPlugin {
+  const after = (
+    paths: readonly string[],
+    emit: (ctx: GenericEndpointContext, returned: unknown) => void,
+  ) => ({
+    matcher: (ctx: { path?: string | undefined }) => paths.includes(ctx.path ?? ""),
+    handler: createAuthMiddleware(async (ctx) => {
+      const returned = ctx.context.returned;
+      if (isAPIError(returned)) return;
+      emit(ctx, returned);
+    }),
+  });
+
+  return {
+    id: "webhook-sources",
+    hooks: {
+      after: [
+        after(Object.keys(CREDENTIAL_PATHS), (ctx) => {
+          const credential = ctx.path ? CREDENTIAL_PATHS[ctx.path] : undefined;
+          const userId = ctx.context.session?.user.id;
+          if (!credential || !userId) return;
+          webhooks.emit("user.credential_changed", {
+            user_id: userId,
+            ...credential,
+            initiating_entity: "user",
+          });
+        }),
+        after(["/revoke-sessions"], (ctx) => {
+          const userId = ctx.context.session?.user.id;
+          if (!userId) return;
+          webhooks.emit("user.signed_out_everywhere", {
+            user_id: userId,
+            initiating_entity: "user",
+          });
+        }),
+        after(["/admin/oauth2/create-client", "/oauth2/register"], (ctx, returned) => {
+          const client = returned as Record<string, unknown>;
+          const clientId = text(client.client_id);
+          if (!clientId) return;
+          webhooks.emit("client.created", {
+            client_id: clientId,
+            kind: clientKind(client),
+            origin: ctx.path === "/oauth2/register" ? "registration" : "admins",
+            actor_user_id: ctx.context.session?.user.id,
+          });
+        }),
+        after(["/admin/oauth2/update-client", "/oauth2/delete-client"], (ctx) => {
+          const clientId = text(bodyOf(ctx).client_id);
+          if (!clientId) return;
+          webhooks.emit(
+            ctx.path === "/oauth2/delete-client" ? "client.deleted" : "client.updated",
+            { client_id: clientId, actor_user_id: ctx.context.session?.user.id },
+          );
+        }),
+      ],
+    },
+  };
+}
+
+/** How an account came to be, from the endpoint that made it. */
+export function createdVia(ctx: GenericEndpointContext | null): UserCreatedVia {
+  const path = ctx?.path ?? "";
+  if (path === "/sign-up/email") return "sign_up";
+  if (path.startsWith("/scim/")) return "directory";
+  if (path.startsWith("/sso/")) return "company";
+  if (path.startsWith("/callback/") || path.startsWith("/oauth2/callback/")) return "social";
+  return "other";
+}
+
+/**
+ * Two-factor turned on or off by the person (Better Auth sets `twoFactorEnabled`): noted before
+ * the update, sent after it, so a failed update sends nothing.
+ */
+export function twoFactorChanges(webhooks: WebhookEvents) {
+  const noted = new WeakMap<object, Map<string, boolean>>();
+  return {
+    before(data: Record<string, unknown>, ctx: GenericEndpointContext | null) {
+      const userId = ctx?.context.session?.user.id;
+      if (!ctx || !userId || typeof data.twoFactorEnabled !== "boolean") return;
+      const changes = noted.get(ctx) ?? new Map<string, boolean>();
+      changes.set(userId, data.twoFactorEnabled);
+      noted.set(ctx, changes);
+    },
+    after(user: { id: string }, ctx: GenericEndpointContext | null) {
+      const enabled = ctx ? noted.get(ctx)?.get(user.id) : undefined;
+      if (enabled === undefined || !ctx) return;
+      noted.get(ctx)?.delete(user.id);
+      webhooks.emit("user.credential_changed", {
+        user_id: user.id,
+        credential_type: "app",
+        change_type: enabled ? "create" : "delete",
+        initiating_entity: "user",
+      });
+    },
+  };
+}
+
+/** Sends once the transaction it's part of has committed: a rolled-back change sends nothing. */
+export function afterCommit(emit: () => void): Promise<void> {
+  return queueAfterTransactionHook(async () => emit(), { onError: () => undefined });
+}
+
+/**
+ * A new session is a sign-in, as the activity log counts them: not one that replaces this
+ * browser's own session for the same person, nor one made without a request.
+ */
+export function emitSignedIn(
+  webhooks: WebhookEvents,
+  database: Executor,
+  session: { userId: string; authMethods?: unknown; ssoProviderId?: unknown },
+  ctx: GenericEndpointContext | null,
+): Promise<void> | undefined {
+  if (!ctx?.path || ctx.context.session?.session.userId === session.userId) return undefined;
+  const providerId = text(session.ssoProviderId);
+  return afterCommit(() =>
+    webhooks.emit(
+      "user.signed_in",
+      (async () => ({
+        user_id: session.userId,
+        auth_methods: text(session.authMethods),
+        organization_id: providerId
+          ? await ssoProviderOrganization(database, providerId)
+          : undefined,
+      }))(),
+    ),
+  );
+}

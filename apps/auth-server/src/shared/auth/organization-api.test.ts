@@ -408,6 +408,25 @@ describe("organization API", () => {
     ]);
   });
 
+  it("tells webhooks what the platform did to an account, and for which organization", async () => {
+    const { deliveries } = await h.webhookReceiver();
+    const ada = id("ada@acme.example");
+    await call("POST", `/${acme}/accounts/sign-out`, platform, { userId: ada }, "platform-user-7");
+
+    expect((await deliveries()).map((row) => [row.event_type, row.payload])).toEqual([
+      [
+        "user.signed_out_everywhere",
+        expect.objectContaining({
+          user_id: ada,
+          initiating_entity: "admin",
+          actor_client_id: credentials.get("Platform")?.clientId,
+          organization_id: acme,
+        }),
+      ],
+    ]);
+    expect(JSON.stringify(await deliveries())).not.toContain("platform-user-7");
+  });
+
   it("resets two-factor and removes passkeys of a managed account, and tells them", async () => {
     const ada = id("ada@acme.example");
     await h.sql(

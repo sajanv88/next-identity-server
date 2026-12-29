@@ -496,6 +496,45 @@ describe("directory sync (SCIM)", () => {
     expect(rows).toEqual([{ banned: true, directory_off: true, directory_off_by: acme }]);
   });
 
+  it("tells webhooks of the accounts it creates, replaces, turns off and on", async () => {
+    const { deliveries } = await h.webhookReceiver({ personal: true });
+    const squatter = h.browser(`203.0.113.${nextIp++}`);
+    await squatter.request("POST", "/api/auth/sign-up/email", {
+      json: { email: "wes@acme.example", password, name: "Squatter" },
+    });
+    const replaced = await userRow("wes@acme.example");
+    const wes = await scim(acme, "POST", "/Users", newUser("wes@acme.example"));
+    const created = await userRow("wes@acme.example");
+    await scim(acme, "PATCH", `/Users/${wes.body.id}`, deactivate);
+    await scim(acme, "PATCH", `/Users/${wes.body.id}`, entraReactivate);
+
+    const events = (await deliveries()).map((row) => [row.event_type, row.payload]);
+    expect(events).toEqual([
+      ["user.created", expect.objectContaining({ user_id: replaced?.id, via: "sign_up" })],
+      [
+        "user.deleted",
+        expect.objectContaining({ user_id: replaced?.id, organization_id: acme, name: "Squatter" }),
+      ],
+      ["user.created", expect.objectContaining({ user_id: created?.id, via: "directory" })],
+      [
+        "user.disabled",
+        expect.objectContaining({
+          user_id: created?.id,
+          by_directory: true,
+          organization_id: acme,
+        }),
+      ],
+      [
+        "user.enabled",
+        expect.objectContaining({
+          user_id: created?.id,
+          by_directory: true,
+          organization_id: acme,
+        }),
+      ],
+    ]);
+  });
+
   it("refuses a token it didn't issue", async () => {
     tokens.set("forged", "scim_not-a-real-token");
     expect((await scim("forged", "GET", "/Users")).status).toBe(401);
