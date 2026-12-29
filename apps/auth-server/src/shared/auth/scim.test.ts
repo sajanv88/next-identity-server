@@ -336,6 +336,7 @@ describe("directory sync (SCIM)", () => {
   });
 
   it("keeps someone's timed disable from lapsing while the directory has the account off", async () => {
+    const { deliveries } = await h.webhookReceiver({ events: ["user.disabled"] });
     const ivy = await scim(acme, "POST", "/Users", newUser("ivy@acme.example"));
     const user = await userRow("ivy@acme.example");
     const until = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -355,6 +356,12 @@ describe("directory sync (SCIM)", () => {
 
     expect((await scim(acme, "PATCH", `/Users/${ivy.body.id}`, entraReactivate)).status).toBe(200);
     expect(await ends()).toEqual({ banned: true, ban_expires: until });
+
+    await h.settled();
+    expect((await deliveries()).map((row) => row.payload.until)).toEqual([
+      undefined,
+      until.toISOString(),
+    ]);
   });
 
   it("takes a new email only at the organization's verified domains", async () => {
