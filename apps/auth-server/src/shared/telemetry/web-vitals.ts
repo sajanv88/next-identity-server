@@ -38,12 +38,15 @@ export const KNOWN_ROUTES = [
   "/admin/sso/[providerId]",
   "/admin/users",
   "/admin/users/[id]",
+  "/admin/webhooks",
+  "/admin/webhooks/[id]",
 ] as const;
 
 /** The pages with a dynamic segment, and the paths that are one of them. */
 const DYNAMIC_ROUTES: { route: (typeof KNOWN_ROUTES)[number]; path: RegExp }[] = [
   { route: "/admin/clients/[id]", path: /^\/admin\/clients\/[0-9a-f-]{36}$/ },
   { route: "/admin/users/[id]", path: /^\/admin\/users\/[0-9a-f-]{36}$/ },
+  { route: "/admin/webhooks/[id]", path: /^\/admin\/webhooks\/[0-9a-f-]{36}$/ },
   { route: "/admin/sso/[providerId]", path: /^\/admin\/sso\/[a-z0-9][a-z0-9-]{0,62}$/ },
 ];
 

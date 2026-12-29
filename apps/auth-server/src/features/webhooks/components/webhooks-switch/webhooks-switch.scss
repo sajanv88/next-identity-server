@@ -1,0 +1,11 @@
+@use "abstracts" as a;
+
+.webhooks-switch {
+  display: flex;
+  gap: a.space(3);
+  align-items: center;
+
+  &__label {
+    font-weight: var(--font-weight-medium);
+  }
+}

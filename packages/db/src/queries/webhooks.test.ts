@@ -7,14 +7,23 @@ import { createTestDb } from "../testing/pglite";
 import {
   claimWebhookDeliveries,
   claimWebhookFailureNotice,
+  countWebhookDeliveries,
+  countWebhooks,
   createWebhook,
+  deleteWebhook,
   deleteWebhookDeliveriesBefore,
   endWebhookDelivery,
+  getWebhook,
   getWebhookSettings,
+  listWebhookDeliveries,
+  listWebhooks,
   markWebhookDelivered,
   queueWebhookDeliveries,
+  resendWebhookDelivery,
   retryWebhookDelivery,
   saveWebhookSettings,
+  updateWebhook,
+  webhookExists,
   webhookPerson,
   webhookTargets,
 } from "./webhooks";
@@ -229,5 +238,94 @@ describe("webhooks", () => {
     await db.delete(oauthClients).where(eq(oauthClients.clientId, "billing"));
     expect(await db.select().from(webhooks)).toEqual([]);
     expect(await db.select().from(webhookDeliveries)).toEqual([]);
+  });
+
+  it("lists webhooks with their service, newest first, and says which are failing", async () => {
+    await service("billing");
+    await service("crm");
+    const quiet = await webhook("billing", ["user.created"]);
+    const loud = await webhook("crm", ["user.deleted"], { url: "https://crm.example.com/hooks" });
+    await db
+      .update(webhooks)
+      .set({ createdAt: at(-1000) })
+      .where(eq(webhooks.id, quiet));
+    await queue(loud, 1);
+    const [claimed] = await claimWebhookDeliveries(db, { ...CLAIM, now: T0 });
+    if (!claimed) throw new Error("not claimed");
+    await endWebhookDelivery(db, claimed.id, "failed", { status: 503, problem: "rejected" });
+    const crmDisabled = (disabled: boolean) =>
+      db.update(oauthClients).set({ disabled }).where(eq(oauthClients.clientId, "crm"));
+    await crmDisabled(true);
+
+    expect(
+      (await listWebhooks(db)).map(({ id, clientName, clientDisabled, failing }) => ({
+        id,
+        clientName,
+        clientDisabled,
+        failing,
+      })),
+    ).toEqual([
+      { id: loud, clientName: "Service crm", clientDisabled: true, failing: true },
+      { id: quiet, clientName: "Service billing", clientDisabled: false, failing: false },
+    ]);
+    expect(await countWebhooks(db)).toBe(2);
+    expect(await webhookExists(db, "crm", "https://crm.example.com/hooks")).toBe(true);
+    expect(await webhookExists(db, "billing", "https://crm.example.com/hooks")).toBe(false);
+
+    await crmDisabled(false);
+    await queue(loud, 1, at(1000));
+    const [next] = await claimWebhookDeliveries(db, { ...CLAIM, now: at(1000) });
+    if (!next) throw new Error("not claimed");
+    await markWebhookDelivered(db, next, 204, at(2000));
+    expect((await getWebhook(db, loud))?.failing).toBe(false);
+  });
+
+  it("changes, turns off and deletes a webhook", async () => {
+    await service("billing");
+    const id = await webhook("billing", ["user.created"]);
+    expect(
+      await updateWebhook(db, id, { events: ["user.deleted"], includePersonalData: true }),
+    ).toBe(true);
+    expect(await updateWebhook(db, id, { enabled: false })).toBe(true);
+    expect(await getWebhook(db, id)).toMatchObject({
+      events: ["user.deleted"],
+      includePersonalData: true,
+      enabled: false,
+    });
+    expect(await deleteWebhook(db, id)).toBe(true);
+    expect(await deleteWebhook(db, id)).toBe(false);
+    expect(await updateWebhook(db, id, { enabled: true })).toBe(false);
+    expect(await getWebhook(db, id)).toBe(undefined);
+  });
+
+  it("pages a webhook's deliveries, and sends one again from its first attempt", async () => {
+    await service("billing");
+    await service("crm");
+    const id = await webhook("billing", ["user.created"]);
+    const other = await webhook("crm", ["user.created"]);
+    await queue(id, 3);
+    expect(await countWebhookDeliveries(db, id)).toBe(3);
+    expect(await listWebhookDeliveries(db, id, { limit: 2, offset: 0 })).toHaveLength(2);
+    expect(await listWebhookDeliveries(db, id, { limit: 2, offset: 2 })).toHaveLength(1);
+
+    const [first] = await claimWebhookDeliveries(db, { ...CLAIM, now: T0 });
+    if (!first) throw new Error("not claimed");
+    expect(await resendWebhookDelivery(db, first, at(1000))).toBe(false);
+    await endWebhookDelivery(db, first.id, "failed", { status: 503, problem: "rejected" });
+    expect(await resendWebhookDelivery(db, { webhookId: other, id: first.id }, at(1000))).toBe(
+      false,
+    );
+    expect(await resendWebhookDelivery(db, first, at(1000))).toBe(true);
+    const [row] = await db
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.id, first.id));
+    expect(row).toMatchObject({
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: at(1000),
+      lastStatus: null,
+      jti: first.jti,
+    });
   });
 });
