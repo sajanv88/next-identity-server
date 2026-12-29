@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Receiving Next-Identity Server's webhooks: `auth.webhook(handler)` for Next.js and the core, Express and Hono, a plugin for Fastify (`auth.webhook(path, handler)`), and `WebhookGuard` with `@CurrentWebhook()` for NestJS; `auth.verifyWebhook(request)` and `auth.webhookErrorResponse(error)` to check one yourself. Each is a Security Event Token checked against the issuer's keys and addressed to the service's `clientId`. New types `WebhookEvent`, `WebhookEventType`, `WebhookErrorCode`, `WebhookOptions`, `WebhookHandler` and `WebhookConfig`, and the `invalid_webhook` error code.
+
 ## 0.9.2
 
 - A session keeps its `sid` when a refreshed ID token leaves it out, so back-channel logout still ends it.

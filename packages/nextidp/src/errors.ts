@@ -1,3 +1,5 @@
+import type { WebhookErrorCode } from "./webhook.js";
+
 /**
  * Why a sign-in didn't finish. The app is sent to its `errorPath` with `?error=<code>`, so it
  * can say what happened; these are the only codes it ever gets there.
@@ -54,6 +56,8 @@ export type IdpErrorCode =
   | "pushed_authorization_failed"
   /** A back-channel logout request's token didn't verify, or isn't a logout token. */
   | "invalid_logout_token"
+  /** A webhook wasn't a Security Event Token for this service: see `webhookError` (400). */
+  | "invalid_webhook"
   /** The management API refused a call (`nextidp/management`): see ManagementError's refusal. */
   | "management_refused"
   /** The management API didn't answer (a network error or a timeout). */
@@ -91,6 +95,8 @@ export class IdpError extends Error {
    * challenge so a client (an MCP client) can find the auth server.
    */
   readonly resourceMetadata: string | undefined;
+  /** For a refused webhook: RFC 8935's error code, answered as `err`. */
+  readonly webhookError: WebhookErrorCode | undefined;
 
   constructor(
     code: IdpErrorCode,
@@ -100,6 +106,7 @@ export class IdpError extends Error {
       cause?: unknown;
       scopes?: readonly string[] | undefined;
       resourceMetadata?: string | undefined;
+      webhookError?: WebhookErrorCode | undefined;
     },
   ) {
     super(message, options?.cause === undefined ? undefined : { cause: options.cause });
@@ -107,6 +114,7 @@ export class IdpError extends Error {
     this.status = options?.status;
     this.scopes = options?.scopes;
     this.resourceMetadata = options?.resourceMetadata;
+    this.webhookError = options?.webhookError;
   }
 }
 

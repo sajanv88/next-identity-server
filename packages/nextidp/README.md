@@ -839,6 +839,67 @@ Then:
 Each read of a session costs a store lookup or three (the session, and whether the auth
 server ended it). Apps sharing a store are kept apart by their client ID.
 
+## Receiving webhooks
+
+Next-Identity Server can tell a service when someone signs up, is disabled or deleted, signs
+out everywhere, or when an app or a trusted origin changes. An admin adds the webhook on
+`/admin/webhooks`, for one of the services they made; each event is a Security Event Token
+(RFC 8417) posted to its URL (RFC 8935), signed with the server's keys and addressed to that
+service's client ID. There's no shared secret: nextidp checks it against the issuer's keys.
+
+It needs `issuer` and `clientId` (`IDP_ISSUER`, `IDP_CLIENT_ID`): the service's own.
+
+```ts
+// Next.js: app/identity-events/route.ts
+import { auth } from "@/auth";
+
+export const POST = auth.webhook(async (event) => {
+  if (event.type === "user.deleted") await removeCustomer(String(event.payload.user_id));
+});
+```
+
+```ts
+app.post("/identity-events", auth.webhook(handler)); // Express, Hono
+await app.register(auth.webhook("/identity-events", handler)); // Fastify
+```
+
+With NestJS, guard a `@Public()` route with `WebhookGuard` and read the event with
+`@CurrentWebhook()`:
+
+```ts
+@Public()
+@UseGuards(WebhookGuard)
+@Post("identity-events")
+@HttpCode(202)
+receive(@CurrentWebhook() event: WebhookEvent) { … }
+```
+
+Each webhook is checked: the content type `application/secevent+jwt`, `typ` secevent+jwt, the
+issuer's signature, `iss`, `aud` the client ID, a `jti`, and `iat` no older than `maxAge`
+(5 minutes; `auth.webhook(handler, { maxAge })`). The handler gets:
+
+- `type`: `user.created`, `user.signed_in`, `user.signed_out_everywhere`, `user.disabled`,
+  `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`,
+  `client.created`, `client.updated`, `client.disabled`, `client.enabled`, `client.deleted`,
+  `trusted_origin.added`, `trusted_origin.removed`, or `verification` (sent when the webhook
+  is added, and by its Send a test event).
+- `payload`: ids and fixed words, such as `user_id`, and `email`, `email_verified` and
+  `name` on account events when the webhook includes personal data.
+- `jti`, `uri` (the event's URI in the token), `issuedAt` and `claims`.
+
+The answer is 202 once the handler returns. A webhook that doesn't check out gets RFC 8935's
+400 with `err` (`invalid_request`, `invalid_key`, `invalid_issuer`, `invalid_audience`,
+`authentication_failed`), and the server doesn't send it again, except for `invalid_key`.
+When the issuer's keys can't be fetched the answer is 503, and when the handler throws 500:
+the server tries again 15 minutes, 1 hour and 8 hours later.
+
+A webhook can arrive twice: the server sends it again when it didn't see your answer. Its
+`jti` stays the same, so keep the ones you've handled for a day if a repeat matters.
+
+To check one yourself, `auth.verifyWebhook(request)` returns the event or throws an
+`IdpError` with code `invalid_webhook` (its `webhookError` is the `err`), and
+`auth.webhookErrorResponse(error)` is the answer for it.
+
 ## License
 
 MIT
