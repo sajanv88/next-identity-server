@@ -80,6 +80,22 @@ func sentOf(calls []fakeissuer.ManagementCall) []sent {
 	return all
 }
 
+func TestAnIssuerWithATrailingSlashFindsTheManagementAPI(t *testing.T) {
+	issuer := fakeissuer.New(t)
+	settings := config(issuer)
+	settings.Issuer += "/"
+	client, err := management.New(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user, err := client.FindUser(ctx, management.ByEmail("ada@example.com")); err != nil || user.ID != userID {
+		t.Fatalf("%v %+v", err, user)
+	}
+	if resource := issuer.TokenForm(0).Get("resource"); resource != issuer.URL+management.Path {
+		t.Fatalf("token asked for %q", resource)
+	}
+}
+
 func TestFindUserAsksForTheReadScopeForTheManagementAPI(t *testing.T) {
 	client, issuer := setup(t)
 	user, err := client.FindUser(ctx, management.ByEmail("ada@example.com"))

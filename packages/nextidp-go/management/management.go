@@ -99,7 +99,7 @@ func New(config nextidp.Config, opts ...Option) (*Client, error) {
 	}
 	address := s.url
 	if address == "" {
-		address = strings.TrimSpace(config.Issuer) + Path
+		address = strings.TrimRight(strings.TrimSpace(config.Issuer), "/") + Path
 	}
 	address = strings.TrimRight(address, "/")
 	if !allowed(address, config.AllowHTTP) {
