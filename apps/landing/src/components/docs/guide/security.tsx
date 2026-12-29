@@ -87,6 +87,10 @@ export function Security() {
             "Optional: the domain passkeys belong to, the host of BETTER_AUTH_URL by default. Set it once: changing it stops every passkey working.",
           ],
           [
+            <C key="p">ACCOUNT_PICKER</C>,
+            "Optional: true lets a browser keep up to five accounts signed in, with an account picker for apps. Off by default.",
+          ],
+          [
             <C key="a">ACTIVITY_RETENTION_DAYS</C>,
             "Optional: how many days the activity log keeps sign-ins and token events, 1 to 365. 90 by default.",
           ],
@@ -166,6 +170,33 @@ export function Security() {
         <li>
           Browsers allow passkeys only on https pages (and on <C>localhost</C>), with no certificate
           warning.
+        </li>
+      </ul>
+      <Subheading id="security-accounts">Several accounts in a browser</Subheading>
+      <p className="article__text">
+        With <C>ACCOUNT_PICKER=true</C>, someone with a personal and a work account can keep both
+        signed in, up to five, and switch between them from the account menu in the top bar. When an
+        app signs them in and the browser has more than one account, they choose which one, as with
+        Google or Microsoft. An app can also ask for that choice every time with{" "}
+        <C>prompt=select_account</C>.
+      </p>
+      <ul className="article__list">
+        <li>
+          The picker stays away when the app asks for a silent sign-in (<C>prompt=none</C>), when
+          its <C>login_hint</C> names the account already active, and when it asks for a fresh
+          sign-in (<C>prompt=login</C> or <C>max_age</C>): then the person signs in again, and that
+          is the choice.
+        </li>
+        <li>
+          Sign out signs out of every account in the browser, and each app holding a session is told
+          through back-channel logout. Removing one account from the picker signs out only that one.
+        </li>
+        <li>
+          Only the active account&apos;s cookie goes to apps on <C>COOKIE_DOMAIN</C>. The others
+          stay on this server&apos;s own host.
+        </li>
+        <li>
+          Each switch is in the activity log, with the account switched from and the app it was for.
         </li>
       </ul>
       <Subheading id="security-admins">Managing people</Subheading>

@@ -63,6 +63,22 @@ export function signedOidcQuery(input: SearchParamsInput): string {
 }
 
 /**
+ * Put on a request that asked for a fresh sign-in, and kept in every query the plugin signs for
+ * it (it keeps parameters it doesn't know): the earliest a session may have started to meet it,
+ * in seconds. Once the plugin has dropped a `max_age` or `prompt=login` the active account met,
+ * this still holds any other account to it (`requireFreshSession`), and a restart from such a
+ * query asks for it again as a `max_age` (`authorizeUrlFrom`).
+ */
+export const FRESH_SIGN_IN = "nis_fresh";
+
+/** The mark of a signed query: the earliest start a session may have, in seconds. */
+export function freshSignInMark(oauthQuery: SearchParamsInput): number | undefined {
+  const value = toParams(oauthQuery).get(FRESH_SIGN_IN);
+  const earliest = value === null ? Number.NaN : Number(value);
+  return Number.isFinite(earliest) ? earliest : undefined;
+}
+
+/**
  * A fresh authorization request with the same parameters, for resuming once the signed query
  * has expired. Undefined when there's no authorization request to resume.
  *
@@ -82,6 +98,15 @@ export function authorizeUrlFrom(
     for (const value of params.getAll(key)) fresh.append(key, value);
   }
   const dropped = new Set(options.withoutPrompts ?? []);
+  const earliest = options.freshSignIn ? undefined : freshSignInMark(params);
+  if (earliest !== undefined) {
+    const maxAge = Math.max(0, Math.floor(Date.now() / 1000) - earliest);
+    const asked = fresh.has("max_age") ? Number(fresh.get("max_age")) : Number.NaN;
+    fresh.set(
+      "max_age",
+      String(Number.isInteger(asked) && asked >= 0 ? Math.min(asked, maxAge) : maxAge),
+    );
+  }
   if (options.freshSignIn) {
     fresh.delete("max_age");
     dropped.add("login");

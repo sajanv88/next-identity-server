@@ -73,6 +73,21 @@ describe("authorizeUrlFrom", () => {
     // Without the option, the app's demand stands (a restart must still ask to log in).
     expect(authorizeUrlFrom(query)).toContain("prompt=login");
   });
+
+  it("asks a restart for the fresh sign-in the signed query was marked with, as a max_age", () => {
+    const seconds = Math.floor(Date.now() / 1000);
+    const maxAgeOf = (query: string, options = {}) =>
+      new URL(authorizeUrlFrom(query, options) ?? "", "https://x.example").searchParams.get(
+        "max_age",
+      );
+    const marked = `response_type=code&client_id=a&nis_fresh=${seconds - 600}`;
+    expect(Number(maxAgeOf(marked))).toBeGreaterThanOrEqual(600);
+    expect(Number(maxAgeOf(marked))).toBeLessThan(605);
+    expect(maxAgeOf(`${marked}&max_age=30`)).toBe("30");
+    expect(maxAgeOf(`response_type=code&client_id=a&nis_fresh=${seconds + 60}`)).toBe("0");
+    expect(authorizeUrlFrom(marked)).not.toContain("nis_fresh");
+    expect(maxAgeOf(marked, { freshSignIn: true })).toBeNull();
+  });
 });
 
 describe("an invitation's prompt=create", () => {

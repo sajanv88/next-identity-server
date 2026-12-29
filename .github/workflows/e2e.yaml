@@ -65,6 +65,8 @@ jobs:
       SCIM: "true"
       # Passkeys, with Chromium's virtual authenticator as the device (18-passkeys.feature).
       PASSKEYS: "true"
+      # Several accounts in a browser, and the account picker (21-account-picker.feature).
+      ACCOUNT_PICKER: "true"
       # The example Python app (apps/example-py, nextidp for Python on FastAPI).
       EXAMPLE_PY_URL: http://py.localtest.me:3005
       UV_VERSION: "0.13.9"
