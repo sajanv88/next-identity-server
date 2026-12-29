@@ -62,7 +62,8 @@ jobs:
               *) code=true ;;
             esac
             case "${path}" in
-              packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
+              packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml | \
+                packages/nextidp/test/webhook-vectors.json) nextidp_py=true ;;
             esac
             case "${path}" in
               packages/nextidp-dotnet/* | apps/example-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
@@ -157,6 +158,9 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run mypy
+      # The webhook vectors the auth server signed, which every SDK's tests check.
+      - name: Same webhook vectors as the npm package
+        run: cmp tests/webhook_vectors.json ../nextidp/test/webhook-vectors.json
       - run: uv build
       - run: uv run twine check --strict dist/*
       - name: Lint the example Python app (apps/example-py)
