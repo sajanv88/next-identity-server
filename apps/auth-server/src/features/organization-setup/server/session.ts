@@ -1,6 +1,7 @@
 import "server-only";
 import { db, endSetupSession } from "@repo/db";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { endOrganizationPolicySessions, getAuth, getPlatformClient } from "@/shared/auth/auth";
 import { hashSetupSecret, SETUP_COOKIE, SETUP_PAGE } from "@/shared/auth/setup-links";
 import { env } from "@/shared/config/env";
@@ -16,8 +17,12 @@ export function setupDeps(): SetupDeps {
   };
 }
 
-/** The platform's client while the organization API is on: only its links work. */
+/**
+ * The platform's client while the organization API is on: only its links work. After
+ * connection(), since the cache reads the clock, which Cache Components allows only at request time.
+ */
 export async function currentPlatform(): Promise<string | null> {
+  await connection();
   return env().oauth.organizationApi ? getPlatformClient().get() : null;
 }
 
