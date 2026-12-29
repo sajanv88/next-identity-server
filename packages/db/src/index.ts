@@ -216,6 +216,26 @@ export {
   type UserSecurity,
   updateUserAccess,
 } from "./queries/users";
+export {
+  type ClaimedDelivery,
+  type ClaimOptions,
+  claimWebhookDeliveries,
+  claimWebhookFailureNotice,
+  createWebhook,
+  type DeliveryAnswer,
+  deleteWebhookDeliveriesBefore,
+  endWebhookDelivery,
+  getWebhookSettings,
+  markWebhookDelivered,
+  type NewWebhook,
+  type NewWebhookDelivery,
+  queueWebhookDeliveries,
+  retryWebhookDelivery,
+  saveWebhookSettings,
+  type WebhookTarget,
+  webhookPerson,
+  webhookTargets,
+} from "./queries/webhooks";
 export type { ActivityEvent, ActivityEventType } from "./schema/activity-events";
 export type { AdminActionKind } from "./schema/admin-actions";
 export type {
@@ -232,3 +252,4 @@ export type {
 export type { Session } from "./schema/sessions";
 export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";
+export type { Webhook, WebhookDelivery, WebhookDeliveryStatus } from "./schema/webhooks";
