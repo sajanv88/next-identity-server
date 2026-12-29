@@ -163,11 +163,19 @@ describe("sessions in a store", () => {
     const inner = visibleStore();
     let hold: Promise<void> | undefined;
     let release: () => void = () => {};
+    let held: () => void = () => {};
+    const writeHeld = new Promise<void>((resolve) => {
+      held = resolve;
+    });
     const store: SessionStore = {
       get: (key) => inner.store.get(key),
       delete: (key) => inner.store.delete(key),
       async set(key, value, ttl) {
-        if (hold && key.includes(":session:")) await hold;
+        if (hold && key.includes(":session:")) {
+          const waiting = hold;
+          held();
+          await waiting;
+        }
         await inner.store.set(key, value, ttl);
       },
     };
@@ -179,7 +187,7 @@ describe("sessions in a store", () => {
       release = resolve;
     });
     const reading = first.refreshIfNeeded(browser.header, { leeway: 3600 });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await writeHeld;
     hold = undefined;
     await second.handler(browser.post(`${APP_URL}/auth/logout`));
     release();
@@ -197,13 +205,20 @@ describe("sessions in a store", () => {
     const landed = new Promise<void>((resolve) => {
       land = resolve;
     });
+    let answered: () => void = () => {};
+    const refreshAnswered = new Promise<void>((resolve) => {
+      answered = resolve;
+    });
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const response = await issuer.fetch(input, init);
-      if (String(init?.body ?? "").includes("grant_type=refresh_token")) await landed;
+      if (String(init?.body ?? "").includes("grant_type=refresh_token")) {
+        answered();
+        await landed;
+      }
       return response;
     });
     const reading = first.refreshIfNeeded(browser.header, { leeway: 3600 });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await refreshAnswered;
     await second.handler(browser.post(`${APP_URL}/auth/logout`));
     land();
     expect((await reading).session).toBeNull();

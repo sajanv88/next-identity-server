@@ -123,7 +123,7 @@ export async function seed(auth: Auth, database: Executor, input: SeedInput): Pr
 
 /**
  * The client of an example app on one of nextidp's other languages (apps/example-py,
- * apps/example-dotnet): a confidential web app on its origin, which comes back to its home page
+ * apps/example-dotnet, apps/example-go): a confidential web app on its origin, which comes back to its home page
  * after signing out here too. No back-channel logout URI: the plugin takes only https ones on a
  * public address, which a local run doesn't have.
  */

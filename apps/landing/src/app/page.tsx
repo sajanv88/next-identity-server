@@ -36,7 +36,7 @@ const STRUCTURED_DATA = JSON.stringify({
     "Directory sync over SCIM 2.0 from Okta and Entra ID",
     "Two-factor authentication",
     "Sign-in for MCP servers and AI agents, with token exchange",
-    "SDKs for Node.js, Python and .NET",
+    "SDKs for Node.js, Python, .NET and Go",
   ],
   sameAs: [REPO_URL],
 }).replace(/</g, "\\u003c");

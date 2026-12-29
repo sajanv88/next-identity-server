@@ -20,9 +20,18 @@ const PACKAGES = {
     package: <a href="https://www.nuget.org/packages/NextIdp.AspNetCore">NextIdp on NuGet</a>,
     frameworks: "ASP.NET Core, Razor Pages, Blazor, gRPC, the MCP C# SDK, worker services",
   },
+  go: {
+    language: "Go 1.26+",
+    package: (
+      <a href="https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go">
+        nextidp for Go on pkg.go.dev
+      </a>
+    ),
+    frameworks: "chi, net/http, Fiber v3, gRPC, the MCP Go SDK",
+  },
 } as const;
 
-/** nextidp: what the three packages share. Each language's code is on its own page. */
+/** nextidp: what the four packages share. Each language's code is on its own page. */
 export function Nextidp() {
   const languages = DOCS_PAGES.filter(
     (page): page is Extract<(typeof DOCS_PAGES)[number], { key: keyof typeof PACKAGES }> =>
@@ -34,7 +43,7 @@ export function Nextidp() {
         nextidp does an app's whole side of OpenID Connect in one call: the code flow with PKCE, the
         ID token's checks, the session, refreshing tokens before they expire, and signing out of the
         app or of this server too. For APIs and MCP servers it checks tokens and their scopes, and
-        it gets tokens for services. It's one package in each of three languages, with the same
+        it gets tokens for services. It's one package in each of four languages, with the same
         settings (<C>IDP_*</C>), routes and behaviour; each has its own page.
       </p>
       <DataTable
@@ -70,7 +79,7 @@ export function Nextidp() {
           ],
           [
             <C key="r">POST /auth/refresh</C>,
-            "Node.js and Python: new tokens now, then back to the form's returnTo",
+            "Node.js, Python and Go: new tokens now, then back to the form's returnTo",
           ],
         ]}
       />
