@@ -65,6 +65,12 @@ export const DOCS_PAGES = [
     name: "nextidp for .NET",
     about: "ASP.NET Core, gRPC and the MCP C# SDK.",
   },
+  {
+    key: "go",
+    href: `${DOCS_PATH}/go`,
+    name: "nextidp for Go",
+    about: "chi, net/http, Fiber, gRPC and the MCP Go SDK.",
+  },
 ] as const;
 
 export type DocsPage = (typeof DOCS_PAGES)[number]["key"];

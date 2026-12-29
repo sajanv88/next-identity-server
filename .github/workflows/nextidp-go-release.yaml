@@ -1,0 +1,116 @@
+# Releases nextidp for Go (packages/nextidp-go) for a tag packages/nextidp-go/vX.Y.Z: Go requires
+# a module's tags to start with its directory. There's no registry to publish to: the tag is the
+# release, and the Go proxy keeps a version forever once it has fetched it. So this checks the tag
+# and the code, asks proxy.golang.org for the version (pkg.go.dev follows), and creates the
+# GitHub Release. Who may push these tags is a repository ruleset's job: an approval here would
+# come after the tag already exists.
+#
+# Ritual: set Version in packages/nextidp-go/version.go and the CHANGELOG.md heading in a PR →
+# merge → git tag packages/nextidp-go/vX.Y.Z && git push origin packages/nextidp-go/vX.Y.Z
+name: nextidp-go release
+
+on:
+  push:
+    tags: ["packages/nextidp-go/v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  MODULE: github.com/sajanv88/next-identity-server/packages/nextidp-go
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/nextidp-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          check-latest: true
+          cache-dependency-path: packages/nextidp-go/go.sum
+      - name: Check the tag matches the version and is on main
+        run: |
+          version="${GITHUB_REF_NAME#packages/nextidp-go/v}"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} isn't packages/nextidp-go/vMAJOR.MINOR.PATCH."
+            exit 1
+          fi
+          declared="$(sed -n 's/^const Version = "\(.*\)"$/\1/p' version.go)"
+          if [[ "${declared}" != "${version}" ]]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} says ${version}, but version.go says ${declared}."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which isn't on main."
+            exit 1
+          fi
+      - name: Formatted
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - run: go test -race ./...
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.27.x
+          check-latest: true
+          cache: false
+      - name: Ask the Go proxy for the new version
+        env:
+          GOPROXY: https://proxy.golang.org
+        run: |
+          version="v${GITHUB_REF_NAME#packages/nextidp-go/v}"
+          for attempt in 1 2 3 4 5; do
+            if go list -m "${MODULE}@${version}"; then exit 0; fi
+            sleep $((attempt * 15))
+          done
+          echo "::error::proxy.golang.org didn't serve ${MODULE}@${version}."
+          exit 1
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the GitHub Release from the changelog's section
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#packages/nextidp-go/v}"
+          awk -v heading="## ${version}" '
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+          ' packages/nextidp-go/CHANGELOG.md > notes.md
+          if [[ ! -s notes.md ]]; then
+            echo "See packages/nextidp-go/CHANGELOG.md." > notes.md
+          fi
+          gh release create "${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --title "nextidp for Go ${version}" \
+            --notes-file notes.md \
+            --latest=false

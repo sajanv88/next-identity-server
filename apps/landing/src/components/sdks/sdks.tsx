@@ -19,7 +19,7 @@ import { DOCS_PAGES, repo } from "@/content/site";
 import { Code } from "../code/code";
 import "./sdks.scss";
 
-/** The three packages, one per language: the same features, routes and settings in each. */
+/** The four packages, one per language: the same features, routes and settings in each. */
 const PACKAGES = [
   {
     language: "Node.js",
@@ -51,9 +51,19 @@ const PACKAGES = [
     install: "dotnet add package NextIdp.AspNetCore",
     frameworks: ["ASP.NET Core", "Razor Pages", "Blazor", "gRPC", "MCP C# SDK"],
   },
+  {
+    language: "Go",
+    registry: "pkg.go.dev",
+    registryUrl: "https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go",
+    readme: repo("tree/main/packages/nextidp-go#readme"),
+    guide: "go",
+    about: "Go 1.26 or later, on net/http. Fiber and gRPC are compiled only when imported.",
+    install: "go get github.com/sajanv88/next-identity-server/packages/nextidp-go",
+    frameworks: ["chi", "net/http", "Fiber", "gRPC", "MCP Go SDK"],
+  },
 ];
 
-/** What all three packages do, the same way. */
+/** What all four packages do, the same way. */
 const SHARED = [
   {
     title: "Sign-in, the whole of it",
@@ -192,6 +202,25 @@ app.MapGet("/dashboard", async (HttpContext context) =>
 
 app.Run();`,
   },
+  {
+    value: "chi",
+    name: "chi",
+    about: "Middleware on net/http, so the same code fits http.ServeMux. Fiber has its own.",
+    title: "main.go",
+    language: "go",
+    code: `idp, err := nextidp.New(nextidp.ConfigFromEnv()) // IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL, IDP_SECRET
+if err != nil {
+	log.Fatal(err)
+}
+
+r := chi.NewRouter()
+r.Use(idp.Middleware)          // the session, refreshed before it expires
+r.Mount("/auth", idp.Routes()) // /auth/login, /auth/callback, /auth/logout
+
+r.With(idp.RequireSession).Get("/dashboard", func(w http.ResponseWriter, r *http.Request) {
+	fmt.Fprintf(w, "Hello, %s", nextidp.SessionFrom(r.Context()).User.Name)
+})`,
+  },
 ];
 
 const guideOf = (key: string) => DOCS_PAGES.find((page) => page.key === key)?.href ?? "/docs";
@@ -203,12 +232,12 @@ export function Sdks() {
         <div className="section__intro">
           <p className="section__eyebrow">SDKs</p>
           <h2 className="section__title" id="sdks-title">
-            nextidp, for Node.js, Python and .NET
+            nextidp, for Node.js, Python, .NET and Go
           </h2>
           <p className="section__lead">
-            An app's whole side of sign-in, and an API's side of tokens, in one call. All three
-            packages have the same routes and settings, and the Node and Python ones the same
-            cookies, so a Node app and a Python app can even share sessions.
+            An app's whole side of sign-in, and an API's side of tokens, in one call. All four
+            packages have the same routes and settings, and the Node, Python and Go ones the same
+            cookies, so a Node app and a Go app can even share sessions.
           </p>
         </div>
         <div className="sdks">
