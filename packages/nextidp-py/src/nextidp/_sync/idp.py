@@ -27,6 +27,7 @@ from nextidp._config import (
     resolve_config,
     resolve_issuer,
     resolve_service_config,
+    resolve_webhook_config,
 )
 from nextidp._protocol import Client, Discovery, Issued, cache_key, issued, sha256
 from nextidp._sync.discovery import DiscoveryCache
@@ -37,7 +38,14 @@ from nextidp._sync.sign_in import Refreshed, SignIn
 from nextidp._sync.token_cache import TokenCache
 from nextidp._sync.token_endpoint import client_credentials, exchange_access_token
 from nextidp._sync.verify import introspect, verify_jwt_access_token
+from nextidp._sync.webhook import verify_security_event
 from nextidp._web import WebRequest, WebResponse, plain
+from nextidp._webhook import (
+    DEFAULT_WEBHOOK_MAX_AGE,
+    WebhookConfig,
+    WebhookEvent,
+    security_event_token,
+)
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
@@ -94,6 +102,7 @@ class Idp:
         self._discovery: DiscoveryCache | None = None
         self._api: ApiConfig | None = None
         self._service: ServiceConfig | None = None
+        self._webhook: WebhookConfig | None = None
         self._sign_in: SignIn | None = None
         self._introspected: dict[str, tuple[AccessToken, float]] = {}
         self._service_tokens = TokenCache(_SERVICE_TOKENS_MAX_KEPT)
@@ -112,6 +121,39 @@ class Idp:
         if self._service is None:
             self._service = resolve_service_config(self._options)
         return self._service
+
+    @property
+    def webhook_config(self) -> WebhookConfig:
+        """The checked settings for receiving webhooks: the issuer and ``client_id``."""
+        if self._webhook is None:
+            self._webhook = resolve_webhook_config(self._options)
+        return self._webhook
+
+    def verify_webhook(
+        self,
+        body: bytes,
+        *,
+        content_type: str | None,
+        max_age: int = DEFAULT_WEBHOOK_MAX_AGE,
+    ) -> WebhookEvent:
+        """Check a webhook: RFC 8935's content type, and a Security Event Token signed by the
+        issuer, addressed to this service's ``client_id``, at most ``max_age`` seconds old.
+
+        Raises ``IdpError`` ``invalid_webhook``, whose ``webhook_error`` is RFC 8935's code, or
+        ``discovery_failed`` when the issuer's keys can't be fetched; ``webhook_error_answer``
+        turns either into the answer. Duplicates aren't dropped: keep ``event.jti`` a day.
+        """
+        config = self.webhook_config
+        token = security_event_token(content_type, body)
+        discovery = self._discovery_cache().get()
+        return verify_security_event(
+            token,
+            self._keys,
+            discovery.jwks_uri,
+            issuer=config.issuer,
+            client_id=config.client_id,
+            max_age=max_age,
+        )
 
     def verify_access_token(self, token: str, *, scopes: Sequence[str] = ()) -> AccessToken:
         """Check an access token this API was called with, and that it has every scope.

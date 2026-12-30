@@ -39,6 +39,7 @@ import nextidp
 from nextidp._access_token import AccessToken, token_refusal
 from nextidp._config import RESOURCE_METADATA_PATH, IdpOptions
 from nextidp._web import MAX_FORM_BYTES, WebRequest
+from nextidp._webhook import MAX_WEBHOOK_BYTES, WebhookEvent, refused, webhook_error_answer
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
@@ -49,7 +50,15 @@ if TYPE_CHECKING:
     from nextidp._session import Session
     from nextidp._sync.store import SessionStore
 
-__all__ = ["Idp", "current_session", "current_token", "require_session", "require_token"]
+__all__ = [
+    "Idp",
+    "current_session",
+    "current_token",
+    "current_webhook",
+    "require_session",
+    "require_token",
+    "require_webhook",
+]
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -57,6 +66,7 @@ R = TypeVar("R")
 logger = logging.getLogger("nextidp")
 _EXTENSION = "nextidp"
 _G_NAME = "nextidp_token"
+_G_WEBHOOK = "nextidp_webhook"
 _G_SESSION = "nextidp_session"
 _G_COOKIES = "nextidp_set_cookies"
 
@@ -196,6 +206,61 @@ def require_token(view: Callable[P, R] | None = None, /, *, scopes: Sequence[str
         return guarded
 
     return decorate(view) if view is not None else decorate
+
+
+def _webhook_answer(error: IdpError) -> Response:
+    answer = webhook_error_answer(error)
+    return Response(answer.body, status=answer.status, headers=list(answer.headers))
+
+
+def _received_webhook() -> WebhookEvent | Response:
+    if (request.content_length or 0) > MAX_WEBHOOK_BYTES:
+        return _webhook_answer(refused("invalid_request", "The body is too large."))
+    body = request.stream.read(MAX_WEBHOOK_BYTES + 1)
+    if len(body) > MAX_WEBHOOK_BYTES:
+        return _webhook_answer(refused("invalid_request", "The body is too large."))
+    try:
+        return _extension().verify_webhook(body, content_type=request.headers.get("Content-Type"))
+    except IdpError as error:
+        if error.code not in {"invalid_webhook", "discovery_failed"}:
+            raise
+        if error.code == "discovery_failed":
+            logger.warning("nextidp: %s: a webhook couldn't be checked", error.code)
+        return _webhook_answer(error)
+
+
+def require_webhook(view: Callable[P, R | None], /) -> Callable[P, R | Response]:
+    """Take a webhook (a Security Event Token, RFC 8935) for ``current_webhook()``: a refusal is
+    RFC 8935's 400 with ``err``, and keys that can't be fetched 503, so the server sends it
+    again. A view that returns nothing answers 202.
+
+    ```python
+    @app.post("/identity-events")
+    @require_webhook
+    def identity_events():
+        event = current_webhook()
+    ```
+    """
+
+    @functools.wraps(view)
+    def guarded(*args: P.args, **kwargs: P.kwargs) -> R | Response:
+        received = _received_webhook()
+        if isinstance(received, Response):
+            return received
+        setattr(g, _G_WEBHOOK, received)
+        result = view(*args, **kwargs)
+        return Response(status=HTTPStatus.ACCEPTED) if result is None else result
+
+    return guarded
+
+
+def current_webhook() -> WebhookEvent:
+    """The webhook ``require_webhook`` took for this request."""
+    event = g.get(_G_WEBHOOK)
+    if not isinstance(event, WebhookEvent):
+        message = "current_webhook() works only in a view under @require_webhook."
+        raise RuntimeError(message)  # noqa: TRY004
+    return event
 
 
 def current_token() -> AccessToken:

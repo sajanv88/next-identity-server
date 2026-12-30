@@ -169,6 +169,37 @@ async with httpx.AsyncClient(auth=idp.service_token_auth(scopes=["orders:read"])
 
 Tokens are kept until a minute before they expire, and calls made at the same time share one request. `service_token_auth` sends the token only to `origins`, by default the origin of `resource`. When the API answers 401, it asks for a new token and sends the request once more. `exchange_token(subject_token, resource=...)` keeps each exchanged token for no longer than the token it came from.
 
+## Receiving webhooks
+
+Next-Identity Server can tell a service when someone signs up, is disabled or deleted, signs out everywhere, or when an app or a trusted origin changes. An admin adds the webhook on `/admin/webhooks`, for one of the services they made. Each event is a Security Event Token (RFC 8417) posted to its URL (RFC 8935), signed with the server's keys and addressed to that service's client ID, so nextidp checks it with the issuer's keys and no shared secret. It needs `issuer` and `client_id` (`IDP_ISSUER`, `IDP_CLIENT_ID`).
+
+FastAPI, with `idp.install(app)` (which answers a refusal):
+
+```python
+@app.post("/identity-events", status_code=202)
+async def identity_events(event: Annotated[WebhookEvent, Depends(idp.webhook_event)]) -> None:
+    if event.type == "user.deleted":
+        await remove_customer(event.payload["user_id"])
+```
+
+Flask:
+
+```python
+from nextidp.flask import current_webhook, require_webhook
+
+
+@app.post("/identity-events")
+@require_webhook
+def identity_events():
+    event = current_webhook()  # a view that returns nothing answers 202
+```
+
+Each one is checked: the content type `application/secevent+jwt`, `typ` secevent+jwt, the issuer's signature, `iss`, `aud` the client ID, a `jti`, and `iat` no older than 5 minutes. `event.type` is `user.created`, `user.signed_in`, `user.signed_out_everywhere`, `user.disabled`, `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`, `client.created`, `client.updated`, `client.disabled`, `client.enabled`, `client.deleted`, `trusted_origin.added`, `trusted_origin.removed`, or `verification` (sent when the webhook is added, and by its Send a test event). `event.payload` holds ids and fixed words, and `email`, `email_verified` and `name` on account events when the webhook includes personal data.
+
+A webhook that doesn't check out gets RFC 8935's 400 with `err` (`invalid_request`, `invalid_key`, `invalid_issuer`, `invalid_audience`, `authentication_failed`), and the server doesn't send it again, except for `invalid_key`. When the issuer's keys can't be fetched the answer is 503, and when your route raises 500: the server tries again 15 minutes, 1 hour and 8 hours later. A webhook can arrive twice with the same `jti`, so keep the ones you've handled for a day if a repeat matters.
+
+To check one yourself, `idp.verify_webhook(body, content_type=..., max_age=300)` returns the `WebhookEvent` or raises `IdpError` `invalid_webhook` (its `webhook_error` is the `err`), and `webhook_error_answer(error)` gives the status, headers and body to answer with.
+
 ## Managing accounts (Next-Identity Server)
 
 `nextidp.management` is a service's side of Next-Identity Server's management API, for a product whose operators manage accounts from its own screens. It's that server's own API, on only with `MANAGEMENT_API=true` there. A lookup answers at once; a sign-out, a disable or an enable **waits for an admin's approval**, so what comes back is a request to check on.
@@ -269,7 +300,7 @@ Every setting is a keyword argument, or else an environment variable. They're ch
 
 ## Errors
 
-Everything raises `nextidp.IdpError`, whose `code` says why. `error.is_token_error` marks `missing_token`, `invalid_token` and `insufficient_scope`, the three you answer a caller with, and `token_refusal(error)` gives the status, headers and body. Messages never hold a token, a secret or a claim.
+Everything raises `nextidp.IdpError`, whose `code` says why. `error.is_token_error` marks `missing_token`, `invalid_token` and `insufficient_scope`, the three you answer a caller with, and `token_refusal(error)` gives the status, headers and body. A refused webhook is `invalid_webhook`, answered with `webhook_error_answer(error)`. Messages never hold a token, a secret or a claim.
 
 ## Development
 
