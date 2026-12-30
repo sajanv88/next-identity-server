@@ -45,6 +45,9 @@ const (
 	CodeSessionStoreFailed ErrorCode = "session_store_failed"
 	// CodeInvalidLogoutToken means a back-channel logout didn't carry a valid logout token.
 	CodeInvalidLogoutToken ErrorCode = "invalid_logout_token"
+	// CodeInvalidWebhook means a webhook wasn't a Security Event Token for this service (400);
+	// WebhookError is RFC 8935's code for it.
+	CodeInvalidWebhook ErrorCode = "invalid_webhook"
 )
 
 // SignInError is the word a failed sign-in lands on ErrorPath with, as ?error=<word>.
@@ -90,6 +93,8 @@ type Error struct {
 	// ResourceMetadata is, for a token error, this API's protected resource metadata URL
 	// (RFC 9728), named in the challenge so an MCP client can find the auth server.
 	ResourceMetadata string
+	// WebhookError is, for a refused webhook, RFC 8935's error code, answered as err.
+	WebhookError WebhookError
 
 	cause error
 }
