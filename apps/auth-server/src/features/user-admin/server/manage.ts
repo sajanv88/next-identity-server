@@ -125,7 +125,7 @@ export async function recordAccountAction(
   person?: Person,
 ): Promise<void> {
   await recordAdminAction(deps.db, entry);
-  emitAccountAction(deps.webhooks, entry, person);
+  await emitAccountAction(deps.webhooks, entry, person);
 }
 
 function record(deps: AdminDeps, entry: Omit<NewAdminAction, "actor">, person?: Person) {

@@ -18,6 +18,7 @@ import {
   type WebhookSender,
 } from "@/shared/webhooks/delivery";
 import { createWebhookEvents, type WebhookEvents } from "@/shared/webhooks/emitter";
+import { scheduleDisableLapses } from "@/shared/webhooks/lapses";
 import { createWebhookSettings } from "@/shared/webhooks/settings";
 import { webhookTransport } from "@/shared/webhooks/transport";
 import { scheduleActivityCleanup } from "./activity";
@@ -154,11 +155,13 @@ export function getAuth(): Auth {
       console.error("auth: syncing the MCP servers' clients failed", error),
     );
     // Registered clients nobody used in a week go, now and hourly (client-registration.ts).
-    scheduleUnusedRegistrationCleanup(db);
+    scheduleUnusedRegistrationCleanup(db, getWebhookEvents());
     // Activity older than ACTIVITY_RETENTION_DAYS goes, now and hourly (activity.ts).
     scheduleActivityCleanup(db, settings.activityRetentionDays);
     // Deliveries due now and every 10 seconds; older than 30 days go (shared/webhooks).
     getWebhookSender();
+    // Timed disables that have ended are announced as user.enabled, now and every minute.
+    scheduleDisableLapses(db, getWebhookEvents());
     if (settings.passkeys) {
       warnAboutPasskeysElsewhere(db, settings.passkeys.rpId).catch((error: unknown) =>
         console.error("auth: checking the passkeys' domain failed", error),

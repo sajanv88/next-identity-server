@@ -171,7 +171,7 @@ export function directorySync({
             organizationId: provisioningDomainId,
           }))
         ) {
-          emitAccountAction(
+          await emitAccountAction(
             webhooks,
             {
               action: "user.delete",
