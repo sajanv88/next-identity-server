@@ -782,3 +782,11 @@ export async function organizationForSignIn(
     .limit(1);
   return { ...organization, provider };
 }
+
+/** Every organization, by name: what a webhook can be limited to. */
+export async function organizationChoices(db: Executor): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: organizations.id, name: organizations.name })
+    .from(organizations)
+    .orderBy(organizations.name, organizations.id);
+}

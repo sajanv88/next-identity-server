@@ -153,12 +153,12 @@ export async function setSelfRegisteredClientDisabled(
  * Deletes the clients dynamic registration made before `createdBefore` that nobody ever used:
  * no consent, no access token and no refresh token. MCP clients such as Cursor register again
  * on every reconnect, so most of what open registration makes is never used. Their links and
- * pushed requests go with them (foreign keys). Returns how many were deleted.
+ * pushed requests go with them (foreign keys). Returns the client IDs deleted.
  */
 export async function deleteUnusedRegisteredClients(
   db: Executor,
   createdBefore: Date,
-): Promise<number> {
+): Promise<string[]> {
   const deleted = await db
     .delete(oauthClients)
     .where(
@@ -185,6 +185,6 @@ export async function deleteUnusedRegisteredClients(
         ),
       ),
     )
-    .returning({ id: oauthClients.id });
-  return deleted.length;
+    .returning({ clientId: oauthClients.clientId });
+  return deleted.map((row) => row.clientId);
 }

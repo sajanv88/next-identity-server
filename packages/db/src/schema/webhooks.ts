@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  primaryKey,
   smallint,
   snakeCase,
   text,
@@ -42,6 +43,9 @@ export const webhooks = snakeCase.table(
     events: text().array().notNull(),
     // user.* events also carry the email, whether it's verified, and the name.
     includePersonalData: boolean().notNull().default(false),
+    // Account events only about accounts these organizations manage; empty for every account.
+    // No foreign key: a deleted organization's id stays, so the webhook never widens to all.
+    organizationIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     enabled: boolean().notNull().default(true),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
@@ -94,3 +98,17 @@ export const webhookDeliveries = snakeCase.table(
 export type Webhook = typeof webhooks.$inferSelect;
 export type WebhookDelivery = typeof webhookDeliveries.$inferSelect;
 export type WebhookDeliveryStatus = (typeof webhookDeliveryStatus.enumValues)[number];
+
+// Each timed disable whose end has passed, once user.enabled was sent for it: claimed by one
+// replica's sweep, so each end is announced once. Another disable later has another end.
+export const webhookDisableLapses = snakeCase.table(
+  "webhook_disable_lapses",
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endsAt: timestamptz().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.endsAt] })],
+);
