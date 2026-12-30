@@ -2,7 +2,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@n
 import { repo } from "@/content/site";
 import "./faq.scss";
 
-const QUESTIONS = [
+export const QUESTIONS = [
   {
     id: "licence",
     question: "Is it free for commercial use?",
