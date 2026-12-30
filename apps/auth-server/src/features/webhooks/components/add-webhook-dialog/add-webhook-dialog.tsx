@@ -34,24 +34,38 @@ import { firstInvalidField } from "@/shared/validation/field-errors";
 import { addWebhookAction } from "../../actions/webhooks";
 import { webhookPath } from "../../paths";
 import { ADD_WEBHOOK_FIELDS } from "../../schemas/webhook";
-import type { AddWebhookState, AddWebhookValues, EventPreviews, ServiceChoice } from "../../types";
+import type {
+  AddWebhookState,
+  AddWebhookValues,
+  EventPreviews,
+  OrganizationChoice,
+  ServiceChoice,
+} from "../../types";
 import { EventChoices } from "../event-choices/event-choices";
+import { OrganizationScope } from "../organization-scope/organization-scope";
 import "./add-webhook-dialog.scss";
 
 const FORM_ID = "add-webhook-form";
 
-const EMPTY: AddWebhookValues = { clientId: "", url: "", events: [], includePersonalData: false };
+const EMPTY: AddWebhookValues = {
+  clientId: "",
+  url: "",
+  events: [],
+  includePersonalData: false,
+  organizationIds: [],
+};
 
 const INITIAL: AddWebhookState = { status: "editing", values: EMPTY, attempt: 0 };
 
 type PanelProps = {
   services: ServiceChoice[];
+  organizations: OrganizationChoice[];
   previews: EventPreviews;
   onAdded: (id: string) => void;
 };
 
 /** The form; DialogContent unmounts it on close, so each opening starts empty. */
-function AddWebhookPanel({ services, previews, onAdded }: PanelProps) {
+function AddWebhookPanel({ services, organizations, previews, onAdded }: PanelProps) {
   const [state, formAction, pending] = useActionState(addWebhookAction, INITIAL);
   const formRef = useRef<HTMLFormElement>(null);
   const personalId = useId();
@@ -154,6 +168,7 @@ function AddWebhookPanel({ services, previews, onAdded }: PanelProps) {
               </span>
             </label>
           </div>
+          <OrganizationScope organizations={organizations} checked={values.organizationIds} />
           <EventChoices
             previews={previews}
             checked={values.events}
@@ -184,9 +199,11 @@ function AddWebhookPanel({ services, previews, onAdded }: PanelProps) {
 
 export function AddWebhookDialog({
   services,
+  organizations,
   previews,
 }: {
   services: ServiceChoice[];
+  organizations: OrganizationChoice[];
   previews: EventPreviews;
 }) {
   const [open, setOpen] = useState(false);
@@ -202,6 +219,7 @@ export function AddWebhookDialog({
       <DialogContent size="lg" onInteractOutside={keepDialogOpen}>
         <AddWebhookPanel
           services={services}
+          organizations={organizations}
           previews={previews}
           onAdded={(id) => {
             setOpen(false);

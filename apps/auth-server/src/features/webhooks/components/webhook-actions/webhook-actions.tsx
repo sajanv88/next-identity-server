@@ -45,24 +45,31 @@ import {
   setWebhookEnabledAction,
 } from "../../actions/webhooks";
 import { WEBHOOKS_PATH } from "../../paths";
-import type { EditWebhookState, EventPreviews, WebhookRow } from "../../types";
+import type { EditWebhookState, EventPreviews, OrganizationChoice, WebhookRow } from "../../types";
 import { EventChoices } from "../event-choices/event-choices";
+import { OrganizationScope } from "../organization-scope/organization-scope";
 import "./webhook-actions.scss";
 
 const EDIT_FORM_ID = "edit-webhook-form";
 
 function EditPanel({
   webhook,
+  organizations,
   previews,
   onSaved,
 }: {
   webhook: WebhookRow;
+  organizations: OrganizationChoice[];
   previews: EventPreviews;
   onSaved: () => void;
 }) {
   const initial: EditWebhookState = {
     status: "editing",
-    values: { events: webhook.events, includePersonalData: webhook.includePersonalData },
+    values: {
+      events: webhook.events,
+      includePersonalData: webhook.includePersonalData,
+      organizationIds: webhook.organizationIds,
+    },
     attempt: 0,
   };
   const [state, formAction, pending] = useActionState(
@@ -86,7 +93,8 @@ function EditPanel({
       <DialogHeader>
         <DialogTitle>Edit the webhook</DialogTitle>
         <DialogDescription>
-          What it's sent from now on. Deliveries already waiting go as they were made.
+          What it's sent from now on. Deliveries already waiting go as they were made, but without
+          personal data once you turn that off.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
@@ -111,6 +119,7 @@ function EditPanel({
             />
             <label htmlFor={personalId}>Include personal data</label>
           </div>
+          <OrganizationScope organizations={organizations} checked={values.organizationIds} />
           <EventChoices
             previews={previews}
             checked={values.events}
@@ -185,9 +194,11 @@ function DeleteWebhook({ webhook }: { webhook: WebhookRow }) {
 /** A webhook's buttons: test it, edit it, turn it off or on, delete it. */
 export function WebhookActions({
   webhook,
+  organizations,
   previews,
 }: {
   webhook: WebhookRow;
+  organizations: OrganizationChoice[];
   previews: EventPreviews;
 }) {
   const [editing, setEditing] = useState(false);
@@ -226,6 +237,7 @@ export function WebhookActions({
         <DialogContent size="lg" onInteractOutside={keepDialogOpen}>
           <EditPanel
             webhook={webhook}
+            organizations={organizations}
             previews={previews}
             onSaved={() => {
               setEditing(false);

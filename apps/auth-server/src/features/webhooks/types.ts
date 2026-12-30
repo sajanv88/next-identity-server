@@ -12,11 +12,15 @@ export type WebhookRow = {
   url: string;
   events: string[];
   includePersonalData: boolean;
+  /** Empty for every account. */
+  organizationIds: string[];
   enabled: boolean;
   createdAt: string;
   lastDeliveredAt: string | null;
   failing: boolean;
 };
+
+export type OrganizationChoice = { id: string; name: string };
 
 export type DeliveryStatus = "delivered" | "pending" | "retrying" | "refused" | "failed";
 
@@ -42,6 +46,7 @@ export type AddWebhookValues = {
   url: string;
   events: string[];
   includePersonalData: boolean;
+  organizationIds: string[];
 };
 
 export type AddWebhookState =
@@ -57,7 +62,7 @@ export type AddWebhookState =
 export type EditWebhookState =
   | {
       status: "editing";
-      values: { events: string[]; includePersonalData: boolean };
+      values: { events: string[]; includePersonalData: boolean; organizationIds: string[] };
       errors?: FieldErrors<EditWebhookField> | undefined;
       formError?: string | undefined;
       attempt: number;

@@ -41,7 +41,8 @@ export async function WebhookScreen({ id, page }: { id: string; page: number }) 
   const data = await webhookPageData(db, id, page);
   if (!data) notFound();
   if (data.page !== page) redirect(webhookHref(id, data.page));
-  const { webhook, deliveries, sending } = data;
+  const { webhook, deliveries, sending, organizations } = data;
+  const names = new Map(organizations.map((organization) => [organization.id, organization.name]));
 
   const facts: { label: string; value: ReactNode }[] = [
     { label: "Service", value: `${webhook.service} (${webhook.clientId})` },
@@ -56,6 +57,15 @@ export async function WebhookScreen({ id, page }: { id: string; page: number }) 
           ))}
         </ul>
       ),
+    },
+    {
+      label: "Accounts",
+      value:
+        webhook.organizationIds.length === 0
+          ? "Every account"
+          : `Only those managed by ${webhook.organizationIds
+              .map((orgId) => names.get(orgId) ?? "an organization that no longer exists")
+              .join(", ")}`,
     },
     {
       label: "Personal data",
@@ -118,7 +128,11 @@ export async function WebhookScreen({ id, page }: { id: string; page: number }) 
               </div>
             ))}
           </dl>
-          <WebhookActions webhook={webhook} previews={eventPreviews(env().betterAuthUrl)} />
+          <WebhookActions
+            webhook={webhook}
+            organizations={organizations}
+            previews={eventPreviews(env().betterAuthUrl)}
+          />
         </CardContent>
       </Card>
 

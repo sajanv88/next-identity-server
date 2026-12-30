@@ -73,6 +73,11 @@ export function WebhooksTable({ webhooks }: { webhooks: WebhookRow[] }) {
                     Personal data
                   </Badge>
                 ) : null}
+                {webhook.organizationIds.length > 0 ? (
+                  <Badge variant="outline" className="webhooks-table__personal">
+                    Scoped
+                  </Badge>
+                ) : null}
               </TableCell>
               <TableCell className="webhooks-table__date">
                 {webhook.lastDeliveredAt ? (

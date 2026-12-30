@@ -56,7 +56,7 @@ function NoServices() {
 /** /admin/webhooks: the switch for all of them, then the list. Checks the admin itself. */
 export async function WebhooksScreen() {
   await requireAdmin(WEBHOOKS_PATH);
-  const { enabled, webhooks, services } = await webhooksScreenData(db);
+  const { enabled, webhooks, services, organizations } = await webhooksScreenData(db);
   const previews = eventPreviews(env().betterAuthUrl);
   return (
     <>
@@ -87,7 +87,11 @@ export async function WebhooksScreen() {
               failed attempt.
             </CardDescription>
             <CardAction>
-              <AddWebhookDialog services={services} previews={previews} />
+              <AddWebhookDialog
+                services={services}
+                organizations={organizations}
+                previews={previews}
+              />
             </CardAction>
           </CardHeader>
           <CardContent>
@@ -106,7 +110,11 @@ export async function WebhooksScreen() {
             Add one to tell a service when someone signs up, is disabled, or an app changes.
           </EmptyDescription>
           <EmptyActions>
-            <AddWebhookDialog services={services} previews={previews} />
+            <AddWebhookDialog
+              services={services}
+              organizations={organizations}
+              previews={previews}
+            />
           </EmptyActions>
         </Empty>
       )}

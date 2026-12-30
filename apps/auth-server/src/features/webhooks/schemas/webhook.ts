@@ -7,6 +7,13 @@ const EventsSchema = v.pipe(
   v.transform((events) => [...new Set(events)]),
 );
 
+/** Empty: every account. Otherwise only accounts these organizations manage. */
+const OrganizationsSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.uuid("Choose organizations from the list."))),
+  v.maxLength(100, "Choose fewer organizations."),
+  v.transform((ids) => [...new Set(ids)]),
+);
+
 export const AddWebhookSchema = v.object({
   clientId: v.pipe(v.string(), v.trim(), v.minLength(1, "Choose the service it's for.")),
   url: v.pipe(
@@ -18,6 +25,7 @@ export const AddWebhookSchema = v.object({
   ),
   events: EventsSchema,
   includePersonalData: v.boolean(),
+  organizationIds: OrganizationsSchema,
 });
 
 export type AddWebhookInput = v.InferOutput<typeof AddWebhookSchema>;
@@ -31,6 +39,7 @@ export const ADD_WEBHOOK_FIELDS = [
 export const EditWebhookSchema = v.object({
   events: EventsSchema,
   includePersonalData: v.boolean(),
+  organizationIds: OrganizationsSchema,
 });
 
 export type EditWebhookInput = v.InferOutput<typeof EditWebhookSchema>;
