@@ -312,11 +312,11 @@ export async function deleteUser(deps: AdminDeps, input: DeleteUserInput): Promi
   }
   const result = await run(deps, "/admin/remove-user", { userId: input.userId });
   if (!result.ok) return result;
-  const { email, emailVerified, name } = found.user;
+  const { email, emailVerified, name, role } = found.user;
   await record(
     deps,
     { action: "user.delete", targetUserId: input.userId },
-    { email, emailVerified, name },
+    { email, emailVerified, name, role: role ?? undefined },
   );
   deps.sendEmail(
     found.user.email,

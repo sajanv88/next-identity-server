@@ -56,7 +56,10 @@ const RETRY_DELAYS_MS = [1_000, 5_000];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The webhooks scoped to organizations that manage this account; a server admin is nobody's. */
+/**
+ * The webhooks scoped to organizations that manage this account. Only an account known to be a
+ * plain user can be: a server admin is nobody's, and a person without a role isn't sent.
+ */
 async function inScope(
   database: Executor,
   targets: WebhookTarget[],
@@ -71,7 +74,7 @@ async function inScope(
     : [];
   return targets.filter((target) => {
     if (target.organizationIds.length === 0) return true;
-    if (!person || person.role === "admin") return false;
+    if (person?.role !== "user") return false;
     const own = domains
       .filter((row) => target.organizationIds.includes(row.organizationId))
       .map((row) => row.domain);

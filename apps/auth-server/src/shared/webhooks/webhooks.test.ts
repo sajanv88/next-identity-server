@@ -280,12 +280,21 @@ describe("delivering webhooks", () => {
       await h.webhooks.emit("user.disabled", { user_id: person.id });
     }
     await h.webhooks.emit("access.removed", { user_id: idOf("cy@example.com"), client_id: "crm" });
+    // A deleted person as they were: without a role, nobody can say they weren't an admin.
+    const gone = { email: "eve@acme.com", emailVerified: true, name: "Eve" };
+    await h.webhooks.emit("user.deleted", { user_id: "eve" }, { person: gone });
+    await h.webhooks.emit(
+      "user.deleted",
+      { user_id: "fay" },
+      { person: { ...gone, role: "user" } },
+    );
     await h.webhooks.emit("client.created", { client_id: "crm", kind: "web", origin: "admins" });
 
     // Only Ada: at a verified domain (below it counts), not an unproven one, nobody else's, and
     // never a server admin. Events about apps aren't about an account.
     expect((await deliveries()).map((row) => [row.event_type, row.payload.user_id])).toEqual([
       ["user.disabled", idOf("ada@sales.acme.com")],
+      ["user.deleted", "fay"],
       ["client.created", undefined],
     ]);
   });

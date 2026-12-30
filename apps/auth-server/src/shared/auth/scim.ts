@@ -178,7 +178,12 @@ export function directorySync({
               targetUserId: existing.id,
               organizationId: provisioningDomainId,
             },
-            { email: existing.email, emailVerified: false, name: existing.name ?? "" },
+            {
+              email: existing.email,
+              emailVerified: false,
+              name: existing.name ?? "",
+              role: existing.role ?? undefined,
+            },
           );
           return { action: "create" };
         }
