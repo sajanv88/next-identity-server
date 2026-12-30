@@ -125,7 +125,8 @@ export async function addWebhookAction(
       formError: `${answerText(result.verification)} The webhook wasn't saved.`,
     };
   }
-  refresh();
+  // No refresh: the dialog goes on to the new webhook's page. Refreshing here would swap the
+  // empty list for the table and unmount the open dialog before it could.
   return { status: "added", id: result.id, attempt };
 }
 
