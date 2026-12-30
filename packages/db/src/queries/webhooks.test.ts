@@ -424,4 +424,20 @@ describe("webhooks", () => {
       { userId: ada.id, endsAt: at(90_000) },
     ]);
   });
+
+  it("never lets ends announced already crowd out one that isn't", async () => {
+    // Better Auth keeps an ended disable until the next sign-in, so announced ends pile up.
+    const [early, late] = await db
+      .insert(users)
+      .values([
+        { name: "Early", email: "e@example.com", banned: true, banExpires: at(-120_000) },
+        { name: "Late", email: "l@example.com", banned: true, banExpires: at(-60_000) },
+      ])
+      .returning({ id: users.id });
+    if (!early || !late) throw new Error("no users");
+    expect(await claimDisableLapses(db, T0, 1)).toEqual([
+      { userId: early.id, endsAt: at(-120_000) },
+    ]);
+    expect(await claimDisableLapses(db, T0, 1)).toEqual([{ userId: late.id, endsAt: at(-60_000) }]);
+  });
 });

@@ -437,7 +437,8 @@ export async function verifiedOrganizationDomains(
 /**
  * The timed disables whose end has passed and that nobody announced yet, each claimed once
  * across replicas: the caller sends user.enabled for what it gets back. Better Auth clears an
- * ended disable only at the next sign-in, so `banned` is still true here.
+ * ended disable only at the next sign-in, so `banned` stays true and announced ends pile up:
+ * they're left out before the limit, or they'd fill every batch. ON CONFLICT settles races.
  */
 export async function claimDisableLapses(
   db: Executor,
@@ -449,6 +450,10 @@ export async function claimDisableLapses(
     select ${users.id}, ${users.banExpires} from ${users}
     where ${users.banned} and ${users.banExpires} is not null
       and ${users.banExpires} <= ${now.toISOString()}::timestamptz
+      and not exists (
+        select 1 from ${webhookDisableLapses} l
+        where l.user_id = ${users.id} and l.ends_at = ${users.banExpires}
+      )
     order by ${users.banExpires}
     limit ${limit}
     on conflict do nothing

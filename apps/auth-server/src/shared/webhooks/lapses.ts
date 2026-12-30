@@ -6,19 +6,25 @@ import type { WebhookEvents } from "./emitter";
 // user.enabled, dated when it ended.
 
 const SWEEP_MS = 60_000;
+const BATCH = 100;
 
 export async function announceDisableLapses(
   database: Executor,
   webhooks: WebhookEvents,
   now: Date = new Date(),
 ): Promise<number> {
-  const lapses = await claimDisableLapses(database, now);
-  await Promise.all(
-    lapses.map(({ userId, endsAt }) =>
-      webhooks.emit("user.enabled", { user_id: userId, expired: true }, { occurredAt: endsAt }),
-    ),
-  );
-  return lapses.length;
+  let announced = 0;
+  // Until a batch comes back short: a backlog (after downtime, say) goes in one sweep.
+  for (;;) {
+    const lapses = await claimDisableLapses(database, now, BATCH);
+    await Promise.all(
+      lapses.map(({ userId, endsAt }) =>
+        webhooks.emit("user.enabled", { user_id: userId, expired: true }, { occurredAt: endsAt }),
+      ),
+    );
+    announced += lapses.length;
+    if (lapses.length < BATCH) return announced;
+  }
 }
 
 /** Now and every minute, in every replica. The timer doesn't keep the process alive. */
