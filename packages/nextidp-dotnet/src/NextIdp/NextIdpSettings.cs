@@ -11,6 +11,8 @@ internal sealed class NextIdpParts
     public bool ServiceTokens { get; set; }
 
     public bool SignIn { get; set; }
+
+    public bool Webhooks { get; set; }
 }
 
 internal sealed record ResourceMetadataSettings(string Url, string Path, IReadOnlyList<string> Scopes, string? Name);
@@ -58,6 +60,11 @@ internal sealed record NextIdpSettings(
             {
                 problems.Add("ClientSecret (IDP_CLIENT_SECRET) is required for service tokens: a confidential client");
             }
+        }
+
+        if (parts.Webhooks && options.ClientId is null)
+        {
+            problems.Add("ClientId (IDP_CLIENT_ID) is required for webhooks: they're addressed to it");
         }
 
         var appUrl = AppUrlOf(options.AppUrl, problems);
