@@ -5,6 +5,7 @@
 //
 //   <EXAMPLE_MCP_URL>/mcp     the MCP server (Streamable HTTP), tokens for it only
 //   <EXAMPLE_MCP_URL>/orders  the API it calls, tokens for it only
+//   <EXAMPLE_MCP_URL>/identity-events  webhooks from the auth server, for its client
 //
 // An MCP client finds the auth server from /.well-known/oauth-protected-resource/mcp, which
 // every 401 names. Not shipped: it's for local development and the end-to-end suite.
@@ -136,6 +137,16 @@ app.post(
       if (!res.headersSent) res.status(500).json({ error: "server_error" });
     }
   },
+);
+
+// Webhooks an admin added for this server's client on /admin/webhooks: nextidp checks each
+// against the auth server's keys and answers 202, or RFC 8935's 400 when it doesn't check out.
+app.post(
+  "/identity-events",
+  limited,
+  mcpAuth.webhook((event) => {
+    process.stdout.write(`example-mcp: webhook ${event.type}\n`);
+  }),
 );
 
 // No streams and no sessions in a stateless server.
