@@ -21,6 +21,7 @@ export const nodeContents: TableOfContentsItem[] = [
   { id: "node-mcp", title: "An MCP server" },
   { id: "node-service", title: "Call an API as a service" },
   { id: "node-management", title: "The management API" },
+  { id: "node-webhooks", title: "Webhooks" },
 ];
 
 export function NodeGuide() {
@@ -378,6 +379,20 @@ const later = await accounts.request(request.id);
             Organizations
           </DocsLink>
           . The <a href={README}>README</a> lists every setting and option.
+        </p>
+      </Section>
+
+      <Section id="node-webhooks" title="Webhooks">
+        <p className="article__text">
+          <C>auth.webhook(handler)</C> receives the server&apos;s webhooks: a route handler&apos;s{" "}
+          <C>POST</C> in Next.js, middleware in Express and Hono, a plugin in Fastify (
+          <C>auth.webhook(path, handler)</C>). It needs <C>clientId</C>, the service&apos;s own.
+          With NestJS, guard a <C>@Public()</C> route with <C>WebhookGuard</C> and read the event
+          with <C>@CurrentWebhook()</C>. <C>auth.verifyWebhook(request)</C> checks one yourself.
+        </p>
+        <p className="article__text">
+          The events, what each carries, and the answers and retries are on
+          <DocsLink page="webhooks">Webhooks</DocsLink>.
         </p>
       </Section>
     </>

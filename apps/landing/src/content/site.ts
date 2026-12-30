@@ -48,6 +48,12 @@ export const DOCS_PAGES = [
     about: "Your customers' companies: setup links, company sign-in, policies.",
   },
   {
+    key: "webhooks",
+    href: `${DOCS_PATH}/webhooks`,
+    name: "Webhooks",
+    about: "Your services told when accounts, apps and trusted origins change.",
+  },
+  {
     key: "node",
     href: `${DOCS_PATH}/node`,
     name: "nextidp for Node.js",
