@@ -38,6 +38,7 @@
 
   &__title {
     margin: 0;
+    font-family: var(--app-font-heading);
     font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
     font-weight: var(--font-weight-semibold);
     line-height: 1.1;
@@ -81,6 +82,7 @@
     margin: 0;
     padding-block-start: a.space(6);
     border-block-start: var(--nuv-border-width) solid var(--color-border);
+    font-family: var(--app-font-heading);
     font-size: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
     font-weight: var(--font-weight-semibold);
     line-height: var(--leading-tight);
