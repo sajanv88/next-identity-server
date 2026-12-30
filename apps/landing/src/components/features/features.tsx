@@ -1,4 +1,5 @@
 import {
+  ActivityIcon,
   ArrowLeftRightIcon,
   BotIcon,
   BuildingIcon,
@@ -11,10 +12,12 @@ import {
   LogOutIcon,
   PaletteIcon,
   PlugIcon,
+  SendIcon,
   ServerIcon,
   ShieldCheckIcon,
   SmartphoneIcon,
   TerminalIcon,
+  UserPlusIcon,
   UsersIcon,
   WorkflowIcon,
 } from "@nuvui/icons";
@@ -39,7 +42,16 @@ const MCP_FEATURES = [
     Icon: TerminalIcon,
     title: "An MCP server in a few lines",
     text: "nextidp publishes your MCP server's metadata, answers with the challenges MCP clients follow, and swaps tokens with exchangeToken().",
-    builtOn: ["nextidp", "Express", "Hono", "Next.js", "FastAPI", "MCP Python SDK"],
+    builtOn: [
+      "nextidp",
+      "Express",
+      "Hono",
+      "Next.js",
+      "FastAPI",
+      "MCP Python SDK",
+      "MCP C# SDK",
+      "MCP Go SDK",
+    ],
   },
 ];
 
@@ -58,6 +70,11 @@ const FEATURES = [
     Icon: ShieldCheckIcon,
     title: "Account security",
     text: "Change the password, see every device that's signed in, and sign out one of them or all of them.",
+  },
+  {
+    Icon: UserPlusIcon,
+    title: "Several accounts in one browser",
+    text: "Up to five accounts signed in at once, switched from the top bar. When an app signs someone in, they pick which account, and Sign out signs out of all of them.",
   },
   {
     Icon: PlugIcon,
@@ -93,6 +110,16 @@ const FEATURES = [
     Icon: UsersIcon,
     title: "People, managed",
     text: "Disable accounts, sign people out everywhere, require two-factor or change roles, with a history. Your products can ask too, and an admin approves.",
+  },
+  {
+    Icon: ActivityIcon,
+    title: "Who has access, and what happened",
+    text: "See which apps hold access to someone and take it away. An activity log of sign-ins, failed sign-ins, consent and tokens, filtered by person, app and outcome, and exported to Excel.",
+  },
+  {
+    Icon: SendIcon,
+    title: "Webhooks",
+    text: "Your services hear when someone signs up, is disabled or deleted, or loses an app's access, and when an app changes. Each event is signed with the server's keys, so there's no secret to share, and retried until it's delivered.",
   },
   {
     Icon: LinkIcon,
@@ -132,9 +159,9 @@ export function Features() {
           </h2>
           <p className="section__lead">
             Social sign-in, two-factor, passkeys, company sign-in and organizations, directory sync,
-            API tokens, sign-in for MCP servers, back-channel logout, bot protection and other
-            languages aren't add-ons or paid tiers: they're in the image, on when you set their
-            keys.
+            API tokens, sign-in for MCP servers, webhooks, an activity log, back-channel logout, bot
+            protection and other languages aren't add-ons or paid tiers: they're in the image, on
+            when you set their keys.
           </p>
         </div>
         <div className="features__spotlight">

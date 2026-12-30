@@ -7,7 +7,7 @@ export const OG_IMAGE = {
   path: "/og.png",
   width: 1200,
   height: 630,
-  alt: `${PRODUCT_NAME}: the identity server you run yourself. Company SSO over SAML and OIDC, organizations set up from one link, sign-in for AI agents and MCP servers, two-factor, OpenID Connect, and SDKs for Node.js, Python and .NET.`,
+  alt: `${PRODUCT_NAME}: the identity server you run yourself. Company SSO over SAML and OIDC, organizations set up from one link, sign-in for AI agents and MCP servers, two-factor, webhooks, OpenID Connect, and SDKs for Node.js, Python, .NET and Go.`,
 };
 
 /**
@@ -18,7 +18,7 @@ export const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3002").replac
 
 /** What the site says it is, in search results and link previews. */
 export const SITE_DESCRIPTION =
-  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers with directory sync over SCIM, and sign-in for MCP servers and AI agents. A Docker image, a Helm chart, and SDKs for Node.js, Python and .NET.";
+  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers with directory sync over SCIM, sign-in for MCP servers and AI agents, and webhooks for your services. A Docker image, a Helm chart, and SDKs for Node.js, Python, .NET and Go.";
 
 export const REPO_URL = "https://github.com/sajanv88/next-identity-server";
 
@@ -109,7 +109,7 @@ export const NAV_GROUPS = [
       {
         id: "sdks",
         name: "SDKs",
-        about: "nextidp for Node.js, Python and .NET: sign-in in one call.",
+        about: "nextidp for Node.js, Python, .NET and Go: sign-in in one call.",
       },
       {
         id: "connect",
