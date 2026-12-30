@@ -1,5 +1,46 @@
-import { ActivityIcon, BuildingIcon, KeyIcon, PlugIcon } from "@nuvui/icons";
+import {
+  ActivityIcon,
+  BuildingIcon,
+  KeyIcon,
+  PlugIcon,
+  RefreshIcon,
+  ScanLineIcon,
+  SendIcon,
+  UsersIcon,
+} from "@nuvui/icons";
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@nuvui/react";
 import "./features.scss";
+
+/** What's new, each a card of its own above the groups, with what it's built on. */
+const HIGHLIGHTS = [
+  {
+    Icon: SendIcon,
+    title: "Webhooks",
+    text: "Your services hear when someone signs up, is disabled or deleted, or loses an app's access. Each event is signed with the server's keys, so there's no secret to share, and retried until it's delivered.",
+    builtOn: ["RFC 8417", "RFC 8935", "CAEP", "RISC"],
+  },
+  {
+    Icon: UsersIcon,
+    title: "Several accounts in one browser",
+    text: "Up to five accounts signed in at once, switched from the top bar. When an app signs someone in, they choose which account to continue with.",
+    builtOn: ["prompt=select_account", "Account picker"],
+  },
+  {
+    Icon: ScanLineIcon,
+    title: "Passkeys",
+    text: "A fingerprint, face or PIN instead of a password and a code, counted as two factors. Adding one needs the password, so a stolen cookie can't.",
+    builtOn: ["WebAuthn", "FIDO2"],
+  },
+  {
+    Icon: RefreshIcon,
+    title: "Directory sync",
+    text: "A customer's Okta or Entra ID creates its people's accounts, keeps them current and turns them off, signing them out of every app at once.",
+    builtOn: ["SCIM 2.0", "Okta", "Entra ID"],
+  },
+];
+
+/** The items the highlights are about, marked New in their group too. */
+const NEW = new Set(["Several accounts", "Passkeys", "Directory sync", "Webhooks and logout"]);
 
 /** Everything in the image, grouped by who asks for it. */
 const GROUPS = [
@@ -123,6 +164,38 @@ export function Features() {
             add-on. They're in the open-source server, on when you set their keys.
           </p>
         </div>
+        <div className="features__spotlight">
+          <p className="features__label" id="features-new">
+            <Badge intent="primary">New</Badge>
+            The latest additions
+          </p>
+          <ul className="features__highlights" aria-labelledby="features-new">
+            {HIGHLIGHTS.map(({ Icon, title, text, builtOn }) => (
+              <li key={title}>
+                <Card className="features__card">
+                  <CardHeader>
+                    <span className="features__icon features__icon--new">
+                      <Icon size={20} />
+                    </span>
+                    <CardTitle asChild>
+                      <h3>{title}</h3>
+                    </CardTitle>
+                    <CardDescription>{text}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="features__built-on">
+                    <ul className="features__tags" aria-label="Built on">
+                      {builtOn.map((tag) => (
+                        <li key={tag}>
+                          <Badge variant="outline">{tag}</Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="features">
           {GROUPS.map(({ Icon, title, items }) => (
             <section key={title} className="features__group" aria-label={title}>
@@ -135,7 +208,14 @@ export function Features() {
               <dl className="features__list">
                 {items.map(([name, text]) => (
                   <div key={name} className="features__item">
-                    <dt className="features__name">{name}</dt>
+                    <dt className="features__name">
+                      {name}
+                      {NEW.has(name) ? (
+                        <Badge intent="primary" variant="outline">
+                          New
+                        </Badge>
+                      ) : null}
+                    </dt>
                     <dd className="features__text">{text}</dd>
                   </div>
                 ))}

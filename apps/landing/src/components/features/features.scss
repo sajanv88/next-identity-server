@@ -58,6 +58,11 @@
   }
 
   &__name {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    align-items: center;
+    align-self: start;
     font-weight: var(--font-weight-semibold);
     font-size: var(--text-sm);
   }
@@ -74,4 +79,75 @@
     color: var(--color-muted-foreground);
     font-size: var(--text-sm);
   }
+}
+
+// What's new: a row of cards with an edge and a wash of the brand color, so a theme changes both.
+.features__spotlight {
+  display: grid;
+  gap: a.space(4);
+}
+
+.features__label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: a.space(2) a.space(3);
+  align-items: center;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+}
+
+.features__highlights {
+  display: grid;
+  gap: a.space(4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @include a.breakpoint("md") {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: a.space(6);
+  }
+
+  @include a.breakpoint("xl") {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.features__card {
+  --nuv-card-border: color-mix(in oklab, var(--color-primary) 40%, var(--color-border));
+  --nuv-card-bg: color-mix(in oklab, var(--color-primary) 5%, var(--color-surface));
+  --nuv-card-shadow: 0 #{a.space(4)} #{a.space(8)} color-mix(in oklab, var(--color-primary) 10%, transparent);
+  --nuv-card-title-size: var(--text-lg);
+
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+
+  @include a.hover {
+    border-color: var(--color-primary);
+  }
+}
+
+// The tags sit at the foot of the card, level across the row.
+.features__built-on {
+  margin-block-start: auto;
+}
+
+.features__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: a.space(2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.features__icon--new {
+  inline-size: a.space(10);
+  block-size: a.space(10);
+  margin-block-end: a.space(3);
+  border: var(--nuv-border-width) solid color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
+  background-color: color-mix(in oklab, var(--color-primary) 20%, transparent);
+  color: var(--color-surface-foreground);
 }
