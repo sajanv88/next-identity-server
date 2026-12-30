@@ -176,7 +176,7 @@ describe("self-registered clients", () => {
 
     it("deletes an old registration with no consent and no tokens, and nothing else", async () => {
       // `registered` itself was made just now: not old enough.
-      expect(await deleteUnusedRegisteredClients(db, weekAgo)).toBe(1);
+      expect(await deleteUnusedRegisteredClients(db, weekAgo)).toEqual(["registered-unused"]);
       expect(await remaining()).toEqual(
         [
           "admin-made",
@@ -190,7 +190,7 @@ describe("self-registered clients", () => {
       );
       // Its link went with it.
       expect(await linksOf("registered-unused")).toEqual([]);
-      expect(await deleteUnusedRegisteredClients(db, weekAgo)).toBe(0);
+      expect(await deleteUnusedRegisteredClients(db, weekAgo)).toEqual([]);
     });
   });
 });

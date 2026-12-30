@@ -542,6 +542,32 @@ describe("directory sync (SCIM)", () => {
     ]);
   });
 
+  it("tells webhooks what an update changed, and nothing when it changed nothing", async () => {
+    const gus = await scim(acme, "POST", "/Users", newUser("gus@acme.example"));
+    const { deliveries } = await h.webhookReceiver({ personal: true, events: ["user.updated"] });
+    // Identity providers send the whole profile again on every update.
+    await scim(acme, "PUT", `/Users/${gus.body.id}`, newUser("gus@acme.example"));
+    await scim(acme, "PUT", `/Users/${gus.body.id}`, newUser("gus@eu.acme.example"));
+    await scim(
+      acme,
+      "PUT",
+      `/Users/${gus.body.id}`,
+      newUser("gus@eu.acme.example", { name: { givenName: "Gustav", familyName: "Directory" } }),
+    );
+    const id = (await userRow("gus@eu.acme.example"))?.id;
+
+    expect((await deliveries()).map((row) => row.payload)).toEqual([
+      expect.objectContaining({
+        user_id: id,
+        changed: ["email"],
+        email: "gus@eu.acme.example",
+        by_directory: true,
+        organization_id: acme,
+      }),
+      expect.objectContaining({ user_id: id, changed: ["name"], name: "Gustav Directory" }),
+    ]);
+  });
+
   it("refuses a token it didn't issue", async () => {
     tokens.set("forged", "scim_not-a-real-token");
     expect((await scim("forged", "GET", "/Users")).status).toBe(401);

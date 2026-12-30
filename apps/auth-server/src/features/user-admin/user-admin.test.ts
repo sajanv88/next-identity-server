@@ -348,18 +348,35 @@ describe("managing users", () => {
     const events = (await deliveries()).filter((row) => row.payload.user_id === eve.id);
     expect(events.map((row) => row.event_type)).toEqual([
       "user.created",
+      "user.updated",
       "user.signed_in",
       "user.disabled",
       "user.enabled",
       "user.signed_out_everywhere",
       "user.deleted",
     ]);
-    expect(events[2]?.payload).toMatchObject({
+    expect(events[1]?.payload).toMatchObject({ changed: ["email_verified"] });
+    expect(events[3]?.payload).toMatchObject({
       actor_user_id: deps.actor.userId,
       until: expect.any(String),
     });
-    expect(events[4]?.payload).toMatchObject({ initiating_entity: "admin" });
-    expect(events[5]?.payload).toMatchObject({ email: "eve@example.com", name: "eve" });
+    expect(events[5]?.payload).toMatchObject({ initiating_entity: "admin" });
+    expect(events[6]?.payload).toMatchObject({ email: "eve@example.com", name: "eve" });
     expect(JSON.stringify(events)).not.toContain("fraud");
+  });
+
+  it("tells webhooks of a role change", async () => {
+    const kai = await person("kai@example.com");
+    const { deliveries } = await h.webhookReceiver({ events: ["user.updated"] });
+    await changeRole(deps, { userId: kai.id, role: "admin" });
+
+    expect((await deliveries()).map((row) => row.payload)).toEqual([
+      expect.objectContaining({
+        user_id: kai.id,
+        changed: ["role"],
+        role: "admin",
+        actor_user_id: deps.actor.userId,
+      }),
+    ]);
   });
 });

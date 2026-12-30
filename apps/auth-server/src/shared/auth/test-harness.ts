@@ -203,15 +203,18 @@ export async function createHarness(
    * Turns webhooks on, with a service ("billing") whose webhook wants `events` (every event by
    * default). `deliveries()` reads what was written for it so far, oldest first.
    */
-  async function webhookReceiver(options: { events?: readonly string[]; personal?: boolean } = {}) {
+  async function webhookReceiver(
+    options: { events?: readonly string[]; personal?: boolean; organizations?: string[] } = {},
+  ) {
     await sql(
-      "insert into oauth_clients (client_id, name, redirect_uris, grant_types) values ('billing', 'Billing console', '{}', '{client_credentials}') on conflict do nothing",
+      "insert into oauth_clients (client_id, name, redirect_uris, grant_types, reference_id) values ('billing', 'Billing console', '{}', '{client_credentials}', 'admins') on conflict do nothing",
     );
     const webhookId = await createWebhook(database, {
       clientId: "billing",
       url: "https://billing.example.com/identity-events",
       events: options.events ?? WEBHOOK_EVENT_TYPES,
       includePersonalData: options.personal ?? false,
+      organizationIds: options.organizations ?? [],
       createdBy: null,
     });
     await turnWebhooks(true);

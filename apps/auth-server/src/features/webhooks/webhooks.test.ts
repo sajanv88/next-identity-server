@@ -36,6 +36,7 @@ describe("the add-webhook form", () => {
       url: URL,
       events: ["user.created"],
       includePersonalData: false,
+      organizationIds: [],
       ...values,
     });
 
@@ -47,6 +48,7 @@ describe("the add-webhook form", () => {
         url: URL,
         events: ["user.created", "user.deleted"],
         includePersonalData: false,
+        organizationIds: [],
       },
     });
   });
@@ -107,6 +109,7 @@ describe("the webhooks screen", () => {
     url: URL,
     events: ["user.created", "user.deleted"] as ("user.created" | "user.deleted")[],
     includePersonalData: false,
+    organizationIds: [] as string[],
     ...overrides,
   });
 
@@ -207,7 +210,11 @@ describe("the webhooks screen", () => {
     const { id } = added;
 
     expect(
-      await editWebhook(deps, id, { events: ["user.disabled"], includePersonalData: true }),
+      await editWebhook(deps, id, {
+        events: ["user.disabled"],
+        includePersonalData: true,
+        organizationIds: [],
+      }),
     ).toEqual({ kind: "saved" });
     expect(await setWebhookEnabled(deps, id, false)).toEqual({ kind: "disabled" });
     expect((await webhookPageData(h.database, id, 1))?.webhook).toMatchObject({
@@ -228,11 +235,56 @@ describe("the webhooks screen", () => {
     expect(await removeWebhook(deps, id)).toEqual({ kind: "deleted" });
     expect(await removeWebhook(deps, id)).toEqual({ kind: "not-found" });
     expect(
-      await editWebhook(deps, id, { events: ["user.created"], includePersonalData: false }),
+      await editWebhook(deps, id, {
+        events: ["user.created"],
+        includePersonalData: false,
+        organizationIds: [],
+      }),
     ).toEqual({ kind: "not-found" });
     expect(await setWebhookEnabled(deps, id, true)).toEqual({ kind: "not-found" });
     expect(await sendTestEvent(deps, id)).toEqual({ kind: "not-found" });
     expect(await webhookPageData(h.database, id, 1)).toBe(undefined);
+  });
+
+  it("limits a webhook to organizations that exist, and keeps one deleted since", async () => {
+    const { rows } = await h.sql(
+      "insert into organizations (name) values ('Acme'), ('Globex') returning id",
+    );
+    const [acme, globex] = (rows as { id: string }[]).map((row) => row.id);
+    if (!acme || !globex) throw new Error("no organizations");
+
+    expect(
+      await addWebhook(deps, adminId, input({ organizationIds: [crypto.randomUUID()] })),
+    ).toEqual({ kind: "problem", problem: "organization" });
+    const added = await addWebhook(deps, adminId, input({ organizationIds: [acme, globex] }));
+    if (added.kind !== "added") throw new Error("not added");
+    const page = await webhookPageData(h.database, added.id, 1);
+    expect(page?.webhook.organizationIds.sort()).toEqual([acme, globex].sort());
+    expect(page?.organizations.map((organization) => organization.name)).toEqual([
+      "Acme",
+      "Globex",
+    ]);
+
+    // Globex is deleted: its id stays chosen, so the webhook never widens to every account.
+    await h.sql("delete from organizations where id = $1", [globex]);
+    const edit = { events: ["user.created" as const], includePersonalData: false };
+    expect(await editWebhook(deps, added.id, { ...edit, organizationIds: [acme, globex] })).toEqual(
+      {
+        kind: "saved",
+      },
+    );
+    expect(
+      await editWebhook(deps, added.id, { ...edit, organizationIds: [crypto.randomUUID()] }),
+    ).toEqual({ kind: "organization" });
+  });
+
+  it("sends no test event to a webhook whose service is off", async () => {
+    const added = await addWebhook(deps, adminId, input());
+    if (added.kind !== "added") throw new Error("not added");
+    await h.sql("update oauth_clients set disabled = true where client_id = 'billing'");
+    sent = [];
+    expect(await sendTestEvent(deps, added.id)).toEqual({ kind: "service-disabled" });
+    expect(sent).toEqual([]);
   });
 
   it("shows each delivery's state, and sends a failed one again", async () => {

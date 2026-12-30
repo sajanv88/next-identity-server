@@ -8,6 +8,8 @@ import {
 } from "@/shared/auth/test-harness";
 import { totp } from "@/shared/auth/test-totp";
 import { createWebhookSender, RETRY_DELAYS_MS } from "./delivery";
+import { createWebhookEvents } from "./emitter";
+import { announceDisableLapses } from "./lapses";
 import type { DeliveryResult } from "./transport";
 
 type Harness = Awaited<ReturnType<typeof createHarness>>;
@@ -18,7 +20,9 @@ const RISC = "https://schemas.openid.net/secevent/risc/event-type";
 
 type Row = WebhookDeliveryRow;
 
-async function setUp(options: { events?: readonly string[]; personal?: boolean } = {}) {
+async function setUp(
+  options: { events?: readonly string[]; personal?: boolean; organizations?: string[] } = {},
+) {
   const h = await createHarness();
   const { webhookId, deliveries: rows } = await h.webhookReceiver(options);
   return { h, webhookId, turn: h.turnWebhooks, rows };
@@ -216,6 +220,99 @@ describe("delivering webhooks", () => {
       name: "Ada Admin",
     });
   });
+
+  it("has the event stored once emit resolves, so an admin's action can answer after it", async () => {
+    const { h, webhookId } = await setUp();
+    await disabledEvent(h);
+    const { rows } = await h.sql(
+      "select event_type from webhook_deliveries where webhook_id = $1",
+      [webhookId],
+    );
+    expect(rows).toEqual([{ event_type: "user.disabled" }]);
+  });
+
+  it("tries a refused insert again before it drops the event", async () => {
+    const { h, rows } = await setUp();
+    let refusals = 1;
+    // The database refuses the first insert only.
+    const flaky = new Proxy(h.database, {
+      get(target, key, receiver) {
+        if (key === "insert" && refusals > 0) {
+          refusals -= 1;
+          return () => {
+            throw Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+          };
+        }
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const events = createWebhookEvents({
+      database: flaky,
+      enabled: h.webhookSettings,
+      retryDelaysMs: [0],
+    });
+    await events.emit("user.enabled", { user_id: crypto.randomUUID() });
+    expect((await rows()).map((row) => row.event_type)).toEqual(["user.enabled"]);
+  });
+
+  it("sends account events to a webhook limited to organizations only for their people", async () => {
+    const h = await createHarness();
+    const { rows: made } = await h.sql(
+      "insert into organizations (name) values ('Acme') returning id",
+    );
+    const acme = (made[0] as { id: string }).id;
+    await h.sql(
+      "insert into organization_domains (organization_id, domain, verified_at) values ($1, 'acme.com', now()), ($1, 'acme.dev', null)",
+      [acme],
+    );
+    const { deliveries } = await h.webhookReceiver({ organizations: [acme] });
+    const { rows: people } = await h.sql(
+      `insert into users (name, email, email_verified, role) values
+        ('Ada', 'ada@sales.acme.com', true, 'user'),
+        ('Bea', 'bea@acme.dev', true, 'user'),
+        ('Cy', 'cy@example.com', true, 'user'),
+        ('Dee', 'dee@acme.com', true, 'admin')
+      returning id, email`,
+    );
+    const idOf = (email: string) =>
+      (people as { id: string; email: string }[]).find((p) => p.email === email)?.id ?? "";
+    for (const person of people as { id: string }[]) {
+      await h.webhooks.emit("user.disabled", { user_id: person.id });
+    }
+    await h.webhooks.emit("access.removed", { user_id: idOf("cy@example.com"), client_id: "crm" });
+    await h.webhooks.emit("client.created", { client_id: "crm", kind: "web", origin: "admins" });
+
+    // Only Ada: at a verified domain (below it counts), not an unproven one, nobody else's, and
+    // never a server admin. Events about apps aren't about an account.
+    expect((await deliveries()).map((row) => [row.event_type, row.payload.user_id])).toEqual([
+      ["user.disabled", idOf("ada@sales.acme.com")],
+      ["client.created", undefined],
+    ]);
+  });
+
+  it("dates an event when it happened, and announces a timed disable's end once", async () => {
+    const { h, rows } = await setUp();
+    const ended = new Date(Date.now() - 60_000);
+    const { rows: made } = await h.sql(
+      "insert into users (name, email, banned, ban_expires) values ('Ada', 'ada@example.com', true, $1) returning id",
+      [ended],
+    );
+    const ada = (made[0] as { id: string }).id;
+
+    expect(await announceDisableLapses(h.database, h.webhooks)).toBe(1);
+    expect(await announceDisableLapses(h.database, h.webhooks)).toBe(0);
+    expect((await rows()).map((row) => [row.event_type, row.payload])).toEqual([
+      [
+        "user.enabled",
+        expect.objectContaining({
+          user_id: ada,
+          expired: true,
+          occurred_at: ended.toISOString(),
+          event_timestamp: Math.floor(ended.getTime() / 1000),
+        }),
+      ],
+    ]);
+  });
 });
 
 describe("webhook events from the server's flows", () => {
@@ -242,15 +339,24 @@ describe("webhook events from the server's flows", () => {
     ({ h, rows } = await setUp({ personal: true }));
   });
 
-  it("tells of a new account, and of its first sign-in", async () => {
+  it("tells of a new account, its email confirmed, and its first sign-in", async () => {
     const bea = await person("bea@example.com");
-    expect(await eventsFor(bea.id)).toEqual([
-      [
-        "user.created",
-        expect.objectContaining({ via: "sign_up", email: "bea@example.com", name: "bea" }),
-      ],
-      ["user.signed_in", expect.objectContaining({ auth_methods: "email" })],
+    const events = await eventsFor(bea.id);
+    expect(events).toHaveLength(3);
+    // Stored independently: the confirmation and the sign-in it starts may come in either order.
+    expect(events[0]).toEqual([
+      "user.created",
+      expect.objectContaining({ via: "sign_up", email: "bea@example.com", name: "bea" }),
     ]);
+    expect(events).toEqual(
+      expect.arrayContaining([
+        [
+          "user.updated",
+          expect.objectContaining({ changed: ["email_verified"], email_verified: true }),
+        ],
+        ["user.signed_in", expect.objectContaining({ auth_methods: "email" })],
+      ]),
+    );
   });
 
   it("tells of the person's own password, two-factor and sign-out everywhere", async () => {
