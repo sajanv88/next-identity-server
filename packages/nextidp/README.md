@@ -878,8 +878,8 @@ Each webhook is checked: the content type `application/secevent+jwt`, `typ` sece
 issuer's signature, `iss`, `aud` the client ID, a `jti`, and `iat` no older than `maxAge`
 (5 minutes; `auth.webhook(handler, { maxAge })`). The handler gets:
 
-- `type`: `user.created`, `user.signed_in`, `user.signed_out_everywhere`, `user.disabled`,
-  `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`,
+- `type`: `user.created`, `user.updated`, `user.signed_in`, `user.signed_out_everywhere`,
+  `user.disabled`, `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`,
   `client.created`, `client.updated`, `client.disabled`, `client.enabled`, `client.deleted`,
   `trusted_origin.added`, `trusted_origin.removed`, or `verification` (sent when the webhook
   is added, and by its Send a test event).
@@ -894,7 +894,10 @@ When the issuer's keys can't be fetched the answer is 503, and when the handler 
 the server tries again 15 minutes, 1 hour and 8 hours later.
 
 A webhook can arrive twice: the server sends it again when it didn't see your answer. Its
-`jti` stays the same, so keep the ones you've handled for a day if a repeat matters.
+`jti` stays the same, so keep the ones you've handled for a day if a repeat matters. Events
+can also arrive out of order, since a retry comes after later events: compare each one's
+`occurred_at` (in the payload) with the last you handled for that account, and ignore an
+older one.
 
 To check one yourself, `auth.verifyWebhook(request)` returns the event or throws an
 `IdpError` with code `invalid_webhook` (its `webhookError` is the `err`), and
