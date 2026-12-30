@@ -60,11 +60,12 @@ When(
     ]);
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expectToast(page, "The webhook answered the verification event and was saved.");
+    await expect(page.getByRole("heading", { level: 1, name: RECEIVER })).toBeVisible();
   },
 );
 
 Then("the webhook is listed for the example MCP server", async ({ page }) => {
-  await page.reload();
+  await page.goto(WEBHOOKS);
   const row = webhookRow(page);
   await expect(row).toContainText("Example MCP server");
   await expect(row).toContainText("2 events");
@@ -83,10 +84,13 @@ Then("its deliveries show, delivered:", async ({ page }, table: DataTable) => {
   await expect(async () => {
     await page.reload();
     const rows = page.getByRole("table", { name: "Deliveries, newest first" }).locator("tbody tr");
+    // Other scenarios sign people up meanwhile, so there can be more than one of each.
     for (const event of events) {
-      const row = rows.filter({ hasText: event });
-      await expect(row).toHaveCount(1, { timeout: 2_000 });
-      await expect(row).toContainText("Delivered", { timeout: 2_000 });
+      const matching = rows.filter({ hasText: event });
+      expect(await matching.count()).toBeGreaterThan(0);
+      for (const row of await matching.all()) {
+        await expect(row).toContainText("Delivered", { timeout: 2_000 });
+      }
     }
   }).toPass({ timeout: 60_000 });
 });
