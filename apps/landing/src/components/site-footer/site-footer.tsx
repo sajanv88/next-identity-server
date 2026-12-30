@@ -10,9 +10,9 @@ const GROUPS = [
   {
     title: "Product",
     links: [
-      { name: "Features", href: "#features" },
-      { name: "Preview", href: "#preview" },
-      { name: "How it works", href: "#how-it-works" },
+      { name: "Use cases", href: "#use-cases" },
+      { name: "Capabilities", href: "#features" },
+      { name: "Why self-host", href: "#why" },
       { name: "Security", href: "#security" },
     ],
   },
@@ -22,7 +22,7 @@ const GROUPS = [
       { name: "Docs", href: "/docs" },
       { name: "Quick start", href: "#quick-start" },
       { name: "SDKs", href: "#sdks" },
-      { name: "Connect by hand", href: "#connect" },
+      { name: "How it works", href: "#how-it-works" },
       { name: "Deploy", href: "#deploy" },
       { name: "Example client", href: repo("tree/main/apps/example-client") },
     ],

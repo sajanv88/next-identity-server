@@ -15,11 +15,11 @@ export function CallToAction() {
     <section className="call-to-action" aria-labelledby="call-to-action-title">
       <GradientBackground className="call-to-action__panel" scrim="soft" paused={paused}>
         <h2 className="call-to-action__title" id="call-to-action-title">
-          Run your own identity server
+          Your identity layer, in your cluster this week
         </h2>
         <p className="call-to-action__text">
-          Clone it, run it on your machine and sign in to the example app through it. Then connect
-          your own apps, and deploy it with the Helm chart.
+          Run it on your machine in five minutes, sign in to the example app through it, connect
+          your first customer's company, and ship it with the Helm chart.
         </p>
         <div className="call-to-action__actions">
           <Button asChild size="lg">
@@ -31,7 +31,7 @@ export function CallToAction() {
           <Button asChild size="lg" intent="secondary">
             <a href={REPO_URL}>
               <RepositoryIcon size={16} />
-              Star it on GitHub
+              Star on GitHub
             </a>
           </Button>
         </div>

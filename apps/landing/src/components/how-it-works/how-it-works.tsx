@@ -30,7 +30,11 @@ const STEPS = [
 
 export function HowItWorks() {
   return (
-    <section className="section" id="how-it-works" aria-labelledby="how-it-works-title">
+    <section
+      className="section section--muted"
+      id="how-it-works"
+      aria-labelledby="how-it-works-title"
+    >
       <div className="section__inner">
         <div className="section__intro">
           <p className="section__eyebrow">How it works</p>

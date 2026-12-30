@@ -110,6 +110,10 @@
     font-size: var(--text-sm);
   }
 
+  &__account-actions {
+    gap: a.space(1);
+  }
+
   &__choices {
     display: grid;
     grid-template-columns: 1fr 1fr;

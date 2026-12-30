@@ -11,6 +11,7 @@ only tokens for itself (`nextidp/express`):
 | `/mcp` | The MCP server (Streamable HTTP, stateless). Needs `orders:read`. |
 | `/.well-known/oauth-protected-resource/mcp` | Its protected resource metadata: where MCP clients sign in. |
 | `/orders` | The orders API the tool calls. |
+| `/identity-events` | Webhooks from the auth server for its client, checked by nextidp. Add one on `/admin/webhooks`. |
 | `/api/health` | For the suite's start-up check. |
 
 ## Run it
