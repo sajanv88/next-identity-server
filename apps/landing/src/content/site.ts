@@ -11,8 +11,9 @@ export const OG_IMAGE = {
 };
 
 /**
- * The site's address, base path included, for links that leave the page (previews, the
- * sitemap). The Pages workflow passes it; locally it's the dev server's.
+ * The site's public address, for links that leave the page (previews, the sitemap) and the
+ * origin web vitals are accepted from. The image is built with it (landing.yaml passes the
+ * LANDING_SITE_URL variable), and keeps it at run time; locally it's the dev server's.
  */
 export const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3002").replace(/\/$/, "");
 

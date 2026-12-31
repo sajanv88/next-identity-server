@@ -13,11 +13,22 @@
     "@nuvui/icons": "catalog:",
     "@nuvui/react": "catalog:",
     "@nuvui/table": "catalog:",
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/api-logs": "catalog:",
+    "@opentelemetry/exporter-metrics-otlp-proto": "catalog:",
+    "@opentelemetry/instrumentation": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-logs": "catalog:",
+    "@opentelemetry/sdk-metrics": "catalog:",
+    "@opentelemetry/sdk-trace-base": "catalog:",
     "@tanstack/react-table": "catalog:",
+    "@vercel/otel": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "shiki": "catalog:"
+    "server-only": "catalog:",
+    "shiki": "catalog:",
+    "valibot": "catalog:"
   },
   "devDependencies": {
     "@repo/tsconfig": "workspace:*",
