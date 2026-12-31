@@ -12,6 +12,8 @@ export const activityEventType = pgEnum("activity_event_type", [
   "token_revoked",
   "grant_removed",
   "account_switched",
+  // Someone deleted their own account from My profile.
+  "account_deleted",
 ]);
 
 // What happened at sign-in and at the token endpoint, for admins. Not one of Better Auth's

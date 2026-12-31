@@ -143,6 +143,7 @@ export {
   organizationChoices,
   organizationForSignIn,
   organizationIdUsedBefore,
+  organizationManagingEmail,
   organizationOfProvider,
   recordOrganizationAction,
   removeOrganizationDomain,
