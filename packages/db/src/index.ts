@@ -55,6 +55,7 @@ export {
   listAccountDirectoryGroups,
   listDirectoryGroups,
 } from "./queries/directory";
+export { createEmailLink, findEmailLink, type NewEmailLink } from "./queries/email-links";
 export { type DatabasePing, PING_TIMEOUT_MS, pingDatabase } from "./queries/health";
 export {
   getLocaleSettings,

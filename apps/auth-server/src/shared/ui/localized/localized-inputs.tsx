@@ -4,6 +4,7 @@ import { OtpField as NuvOtpField, PasswordInput as NuvPasswordInput } from "@nuv
 import type { ComponentProps } from "react";
 import { useI18n } from "@/shared/i18n/client";
 import { format } from "@/shared/i18n/format";
+import "./code-field.scss";
 
 // nuvui's inputs, with the names they give their own buttons and boxes translated.
 

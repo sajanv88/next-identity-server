@@ -59,6 +59,7 @@ import {
   PASSWORD_MIN_LENGTH,
 } from "./constants";
 import type { DirectoryApi } from "./directory-tokens";
+import { createEmailLinks, emailLinkPlugin } from "./email-links";
 import { managementApi } from "./management-api";
 import { organizationApi } from "./organization-api";
 import { PASSKEY_RATE_LIMITS, passkeyPlugins } from "./passkeys";
@@ -255,6 +256,7 @@ export function createAuth({
   const ssoProviders = ssoProviderConfig(env.social);
   // Who the emails are from: the name, and the logo beside it (never an SVG: emailLogoUrl).
   const brand = { appName: env.appName, logoUrl: env.emailLogoUrl };
+  const emailLinks = createEmailLinks(database, env.betterAuthUrl);
   const twoFactorPolicy = () => twoFactorPolicyOf(env.twoFactorRequiredForAdmins, twoFactorDomains);
   // Called inside the email's own promise: a settings read must never delay the response.
   const languageFor = async (account: string | null | undefined, request?: Request) =>
@@ -390,11 +392,14 @@ export function createAuth({
       sendResetPassword: async ({ user, url }, request) => {
         sendEmail(
           user.email,
-          languageFor(localeOf(user), request).then((locale) =>
+          Promise.all([
+            languageFor(localeOf(user), request),
+            emailLinks.shorten(url, LIFETIMES.passwordReset),
+          ]).then(([locale, link]) =>
             resetPasswordTemplate({
               ...brand,
               locale,
-              url,
+              url: link,
               expiresInMinutes: LIFETIMES.passwordReset / 60,
             }),
           ),
@@ -410,11 +415,14 @@ export function createAuth({
       sendVerificationEmail: async ({ user, url }, request) => {
         sendEmail(
           user.email,
-          languageFor(localeOf(user), request).then((locale) =>
+          Promise.all([
+            languageFor(localeOf(user), request),
+            emailLinks.shorten(url, LIFETIMES.emailVerification),
+          ]).then(([locale, link]) =>
             verifyEmailTemplate({
               ...brand,
               locale,
-              url,
+              url: link,
               expiresInMinutes: LIFETIMES.emailVerification / 60,
             }),
           ),
@@ -462,6 +470,8 @@ export function createAuth({
     },
 
     plugins: [
+      // The emails' links, shortened (email-links.ts).
+      emailLinkPlugin(emailLinks, env.betterAuthUrl),
       magicLink({
         expiresIn: LIFETIMES.magicLink,
         storeToken: "hashed",
@@ -474,11 +484,14 @@ export function createAuth({
           if (!user || user.twoFactorEnabled) return;
           sendEmail(
             email,
-            languageFor(user.locale, context?.request).then((locale) =>
+            Promise.all([
+              languageFor(user.locale, context?.request),
+              emailLinks.shorten(url, LIFETIMES.magicLink),
+            ]).then(([locale, link]) =>
               magicLinkTemplate({
                 ...brand,
                 locale,
-                url,
+                url: link,
                 expiresInMinutes: LIFETIMES.magicLink / 60,
               }),
             ),

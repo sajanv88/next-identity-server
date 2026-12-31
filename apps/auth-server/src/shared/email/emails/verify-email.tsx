@@ -48,6 +48,6 @@ export default function VerifyEmail({
 
 VerifyEmail.PreviewProps = {
   appName: "Next-Identity Server",
-  url: "http://auth.localtest.me:3000/api/auth/verify-email?token=preview&callbackURL=%2F",
+  url: "http://auth.localtest.me:3000/api/auth/l/9fNb1Xq4ZpWe7Ks3Lc8Rta",
   expiresInMinutes: 60,
 } satisfies VerifyEmailProps;

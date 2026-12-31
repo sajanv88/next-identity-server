@@ -16,6 +16,7 @@ import { WEBHOOK_EVENT_TYPES } from "@/shared/webhooks/events";
 import { createWebhookSettings } from "@/shared/webhooks/settings";
 import { createActivityLog } from "./activity";
 import { type AuthDeps, createAuth } from "./auth-config";
+import { EMAIL_LINK_PATH } from "./email-links";
 import { type AuthCaller, callEndpoint } from "./endpoint";
 import { createPlatformClient } from "./platform-client";
 import { createAddedOrigins } from "./trusted-origins";
@@ -161,6 +162,11 @@ export async function createHarness(
         if (value === "" || /max-age=0/i.test(cookie)) jar.delete(name);
         else jar.set(name, value);
       }
+      // An email's short link redirects to the address it stands for, which a browser follows.
+      const location = response.headers.get("location");
+      if (new URL(url).pathname.startsWith(EMAIL_LINK_PREFIX) && location) {
+        return request("GET", new URL(location, url).toString());
+      }
       return response;
     }
 
@@ -186,6 +192,7 @@ export async function createHarness(
           if (value === "" || /max-age=0/i.test(header)) jar.delete(name);
           else jar.set(name, value);
         }
+        await settled();
         return result;
       };
     }
@@ -250,6 +257,11 @@ export async function createHarness(
     webhookSettings,
     turnWebhooks,
     webhookReceiver,
+    /** The address an email's short link stands for, to look at or tamper with. */
+    addressBehind: async (link: string) => {
+      const response = await auth.handler(new Request(link, { redirect: "manual" }));
+      return response.headers.get("location") ?? "";
+    },
     /** The server actions' endOrganizationPolicySessions, through this harness's auth. */
     endPolicySessions: (organizationId: string) =>
       auth.api.endOrganizationPolicySessions({ body: { organizationId } }),
@@ -268,6 +280,7 @@ export type WebhookDeliveryRow = {
   last_status: number | null;
   last_problem: string | null;
 };
+const EMAIL_LINK_PREFIX = `/api/auth${EMAIL_LINK_PATH}/`;
 
 export function linkIn(email: EmailMessage | undefined): string {
   const match = email?.text.match(/https?:\/\/\S+/);

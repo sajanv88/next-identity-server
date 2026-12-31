@@ -133,7 +133,7 @@ describe("sign-up inside an OIDC authorization request", () => {
         callbackURL: `${AUTH_PAGES.verifyEmail}?next=%2Faccount%2Fsecurity`,
       },
     });
-    const link = new URL(linkIn(h.emails.at(-1)));
+    const link = new URL(await h.addressBehind(linkIn(h.emails.at(-1))));
     link.searchParams.set("token", `${link.searchParams.get("token")}x`);
     const response = await browser.request("GET", link.toString());
     const landing = new URL(response.headers.get("location") ?? "", BASE_URL);
@@ -172,7 +172,7 @@ describe("the sign-up actions' server side", () => {
     expect(await signUp(call, input, "/account/security")).toEqual({ kind: "sent" });
     expect(await signUp(call, input, "/account/security")).toEqual({ kind: "sent" });
     // The confirmation link goes on to /verify-email?next=… once Better Auth has checked it.
-    expect(decodeURIComponent(linkIn(h.emails.at(-2)))).toContain(
+    expect(decodeURIComponent(await h.addressBehind(linkIn(h.emails.at(-2))))).toContain(
       `${AUTH_PAGES.verifyEmail}?next=`,
     );
     expect(
