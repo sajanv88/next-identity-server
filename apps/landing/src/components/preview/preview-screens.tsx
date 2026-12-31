@@ -1,5 +1,7 @@
-import { CheckIcon, ShieldCheckIcon } from "@nuvui/icons";
+import { CheckIcon, ShieldCheckIcon, UserMinusIcon, UserPlusIcon } from "@nuvui/icons";
 import {
+  Avatar,
+  AvatarFallback,
   Button,
   Card,
   CardContent,
@@ -13,6 +15,13 @@ import {
   FieldDescription,
   FieldLabel,
   Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   OtpField,
   PasswordInput,
 } from "@nuvui/react";
@@ -153,6 +162,47 @@ export function ConsentScreen() {
         <Button intent="secondary">Deny</Button>
         <Button>Allow</Button>
       </div>
+    </Screen>
+  );
+}
+
+const ACCOUNTS = [
+  { initials: "AL", name: "Ada Lovelace", email: "ada@acme.com" },
+  { initials: "AL", name: "Ada Lovelace", email: "ada@example.com" },
+];
+
+export function AccountPickerScreen() {
+  return (
+    <Screen title="Choose an account" description="to continue to Sajan's Org Notes">
+      <ItemGroup variant="outline" aria-label="Accounts on this browser">
+        {ACCOUNTS.map((account) => (
+          <Item key={account.email}>
+            <ItemMedia>
+              <Avatar size="sm">
+                <AvatarFallback>{account.initials}</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{account.name}</ItemTitle>
+              <ItemDescription>{account.email}</ItemDescription>
+            </ItemContent>
+            <ItemActions className="preview__account-actions">
+              <Button size="sm">Continue</Button>
+              <Button
+                size="sm"
+                intent="ghost"
+                aria-label={`Remove ${account.email} from this browser`}
+              >
+                <UserMinusIcon size={16} />
+              </Button>
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+      <Button intent="secondary" size="lg" className="preview__submit">
+        <UserPlusIcon size={16} />
+        Use another account
+      </Button>
     </Screen>
   );
 }

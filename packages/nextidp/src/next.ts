@@ -212,7 +212,7 @@ export {
   type TokenErrorCode,
 } from "./errors.js";
 export type { ExchangeTokenOptions } from "./exchange.js";
-export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
+export type { Idp, Refreshed, SignInPathOptions, WebhookHandler, WebhookOptions } from "./idp.js";
 export type {
   InterceptableClient,
   ServiceTokenOptions,
@@ -220,3 +220,4 @@ export type {
 } from "./service.js";
 export type { IdpUser, Session } from "./session.js";
 export { memoryStore, type SessionStore } from "./store.js";
+export type { WebhookErrorCode, WebhookEvent, WebhookEventType } from "./webhook.js";

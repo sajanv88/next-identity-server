@@ -41,10 +41,11 @@
 
   &__title {
     margin: 0;
-    font-size: clamp(1.75rem, 1.25rem + 2.2vw, 2.75rem);
+    font-family: var(--app-font-heading);
+    font-size: clamp(2rem, 1.35rem + 2.6vw, 3.25rem);
     font-weight: var(--font-weight-semibold);
-    line-height: 1.1;
-    letter-spacing: -0.03em;
+    line-height: 1.02;
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 

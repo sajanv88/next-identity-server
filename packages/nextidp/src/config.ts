@@ -139,6 +139,9 @@ export type ServiceConfig = {
   resource: string | undefined;
 };
 
+/** What receiving webhooks needs: the issuer, and the service's client ID they're addressed to. */
+export type WebhookConfig = { issuer: string; clientId: string };
+
 /** The settings once checked, as nextidp uses them. */
 export type IdpConfig = {
   issuer: string;
@@ -378,6 +381,24 @@ export function resolveServiceConfig(options: IdpOptions): ServiceConfig {
   );
   if (problems.length > 0 || !issuer || !clientId || !clientSecret) throw misconfigured(problems);
   return { issuer: withoutTrailingSlashes(issuer.href), clientId, clientSecret, resource };
+}
+
+/** The checked settings for receiving webhooks: `issuer` and `clientId`. */
+export function resolveWebhookConfig(options: IdpOptions): WebhookConfig {
+  const env = envOf(options);
+  const problems: Problems = [];
+  const issuer = httpUrl(
+    pick(options.issuer, env, "IDP_ISSUER"),
+    "issuer (IDP_ISSUER)",
+    problems,
+    env?.NODE_ENV === "production",
+  );
+  const clientId = pick(options.clientId, env, "IDP_CLIENT_ID");
+  if (!clientId) {
+    problems.push("clientId (IDP_CLIENT_ID) is required for webhooks: they're addressed to it");
+  }
+  if (problems.length > 0 || !issuer || !clientId) throw misconfigured(problems);
+  return { issuer: withoutTrailingSlashes(issuer.href), clientId };
 }
 
 /**

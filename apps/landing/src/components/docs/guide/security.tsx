@@ -11,7 +11,7 @@ import sessions from "@/content/docs/sessions.png";
 import twoFactor from "@/content/docs/two-factor.png";
 import { Code } from "../../code/code";
 import { Section, Subheading } from "../article/article";
-import { C, DataTable, GuideLink } from "../content/content";
+import { C, DataTable, DocsLink, GuideLink } from "../content/content";
 import { Shot } from "../shot/shot";
 import { Step, Steps } from "../steps/steps";
 
@@ -435,6 +435,16 @@ const decided = await accounts.requests({ since: lastCheck }); // what changed s
           100 waiting.
         </li>
       </ul>
+      <Subheading id="security-webhooks">Webhooks</Subheading>
+      <p className="article__text">
+        Your services can be told when someone signs up, is disabled or deleted, signs out
+        everywhere, or loses an app&apos;s access, and when an OIDC client or a trusted origin
+        changes. An admin turns webhooks on and adds one for a service on <C>/admin/webhooks</C>.
+        Each event is a token signed with this server&apos;s keys and addressed to that service, so
+        there&apos;s no secret to share, and one that isn&apos;t delivered is tried again 15
+        minutes, 1 hour and 8 hours later before the admins hear of it. See{" "}
+        <DocsLink page="webhooks">Webhooks</DocsLink>.
+      </p>
     </Section>
   );
 }

@@ -15,6 +15,7 @@ export type {
   IdpOptions,
   ResourceMetadataConfig,
   ServiceConfig,
+  WebhookConfig,
 } from "./config.js";
 export { DEFAULT_SCOPES } from "./config.js";
 export {
@@ -34,6 +35,8 @@ export {
   type Idp,
   type Refreshed,
   type SignInPathOptions,
+  type WebhookHandler,
+  type WebhookOptions,
 } from "./idp.js";
 export { safePath } from "./return-path.js";
 export type {
@@ -43,3 +46,10 @@ export type {
 } from "./service.js";
 export type { IdpUser, Session } from "./session.js";
 export { memoryStore, type SessionStore } from "./store.js";
+export {
+  DEFAULT_WEBHOOK_MAX_AGE,
+  SECURITY_EVENT_CONTENT_TYPE,
+  type WebhookErrorCode,
+  type WebhookEvent,
+  type WebhookEventType,
+} from "./webhook.js";

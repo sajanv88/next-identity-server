@@ -143,3 +143,8 @@ export async function emailVerified(email: string): Promise<boolean | undefined>
 export async function removeUser(email: string): Promise<void> {
   await database().query("delete from users where email = $1", [email]);
 }
+
+/** Deletes the webhooks an earlier run left at `url`, so one can be added there again. */
+export async function removeWebhooksAt(url: string): Promise<void> {
+  await database().query("delete from webhooks where url = $1", [url]);
+}

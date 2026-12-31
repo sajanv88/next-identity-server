@@ -4,7 +4,7 @@ import { db, getOAuthClient } from "@repo/db";
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
 import * as v from "valibot";
-import { getAuth } from "@/shared/auth/auth";
+import { getAuth, getWebhookEvents } from "@/shared/auth/auth";
 import { CAPTCHA_MESSAGE } from "@/shared/auth/auth-errors";
 import { requireAdmin } from "@/shared/auth/session";
 import { env } from "@/shared/config/env";
@@ -206,7 +206,7 @@ export async function setClientDisabledAction(
   clientId: unknown,
   disabled: unknown,
 ): Promise<ClientResult<{ disabled: boolean }>> {
-  await requireAdmin(CLIENTS_PATH);
+  const session = await requireAdmin(CLIENTS_PATH);
   const parsed = v.safeParse(v.object({ clientId: ClientIdSchema, disabled: v.boolean() }), {
     clientId,
     disabled,
@@ -215,7 +215,12 @@ export async function setClientDisabledAction(
   const { clientId: id, disabled: off } = parsed.output;
   const result = await traceFlow(
     off ? "admin.client.disable" : "admin.client.enable",
-    () => setSelfRegisteredClientDisabledByAdmin(db, id, off),
+    () =>
+      setSelfRegisteredClientDisabledByAdmin(
+        { database: db, webhooks: getWebhookEvents(), actorUserId: session.user.id },
+        id,
+        off,
+      ),
     { "oauth.client.id": id },
   );
   refresh();

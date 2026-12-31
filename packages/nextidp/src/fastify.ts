@@ -6,15 +6,32 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyReply, FastifyRequest 
 import { type AccessToken, type TokenRequirements, tokenRefusal } from "./access-token.js";
 import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
-import { createIdp, type Idp } from "./idp.js";
+import { createIdp, type Idp, type WebhookOptions } from "./idp.js";
 import { nodeAdapter, type SessionOptions } from "./node-adapter.js";
 import { markPrivate, pathOf, sendWebResponse, urlOf } from "./node-http.js";
 import type { Session } from "./session.js";
+import type { WebhookEvent } from "./webhook.js";
 
 /** A hook for a route's `onRequest` (or `preHandler`): it answers, or lets the request on. */
 export type IdpHook = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
 
-export type FastifyIdp = Idp & {
+export type FastifyIdp = Omit<Idp, "webhook"> & {
+  /**
+   * A plugin with one route, `POST path`, for webhooks: each is checked, `handler` is called
+   * with it, and the answer is 202; a refusal is RFC 8935's 400, and a handler that throws
+   * 500, so it's sent again. It reads the body itself, whatever its content type.
+   *
+   * ```ts
+   * await app.register(auth.webhook("/identity-events", async (event) => {
+   *   if (event.type === "user.deleted") await removeCustomer(event.payload.user_id);
+   * }));
+   * ```
+   */
+  webhook(
+    path: string,
+    handler: (event: WebhookEvent, request: FastifyRequest) => void | Promise<void>,
+    options?: WebhookOptions,
+  ): FastifyPluginAsync;
   /**
    * The sign-in plugin, before your routes: `await app.register(auth.fastify())`. It answers
    * nextidp's routes under `basePath`, and for every other request reads the session
@@ -61,6 +78,8 @@ export type FastifyIdp = Idp & {
    */
   resourceMetadata(): FastifyPluginAsync;
 };
+
+const WEBHOOK_BODY_LIMIT = 64 * 1024;
 
 function authorizationOf(request: FastifyRequest): string | undefined {
   const value = request.headers.authorization;
@@ -138,6 +157,33 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): FastifyIdp {
       };
       // As fastify-plugin does: the hook applies to the whole app, not only this plugin's scope.
       Object.assign(plugin, { [Symbol.for("skip-override")]: true });
+      return plugin;
+    },
+
+    webhook(path, handler, options) {
+      // Not skip-override: its body parser stays inside this plugin, for this route alone.
+      const plugin: FastifyPluginAsync = async (app: FastifyInstance) => {
+        app.removeAllContentTypeParsers();
+        app.addContentTypeParser(
+          "*",
+          { parseAs: "string", bodyLimit: WEBHOOK_BODY_LIMIT },
+          (_request, body, done) => done(null, body),
+        );
+        app.post(path, async (request, reply) => {
+          const type = request.headers["content-type"];
+          const respond = core.webhook((event) => handler(event, request), options);
+          const response = await respond(
+            new Request("http://localhost/", {
+              method: "POST",
+              headers: typeof type === "string" ? { "content-type": type } : {},
+              body: typeof request.body === "string" ? request.body : "",
+            }),
+          );
+          reply.code(response.status);
+          for (const [name, value] of response.headers) reply.header(name, value);
+          return reply.send(await response.text());
+        });
+      };
       return plugin;
     },
 
@@ -226,7 +272,7 @@ export {
   type TokenErrorCode,
 } from "./errors.js";
 export type { ExchangeTokenOptions } from "./exchange.js";
-export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
+export type { Idp, Refreshed, SignInPathOptions, WebhookHandler, WebhookOptions } from "./idp.js";
 export type { SessionOptions } from "./node-adapter.js";
 export type {
   InterceptableClient,
@@ -235,3 +281,4 @@ export type {
 } from "./service.js";
 export type { IdpUser, Session } from "./session.js";
 export { memoryStore, type SessionStore } from "./store.js";
+export type { WebhookErrorCode, WebhookEvent, WebhookEventType } from "./webhook.js";

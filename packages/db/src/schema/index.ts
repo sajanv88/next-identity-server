@@ -26,3 +26,4 @@ export * from "./trusted-origins";
 export * from "./two-factors";
 export * from "./users";
 export * from "./verifications";
+export * from "./webhooks";

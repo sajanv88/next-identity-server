@@ -336,6 +336,7 @@ describe("directory sync (SCIM)", () => {
   });
 
   it("keeps someone's timed disable from lapsing while the directory has the account off", async () => {
+    const { deliveries } = await h.webhookReceiver({ events: ["user.disabled"] });
     const ivy = await scim(acme, "POST", "/Users", newUser("ivy@acme.example"));
     const user = await userRow("ivy@acme.example");
     const until = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -355,6 +356,12 @@ describe("directory sync (SCIM)", () => {
 
     expect((await scim(acme, "PATCH", `/Users/${ivy.body.id}`, entraReactivate)).status).toBe(200);
     expect(await ends()).toEqual({ banned: true, ban_expires: until });
+
+    await h.settled();
+    expect((await deliveries()).map((row) => row.payload.until)).toEqual([
+      undefined,
+      until.toISOString(),
+    ]);
   });
 
   it("takes a new email only at the organization's verified domains", async () => {
@@ -494,6 +501,71 @@ describe("directory sync (SCIM)", () => {
       "select banned, directory_off, directory_off_by from users where email = 'oli@eu.acme.example'",
     );
     expect(rows).toEqual([{ banned: true, directory_off: true, directory_off_by: acme }]);
+  });
+
+  it("tells webhooks of the accounts it creates, replaces, turns off and on", async () => {
+    const { deliveries } = await h.webhookReceiver({ personal: true });
+    const squatter = h.browser(`203.0.113.${nextIp++}`);
+    await squatter.request("POST", "/api/auth/sign-up/email", {
+      json: { email: "wes@acme.example", password, name: "Squatter" },
+    });
+    const replaced = await userRow("wes@acme.example");
+    const wes = await scim(acme, "POST", "/Users", newUser("wes@acme.example"));
+    const created = await userRow("wes@acme.example");
+    await scim(acme, "PATCH", `/Users/${wes.body.id}`, deactivate);
+    await scim(acme, "PATCH", `/Users/${wes.body.id}`, entraReactivate);
+
+    const events = (await deliveries()).map((row) => [row.event_type, row.payload]);
+    expect(events).toEqual([
+      ["user.created", expect.objectContaining({ user_id: replaced?.id, via: "sign_up" })],
+      [
+        "user.deleted",
+        expect.objectContaining({ user_id: replaced?.id, organization_id: acme, name: "Squatter" }),
+      ],
+      ["user.created", expect.objectContaining({ user_id: created?.id, via: "directory" })],
+      [
+        "user.disabled",
+        expect.objectContaining({
+          user_id: created?.id,
+          by_directory: true,
+          organization_id: acme,
+        }),
+      ],
+      [
+        "user.enabled",
+        expect.objectContaining({
+          user_id: created?.id,
+          by_directory: true,
+          organization_id: acme,
+        }),
+      ],
+    ]);
+  });
+
+  it("tells webhooks what an update changed, and nothing when it changed nothing", async () => {
+    const gus = await scim(acme, "POST", "/Users", newUser("gus@acme.example"));
+    const { deliveries } = await h.webhookReceiver({ personal: true, events: ["user.updated"] });
+    // Identity providers send the whole profile again on every update.
+    await scim(acme, "PUT", `/Users/${gus.body.id}`, newUser("gus@acme.example"));
+    await scim(acme, "PUT", `/Users/${gus.body.id}`, newUser("gus@eu.acme.example"));
+    await scim(
+      acme,
+      "PUT",
+      `/Users/${gus.body.id}`,
+      newUser("gus@eu.acme.example", { name: { givenName: "Gustav", familyName: "Directory" } }),
+    );
+    const id = (await userRow("gus@eu.acme.example"))?.id;
+
+    expect((await deliveries()).map((row) => row.payload)).toEqual([
+      expect.objectContaining({
+        user_id: id,
+        changed: ["email"],
+        email: "gus@eu.acme.example",
+        by_directory: true,
+        organization_id: acme,
+      }),
+      expect.objectContaining({ user_id: id, changed: ["name"], name: "Gustav Directory" }),
+    ]);
   });
 
   it("refuses a token it didn't issue", async () => {

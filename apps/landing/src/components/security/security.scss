@@ -1,13 +1,18 @@
 @use "abstracts" as a;
 
+// A dark band in both themes (data-theme="dark" on the section).
 .security {
-  display: grid;
-  gap: a.space(10);
-  align-items: start;
+  background-color: var(--color-background);
 
-  @include a.breakpoint("lg") {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-    gap: a.space(12);
+  &__columns {
+    display: grid;
+    gap: a.space(10);
+    align-items: start;
+
+    @include a.breakpoint("lg") {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: a.space(14);
+    }
   }
 
   &__list {
@@ -22,21 +27,16 @@
     }
   }
 
-  &__item {
+  &__item,
+  &__fact {
     display: grid;
-    align-content: start;
     grid-template-columns: auto minmax(0, 1fr);
     gap: a.space(3);
+    align-items: start;
   }
 
-  &__icon {
-    margin-block-start: a.space(0.5);
+  &__check {
     color: var(--color-success);
-  }
-
-  &__text {
-    display: grid;
-    gap: a.space(1);
   }
 
   &__title {
@@ -45,22 +45,58 @@
     font-weight: var(--font-weight-semibold);
   }
 
-  &__description {
-    margin: 0;
+  &__text {
+    margin: a.space(1) 0 0;
     color: var(--color-muted-foreground);
     font-size: var(--text-sm);
     line-height: var(--leading-relaxed);
   }
 
-  &__limits {
+  &__ops {
     display: grid;
-    gap: a.space(3);
-    min-inline-size: 0;
+    gap: a.space(5);
+    padding: a.space(6);
+    border: var(--nuv-border-width) solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-surface);
   }
 
-  &__path {
-    font-family: var(--font-mono);
+  &__ops-title {
+    margin: 0;
+    font-family: var(--app-font-heading);
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__facts {
+    display: grid;
+    gap: a.space(5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: a.space(8);
+    block-size: a.space(8);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-muted);
+    color: var(--color-primary);
+  }
+
+  &__registry {
+    margin: 0;
+    padding-block-start: a.space(4);
+    border-block-start: var(--nuv-border-width) solid var(--color-border);
+    color: var(--color-muted-foreground);
     font-size: var(--text-xs);
-    font-weight: var(--font-weight-normal);
+    line-height: var(--leading-relaxed);
+  }
+
+  &__registry-code {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
   }
 }

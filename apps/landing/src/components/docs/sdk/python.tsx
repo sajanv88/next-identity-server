@@ -19,6 +19,7 @@ export const pythonContents: TableOfContentsItem[] = [
   { id: "python-mcp", title: "An MCP server" },
   { id: "python-service", title: "Call an API as a service" },
   { id: "python-management", title: "The management API" },
+  { id: "python-webhooks", title: "Webhooks" },
 ];
 
 export function PythonGuide() {
@@ -287,6 +288,20 @@ async with Management() as accounts:  # IDP_ISSUER, IDP_CLIENT_ID, IDP_CLIENT_SE
             Organizations
           </DocsLink>
           . The <a href={README}>README</a> lists every setting and option.
+        </p>
+      </Section>
+
+      <Section id="python-webhooks" title="Webhooks">
+        <p className="article__text">
+          FastAPI takes the event as a dependency, <C>idp.webhook_event</C>, with{" "}
+          <C>idp.install(app)</C> answering a refusal; Flask has <C>@require_webhook</C> and{" "}
+          <C>current_webhook()</C>, and a view that returns nothing answers 202. Both need{" "}
+          <C>client_id</C>, the service&apos;s own.{" "}
+          <C>idp.verify_webhook(body, content_type=...)</C> checks one yourself.
+        </p>
+        <p className="article__text">
+          The events, what each carries, and the answers and retries are on
+          <DocsLink page="webhooks">Webhooks</DocsLink>.
         </p>
       </Section>
     </>

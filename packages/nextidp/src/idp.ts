@@ -18,6 +18,8 @@ import {
   resolveApiConfig,
   resolveConfig,
   resolveServiceConfig,
+  resolveWebhookConfig,
+  type WebhookConfig,
 } from "./config.js";
 import {
   applySetCookies,
@@ -64,6 +66,12 @@ import {
   revokeRefreshToken,
   type TokenResponse,
 } from "./tokens.js";
+import {
+  securityEventTokenOf,
+  verifySecurityEvent,
+  type WebhookEvent,
+  webhookErrorResponse,
+} from "./webhook.js";
 
 /** Where cookies are read from: a request, its headers, or the Cookie header itself. */
 export type CookieSource = Request | Headers | string | null | undefined;
@@ -170,7 +178,42 @@ export type Idp = {
    * ```
    */
   useServiceToken(client: InterceptableClient, options?: UseServiceTokenOptions): () => void;
+
+  /** For receiving webhooks: the checked settings (issuer and clientId). */
+  webhookConfig(): WebhookConfig;
+  /**
+   * Checks a webhook request: RFC 8935's content type, and its Security Event Token signed by
+   * the issuer, addressed to this service's `clientId`, at most `maxAge` seconds old (5
+   * minutes). Throws IdpError invalid_webhook, whose `webhookError` is RFC 8935's code, or
+   * discovery_failed when the issuer's keys can't be fetched; `webhookErrorResponse` answers
+   * either.
+   */
+  verifyWebhook(request: Request, options?: WebhookOptions): Promise<WebhookEvent>;
+  /** RFC 8935's 400 for a refused webhook; 503 or 500 for one to be sent again. */
+  webhookErrorResponse(error: unknown): Response;
+  /**
+   * A route handler for webhooks: it checks each one, calls `handler`, and answers 202. A
+   * refusal answers RFC 8935's 400; when `handler` throws, 500, and the server sends it again.
+   * Duplicates aren't dropped: keep `event.jti` a day if a repeat matters.
+   *
+   * ```ts
+   * export const POST = auth.webhook(async (event) => {
+   *   if (event.type === "user.deleted") await removeCustomer(event.payload.user_id);
+   * });
+   * ```
+   */
+  webhook(
+    handler: WebhookHandler,
+    options?: WebhookOptions,
+  ): (request: Request) => Promise<Response>;
 };
+
+export type WebhookOptions = {
+  /** How old a webhook's token may be, in seconds (default 300). */
+  maxAge?: number | undefined;
+};
+
+export type WebhookHandler = (event: WebhookEvent, request: Request) => void | Promise<void>;
 
 /** What `signInPath` can add to the sign-in link. */
 export type SignInPathOptions = {
@@ -346,6 +389,7 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
   let apiState: ApiState | undefined;
   let serviceTokens: ServiceTokens | undefined;
   let tokenExchange: TokenExchange | undefined;
+  let webhookState: (Shared & { config: WebhookConfig }) | undefined;
   const shared = new Map<string, Shared>();
   let resolvedOptions: IdpOptions | undefined;
 
@@ -391,6 +435,23 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     const config = resolveApiConfig(optionsOf());
     apiState = { ...sharedFor(config.issuer), config, introspected: new Map() };
     return apiState;
+  };
+
+  const webhookReady = () => {
+    if (webhookState) return webhookState;
+    const config = resolveWebhookConfig(optionsOf());
+    webhookState = { ...sharedFor(config.issuer), config };
+    return webhookState;
+  };
+
+  const verifyWebhook = async (request: Request, webhookOptions: WebhookOptions = {}) => {
+    const s = webhookReady();
+    const token = await securityEventTokenOf(request);
+    const discovery = await s.discovery();
+    return verifySecurityEvent(token, s.keys(discovery.jwks_uri), {
+      ...s.config,
+      maxAge: webhookOptions.maxAge,
+    });
   };
 
   const serviceReady = (): ServiceTokens => {
@@ -1002,6 +1063,33 @@ export function createIdp(options: IdpOptions | (() => IdpOptions) = {}): Idp {
     },
 
     apiConfig: () => apiReady().config,
+
+    webhookConfig: () => webhookReady().config,
+
+    verifyWebhook,
+
+    webhookErrorResponse,
+
+    webhook(handler, webhookOptions = {}) {
+      return async (request) => {
+        if (request.method !== "POST") {
+          return new Response(null, { status: 405, headers: { allow: "POST" } });
+        }
+        let event: WebhookEvent;
+        try {
+          event = await verifyWebhook(request, webhookOptions);
+        } catch (error) {
+          if (isIdpError(error)) report(optionsOf(), error);
+          return webhookErrorResponse(error);
+        }
+        try {
+          await handler(event, request);
+        } catch {
+          return new Response(null, { status: 500, headers: { "cache-control": "no-store" } });
+        }
+        return new Response(null, { status: 202, headers: { "cache-control": "no-store" } });
+      };
+    },
 
     verifyAccessToken,
 

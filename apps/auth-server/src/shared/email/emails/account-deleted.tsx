@@ -8,13 +8,18 @@ import {
   ENGLISH_EMAIL_WORDS,
 } from "../components/email-layout";
 
-export type AccountDeletedProps = Brand & { words?: EmailWords | undefined };
+export type AccountDeletedProps = Brand & {
+  /** They deleted it themselves, on My profile. */
+  bySelf?: boolean | undefined;
+  words?: EmailWords | undefined;
+};
 
-/** To someone whose account an admin deleted: the last email this server sends them. */
+/** To someone whose account was deleted, by an admin or by them: the last email they get. */
 export default function AccountDeleted({
   appName,
   logoUrl,
   locale = "en",
+  bySelf = false,
   words = ENGLISH_EMAIL_WORDS,
 }: AccountDeletedProps) {
   const t = words.accountDeleted;
@@ -27,8 +32,8 @@ export default function AccountDeleted({
       preview={format(t.preview, { appName })}
       heading={t.subject}
     >
-      <EmailText>{format(t.text, { appName })}</EmailText>
-      <EmailNote>{t.note}</EmailNote>
+      <EmailText>{format(bySelf ? t.textBySelf : t.text, { appName })}</EmailText>
+      <EmailNote>{bySelf ? t.noteBySelf : t.note}</EmailNote>
     </EmailLayout>
   );
 }

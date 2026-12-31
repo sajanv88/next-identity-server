@@ -31,10 +31,21 @@ from nextidp._sync.service_auth import ServiceTokenAuth
 from nextidp._sync.sign_in import Refreshed
 from nextidp._sync.store import MemoryStore, RedisStore, SessionStore
 from nextidp._web import WebRequest, WebResponse
+from nextidp._webhook import (
+    DEFAULT_WEBHOOK_MAX_AGE,
+    SECURITY_EVENT_CONTENT_TYPE,
+    WebhookAnswer,
+    WebhookConfig,
+    WebhookErrorCode,
+    WebhookEvent,
+    webhook_error_answer,
+)
 from nextidp.errors import SIGN_IN_ERROR_CODES, IdpError, IdpErrorCode, SignInErrorCode
 
 __all__ = [
     "DEFAULT_SCOPES",
+    "DEFAULT_WEBHOOK_MAX_AGE",
+    "SECURITY_EVENT_CONTENT_TYPE",
     "SIGN_IN_ERROR_CODES",
     "AccessToken",
     "ApiConfig",
@@ -58,11 +69,16 @@ __all__ = [
     "TokenRefusal",
     "WebRequest",
     "WebResponse",
+    "WebhookAnswer",
+    "WebhookConfig",
+    "WebhookErrorCode",
+    "WebhookEvent",
     "__version__",
     "bearer_challenge",
     "bearer_token",
     "safe_path",
     "token_refusal",
+    "webhook_error_answer",
 ]
 
 __version__ = version("nextidp")

@@ -94,6 +94,7 @@ describe("managing users", () => {
       db: h.database,
       actor: { userId: admin.id },
       sendEmail: h.sendEmail,
+      webhooks: h.webhooks,
       env: h.env,
     };
   });
@@ -334,5 +335,48 @@ describe("managing users", () => {
       "Your account has been deleted",
     );
     expect(await history(pat.id)).toEqual([["user.delete", null]]);
+  });
+
+  it("tells webhooks what an admin did, never the reason, and a deleted person as they were", async () => {
+    const { deliveries } = await h.webhookReceiver({ personal: true });
+    const eve = await person("eve@example.com");
+    await disableUser(deps, { userId: eve.id, reason: "fraud review", period: "7d" });
+    await enableUser(deps, eve.id);
+    await signOutUser(deps, eve.id);
+    await deleteUser(deps, { userId: eve.id, confirmation: "eve@example.com" });
+
+    const events = (await deliveries()).filter((row) => row.payload.user_id === eve.id);
+    expect(events.map((row) => row.event_type)).toEqual([
+      "user.created",
+      "user.updated",
+      "user.signed_in",
+      "user.disabled",
+      "user.enabled",
+      "user.signed_out_everywhere",
+      "user.deleted",
+    ]);
+    expect(events[1]?.payload).toMatchObject({ changed: ["email_verified"] });
+    expect(events[3]?.payload).toMatchObject({
+      actor_user_id: deps.actor.userId,
+      until: expect.any(String),
+    });
+    expect(events[5]?.payload).toMatchObject({ initiating_entity: "admin" });
+    expect(events[6]?.payload).toMatchObject({ email: "eve@example.com", name: "eve" });
+    expect(JSON.stringify(events)).not.toContain("fraud");
+  });
+
+  it("tells webhooks of a role change", async () => {
+    const kai = await person("kai@example.com");
+    const { deliveries } = await h.webhookReceiver({ events: ["user.updated"] });
+    await changeRole(deps, { userId: kai.id, role: "admin" });
+
+    expect((await deliveries()).map((row) => row.payload)).toEqual([
+      expect.objectContaining({
+        user_id: kai.id,
+        changed: ["role"],
+        role: "admin",
+        actor_user_id: deps.actor.userId,
+      }),
+    ]);
   });
 });

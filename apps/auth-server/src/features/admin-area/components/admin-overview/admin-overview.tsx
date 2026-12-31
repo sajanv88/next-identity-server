@@ -6,6 +6,7 @@ import {
   GridIcon,
   InboxIcon,
   LanguagesIcon,
+  SendIcon,
   UsersIcon,
 } from "@nuvui/icons";
 import {
@@ -33,6 +34,7 @@ import { PageHeader } from "@/shared/ui/page-header/page-header";
 import { ADMIN_PAGES, type AdminPage } from "../../paths";
 import { type AdminOverviewCounts, adminOverviewCounts } from "../../server/overview";
 import "./admin-overview.scss";
+import { getWebhookSettings } from "@/shared/auth/auth";
 import { getLocaleSettings } from "@/shared/i18n/settings-cache";
 
 const TITLE = "Admin";
@@ -114,6 +116,18 @@ const TILES: Tile[] = [
       note: `${origins.deployment} from the deployment, ${origins.added} added here`,
     }),
     open: "Manage trusted origins",
+  },
+  {
+    page: "webhooks",
+    title: "Webhooks",
+    about: "Services told when accounts, sign-ins, apps and trusted origins change.",
+    Icon: SendIcon,
+    stat: ({ webhooks }) => ({
+      label: "Webhooks",
+      value: webhooks.total,
+      note: webhooks.on ? "Sending" : "Off: nothing is sent",
+    }),
+    open: "Manage webhooks",
   },
   {
     page: "sso",
@@ -208,6 +222,7 @@ export async function AdminOverview() {
     managementApi,
     deploymentOrigins: settings.trustedOrigins.length,
     locales: await getLocaleSettings(),
+    webhooksOn: await getWebhookSettings().get(),
   });
   return (
     <>

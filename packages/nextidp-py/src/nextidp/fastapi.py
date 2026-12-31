@@ -42,9 +42,10 @@ from nextidp._access_token import AccessToken, token_refusal
 from nextidp._config import RESOURCE_METADATA_PATH
 from nextidp._session import Session
 from nextidp._web import MAX_FORM_BYTES, WebRequest, WebResponse, plain
+from nextidp._webhook import MAX_WEBHOOK_BYTES, WebhookEvent, refused, webhook_error_answer
 from nextidp.errors import IdpError
 
-__all__ = ["Idp", "SignInMiddleware", "TokenRefusedError"]
+__all__ = ["Idp", "SignInMiddleware", "TokenRefusedError", "WebhookRefusedError"]
 
 logger = logging.getLogger("nextidp")
 _bearer = HTTPBearer(auto_error=False, description="An access token from the auth server.")
@@ -65,6 +66,33 @@ async def _answer_refusal(_request: Request, exc: Exception) -> Response:
     if not isinstance(exc, TokenRefusedError):
         raise exc
     return JSONResponse(exc.body, status_code=exc.status_code, headers=exc.headers)
+
+
+class WebhookRefusedError(HTTPException):
+    """A refused webhook: RFC 8935's 400 with ``err``."""
+
+    def __init__(self, error: IdpError) -> None:
+        answer = webhook_error_answer(error)
+        super().__init__(answer.status, detail=error.message, headers=dict(answer.headers))
+        self.body = answer.body
+
+
+async def _answer_webhook_refusal(_request: Request, exc: Exception) -> Response:
+    if not isinstance(exc, WebhookRefusedError):
+        raise exc
+    return Response(exc.body, status_code=exc.status_code, headers=exc.headers)
+
+
+async def _webhook_body(request: Request) -> bytes:
+    """The body, read no further than the webhook limit."""
+    if int(request.headers.get("content-length") or 0) > MAX_WEBHOOK_BYTES:
+        raise WebhookRefusedError(refused("invalid_request", "The body is too large."))
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_WEBHOOK_BYTES:
+            raise WebhookRefusedError(refused("invalid_request", "The body is too large."))
+    return body
 
 
 def _header(scope: Scope, name: bytes) -> str | None:
@@ -182,6 +210,29 @@ class Idp(aio.Idp):
                 HTTPStatus.SERVICE_UNAVAILABLE, detail="The access token can't be checked now."
             ) from error
 
+    async def webhook_event(self, request: Request) -> WebhookEvent:
+        """The webhook a route receives, checked: a refusal is RFC 8935's 400 (with
+        ``install``), and keys that can't be fetched a 503, so the server sends it again.
+
+        ```python
+        @app.post("/identity-events", status_code=202)
+        async def identity_events(event: Annotated[WebhookEvent, Depends(idp.webhook_event)]):
+            ...
+        ```
+        """
+        body = await _webhook_body(request)
+        try:
+            return await self.verify_webhook(body, content_type=request.headers.get("content-type"))
+        except IdpError as error:
+            if error.code == "invalid_webhook":
+                raise WebhookRefusedError(error) from error
+            if error.code != "discovery_failed":
+                raise
+            logger.warning("nextidp: %s: a webhook couldn't be checked", error.code)
+            raise HTTPException(
+                HTTPStatus.SERVICE_UNAVAILABLE, detail="The webhook can't be checked now."
+            ) from error
+
     async def session(self, request: Request) -> Session | None:
         """The signed-in session, or None: as the middleware read it, or from the cookie."""
         state = request.scope.get("state") or {}
@@ -210,10 +261,12 @@ class Idp(aio.Idp):
             await self.aclose()
 
     def install(self, app: FastAPI, *, sign_in: bool = False) -> None:
-        """Answer refused tokens with RFC 6750's JSON body and serve the metadata; with
+        """Answer refused tokens with RFC 6750's JSON body and refused webhooks with RFC 8935's,
+        and serve the metadata; with
         ``sign_in``, also nextidp's routes and each request's session (``SignInMiddleware``).
         """
         app.add_exception_handler(TokenRefusedError, _answer_refusal)
+        app.add_exception_handler(WebhookRefusedError, _answer_webhook_refusal)
         app.include_router(self.metadata_router())
         if sign_in:
             app.add_middleware(SignInMiddleware, idp=self)

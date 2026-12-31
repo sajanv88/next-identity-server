@@ -208,6 +208,28 @@ token, err := svc.ServiceToken(ctx, nextidp.Scopes("orders:read")) // or by hand
 - When the API answers 401, the token is dropped, and the request is sent once more with a new one if its body can be sent again.
 - `ExchangeToken(ctx, subjectToken, nextidp.Resource(...))` (RFC 8693) is kept the same way, and never past the token it came from.
 
+## Receiving webhooks
+
+Next-Identity Server can tell a service when someone signs up, is disabled or deleted, signs out everywhere, or when an app or a trusted origin changes. An admin adds the webhook on `/admin/webhooks`, for one of the services they made. Each event is a Security Event Token (RFC 8417) posted to its URL (RFC 8935), signed with the server's keys and addressed to that service's client ID, so nextidp checks it with the issuer's keys and no shared secret. It needs `ClientID` (`IDP_CLIENT_ID`).
+
+```go
+handle := func(ctx context.Context, event *nextidp.WebhookEvent) error {
+	if event.Type == "user.deleted" {
+		return removeCustomer(ctx, event.Payload["user_id"].(string))
+	}
+	return nil
+}
+
+router.Post("/identity-events", idp.Webhook(handle).ServeHTTP) // chi, or mux.Handle with net/http
+app.Post("/identity-events", fiberidp.Webhook(idp, handle))   // Fiber v3
+```
+
+Each webhook is checked: the content type `application/secevent+jwt`, `typ` secevent+jwt, the issuer's signature, `iss`, `aud` the client ID, a `jti`, and `iat` no older than 5 minutes (`nextidp.WebhookMaxAge`). `event.Type` is `user.created`, `user.updated`, `user.signed_in`, `user.signed_out_everywhere`, `user.disabled`, `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`, `client.created`, `client.updated`, `client.disabled`, `client.enabled`, `client.deleted`, `trusted_origin.added`, `trusted_origin.removed`, or `verification` (sent when the webhook is added, and by its Send a test event). `event.Payload` holds ids and fixed words, and `email`, `email_verified` and `name` on account events when the webhook includes personal data.
+
+The handler returning nil answers 202. A webhook that doesn't check out gets RFC 8935's 400 with `err` (`invalid_request`, `invalid_key`, `invalid_issuer`, `invalid_audience`, `authentication_failed`), and the server doesn't send it again, except for `invalid_key`. When the issuer's keys can't be fetched the answer is 503, and when the handler returns an error 500: the server tries again 15 minutes, 1 hour and 8 hours later. A webhook can arrive twice with the same `JTI`, so keep the ones you've handled for a day if a repeat matters. Events can also arrive out of order, since a retry comes after later events: compare each one's `occurred_at` (in the payload) with the last you handled for that account, and ignore an older one. Bodies are read no further than 64 KB, and anything but a POST is 405.
+
+To check one yourself, `idp.VerifyWebhook(ctx, contentType, body)` returns the event, or a `*nextidp.Error` with `CodeInvalidWebhook` whose `WebhookError` is the `err`; `nextidp.WebhookRefusal(err)` is the answer for it.
+
 ## Managing accounts (Next-Identity Server)
 
 `management` is a service's side of Next-Identity Server's management API, for a product whose operators manage accounts from its own screens. It's that server's own API, on only with `MANAGEMENT_API=true` there. A lookup answers at once; a sign-out, a disable or an enable **waits for an admin's approval**, so what comes back is a request to check on.
@@ -326,7 +348,7 @@ Every change takes `ActingUser(...)`, the platform's user who asked (at most 200
 
 ## Errors
 
-Every error is a `*nextidp.Error` with a `Code`; read it with `errors.As`. `nextidp.IsTokenError(err)` is true for a refused token (`missing_token`, `invalid_token`, `insufficient_scope`); any other error means the token couldn't be checked. Messages never hold a token, a secret or a claim, and `AccessToken` and `Session` leave their tokens out of `String`, `%#v` and `slog`.
+Every error is a `*nextidp.Error` with a `Code`; read it with `errors.As`. `nextidp.IsTokenError(err)` is true for a refused token (`missing_token`, `invalid_token`, `insufficient_scope`); any other error means the token couldn't be checked. A refused webhook is `invalid_webhook`, answered with `nextidp.WebhookRefusal(err)`. Messages never hold a token, a secret or a claim, and `AccessToken` and `Session` leave their tokens out of `String`, `%#v` and `slog`.
 
 ## Development
 

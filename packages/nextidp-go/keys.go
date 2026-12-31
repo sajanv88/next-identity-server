@@ -28,7 +28,13 @@ const (
 // specified name; EdDSA, which it deprecates, still works.
 var signatureAlgorithms = []string{"RS256", "PS256", "ES256", "Ed25519", "EdDSA"}
 
-var errKeysUnavailable = errors.New("the issuer's keys couldn't be fetched")
+var (
+	errKeysUnavailable = errors.New("the issuer's keys couldn't be fetched")
+	errNotJWS          = errors.New("not a JWS")
+	errAlgorithm       = errors.New("algorithm not accepted")
+	errNoMatchingKey   = errors.New("no key of the issuer's matches")
+	errBadSignature    = errors.New("no key verifies the signature")
+)
 
 type keySet struct {
 	shared    shared[jwk.Set]
@@ -82,14 +88,15 @@ func (i *Idp) fetchKeys(ctx context.Context, uri string) (jwk.Set, time.Duration
 }
 
 // verifySignature checks a compact JWS against the issuer's keys and returns its payload.
-// errKeysUnavailable means nothing could be checked; any other error, that the token is bad.
+// errKeysUnavailable means nothing could be checked; any other error, that the token is bad:
+// errNotJWS, errAlgorithm, errNoMatchingKey or errBadSignature.
 func (i *Idp) verifySignature(ctx context.Context, token, jwksURI string) ([]byte, joseHeader, error) {
 	header, ok := decodeHeader(token)
 	if !ok {
-		return nil, header, errors.New("not a JWS")
+		return nil, header, errNotJWS
 	}
 	if !slices.Contains(signatureAlgorithms, header.Alg) {
-		return nil, header, errors.New("algorithm not accepted")
+		return nil, header, errAlgorithm
 	}
 	fetch := func(ctx context.Context) (jwk.Set, time.Duration, error) { return i.fetchKeys(ctx, jwksURI) }
 	set, err := i.keys.shared.get(ctx, i.now(), fetch)
@@ -103,13 +110,16 @@ func (i *Idp) verifySignature(ctx context.Context, token, jwksURI string) ([]byt
 		}
 		candidates = keysFor(set, header)
 	}
+	if len(candidates) == 0 {
+		return nil, header, errNoMatchingKey
+	}
 	alg, _ := jwa.LookupSignatureAlgorithm(header.Alg)
 	for _, key := range candidates {
 		if payload, err := jws.Verify([]byte(token), jws.WithKey(alg, key)); err == nil {
 			return payload, header, nil
 		}
 	}
-	return nil, header, errors.New("no key verifies the signature")
+	return nil, header, errBadSignature
 }
 
 func (k *keySet) mayRefetch(now time.Time) bool {

@@ -45,6 +45,7 @@ Claude Code signs in to an MCP server through Next-Identity Server, with OAuth a
 - An activity log: sign-ins, failed sign-ins, consent and tokens, filtered by person, app and outcome, and exported to Excel
 - Trusted origins: add the app origins that may call the server, beside the deployment's
 - A management API for your own products, where every change waits for an admin's approval
+- Webhooks: your services told when accounts, sign-ins, apps and trusted origins change, each event signed with the server's keys and retried until it's delivered
 - Organizations, for a product whose customers are companies: it creates them through an API, each proves its email domains with DNS, its own IT admin connects their company sign-in through a one-time setup link, and their Okta or Entra ID can create and turn off accounts over SCIM
 
 **For running it**
@@ -127,6 +128,7 @@ Without an SDK, any OpenID Connect library works: point it at the issuer (your `
 | **Organizations and directory sync**: a platform's customer companies, their setup links, policies and SCIM | [Guide: organizations](https://sajanv88.github.io/next-identity-server/docs/organizations/) · [reference](#management-api) |
 | **Passkeys**: turning them on, and what protects them | [Guide: passkeys](https://sajanv88.github.io/next-identity-server/docs/#security-passkeys) |
 | **Who has access, and the activity log** | [Guide: access and activity](https://sajanv88.github.io/next-identity-server/docs/#security-activity) |
+| **Webhooks**: the events, what each carries, and receiving them with nextidp | [Guide: webhooks](https://sajanv88.github.io/next-identity-server/docs/webhooks/) |
 | **The management API**: your products managing accounts, with an admin's approval | [Guide](https://sajanv88.github.io/next-identity-server/docs/#security-management) · [reference](#management-api) |
 | **Security**: what's on by default and what's yours to set | [Guide: security](https://sajanv88.github.io/next-identity-server/docs/#security) |
 

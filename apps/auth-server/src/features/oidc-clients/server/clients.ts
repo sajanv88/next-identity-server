@@ -17,6 +17,7 @@ import { requireAdmin } from "@/shared/auth/session";
 import { tokenExchangePolicyOf } from "@/shared/auth/token-exchange-policy";
 import { isServiceOnlyScope } from "@/shared/config/management";
 import { pageOffset, pageWindow } from "@/shared/validation/paging";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 import {
   CLIENTS_PER_PAGE,
   type CreateClientInput,
@@ -78,13 +79,18 @@ export function toClientRow(client: OAuthClientSummary): ClientRow {
  * one is no use, as it would register again. A disabled one signs no one in and gets no tokens.
  */
 export async function setSelfRegisteredClientDisabledByAdmin(
-  database: Executor,
+  deps: { database: Executor; webhooks: WebhookEvents; actorUserId: string },
   clientId: string,
   disabled: boolean,
 ): Promise<ClientResult<{ disabled: boolean }>> {
-  return (await setSelfRegisteredClientDisabled(database, clientId, disabled))
-    ? { ok: true, value: { disabled } }
-    : { ok: false, problem: "not-found" };
+  if (!(await setSelfRegisteredClientDisabled(deps.database, clientId, disabled))) {
+    return { ok: false, problem: "not-found" };
+  }
+  await deps.webhooks.emit(disabled ? "client.disabled" : "client.enabled", {
+    client_id: clientId,
+    actor_user_id: deps.actorUserId,
+  });
+  return { ok: true, value: { disabled } };
 }
 
 /**

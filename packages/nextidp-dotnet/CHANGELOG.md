@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Receiving Next-Identity Server's webhooks: `AddWebhooks()` (checks `ClientId` at startup) and `IWebhookVerifier`, which checks a Security Event Token against the issuer's keys, addressed to the service's `ClientId`; `MapNextIdpWebhook(pattern, handler)` in NextIdp.AspNetCore, an anonymous POST endpoint that answers 202, RFC 8935's 400 or 503. New `NextIdpWebhook`, `WebhookErrors`, `NextIdpException.WebhookError` and the `invalid_webhook` error code.
+- The README names `user.updated` among the webhook events, and says how to handle events that arrive out of order.
+
 ## 0.3.1
 
 - Signing out now also ends the session for older copies of its cookie.

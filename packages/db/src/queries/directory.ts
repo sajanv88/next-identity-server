@@ -182,3 +182,26 @@ export async function listAccountDirectoryGroups(
     )
     .orderBy(asc(scimGroups.displayName), asc(scimGroups.id));
 }
+
+/** The account a directory's SCIM user is, as it is now: to see what an update changed. */
+export async function directoryUserAccount(
+  db: Executor,
+  scimUserId: string,
+): Promise<
+  | { userId: string; organizationId: string; email: string; name: string; emailVerified: boolean }
+  | undefined
+> {
+  const [row] = await db
+    .select({
+      userId: users.id,
+      organizationId: scimUsers.provisioningDomainId,
+      email: users.email,
+      name: users.name,
+      emailVerified: users.emailVerified,
+    })
+    .from(scimUsers)
+    .innerJoin(users, eq(users.id, scimUsers.userId))
+    .where(eq(scimUsers.id, scimUserId))
+    .limit(1);
+  return row;
+}

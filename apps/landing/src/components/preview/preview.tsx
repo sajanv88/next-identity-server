@@ -4,7 +4,12 @@ import { GradientBackground } from "@nuvui/backgrounds/gradient-background";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nuvui/react";
 import { type ReactNode, useState } from "react";
 import { PauseButton } from "../pause-button/pause-button";
-import { ConsentScreen, SignInScreen, TwoFactorScreen } from "./preview-screens";
+import {
+  AccountPickerScreen,
+  ConsentScreen,
+  SignInScreen,
+  TwoFactorScreen,
+} from "./preview-screens";
 import "./preview.scss";
 
 const SCREENS: { value: string; name: string; caption: string; screen: ReactNode }[] = [
@@ -21,6 +26,13 @@ const SCREENS: { value: string; name: string; caption: string; screen: ReactNode
     caption:
       "The second step, when the account has an authenticator app: a six-digit code, or one of the backup codes.",
     screen: <TwoFactorScreen />,
+  },
+  {
+    value: "accounts",
+    name: "Several accounts",
+    caption:
+      "A browser keeps up to five accounts signed in, such as a work one and a personal one. When an app signs someone in, they choose which to continue with, or remove one from this browser.",
+    screen: <AccountPickerScreen />,
   },
   {
     value: "consent",

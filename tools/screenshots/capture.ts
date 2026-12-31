@@ -523,3 +523,40 @@ export async function captureDirectory(c: Capture): Promise<void> {
   await settle(page);
   await shoot(c, page, "admin-organizations", { fullPage: true });
 }
+
+/**
+ * Webhooks on /admin/webhooks: the list with the billing console's webhook (data/webhooks.sql),
+ * Add webhook filled in for the nightly jobs with one event's payload open (not sent: the
+ * production image sends only to a public https address), and the webhook's deliveries.
+ */
+export async function captureWebhooks(c: Capture): Promise<void> {
+  const page = await (await c.browser.newContext(CONTEXT)).newPage();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(c, page);
+  await page.goto(`${c.auth}/admin/webhooks`);
+  await visible(page.getByRole("link", { name: "https://billing.example.com/identity-events" }));
+  await settle(page);
+  await shoot(c, page, "admin-webhooks", { fullPage: true });
+
+  await page.setViewportSize({ width: 1280, height: 1400 });
+  const dialog = page.getByRole("dialog", { name: "Add a webhook" });
+  await openDialog(page.getByRole("button", { name: "Add webhook" }), dialog);
+  await dialog.getByRole("combobox", { name: "Service" }).selectOption({ label: "Nightly jobs" });
+  await field(dialog, "URL").fill("https://jobs.example.com/identity-events");
+  for (const event of ["user.disabled", "user.deleted"]) {
+    await dialog.getByRole("checkbox", { name: event }).check();
+  }
+  await dialog.getByRole("button", { name: "Payload of user.deleted" }).click();
+  await visible(dialog.getByLabel("What a receiver gets for user.deleted"));
+  await settle(page);
+  await shoot(c, dialog, "add-webhook");
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.getByRole("link", { name: "https://billing.example.com/identity-events" }).click();
+  await visible(
+    page.getByRole("heading", { level: 1, name: "https://billing.example.com/identity-events" }),
+  );
+  await settle(page);
+  await shoot(c, page, "webhook-page", { fullPage: true });
+}
