@@ -99,7 +99,13 @@ catalogs:
 overrides:
   "miniflare>undici": 7.30.2
   "miniflare>sharp": 0.35.5
-  "miniflare>ws": 8.23.1
+  # The ws advisories fixed in 8.23.4: Miniflare (nextidp's edge tests) and React Email's preview
+  # server (socket.io) still ask for older 8.x. Drop these once they don't.
+  "miniflare>ws": 8.23.4
+  "engine.io>ws": 8.23.4
+  "socket.io-adapter>ws": 8.23.4
+  # js-yaml's resource consumption advisory, fixed in 4.3.3, through stylelint's cosmiconfig.
+  "cosmiconfig>js-yaml": 4.3.3
   # @simplewebauthn/server (the passkey plugin's) brings @peculiar/x509 1.x beside our 3.x. Both
   # register their algorithms in tsyringe's container, one per copy of tsyringe, so a shared copy
   # hands 3.x the 1.x classes and SAML request signing fails. Its own copy keeps them apart. Drop
