@@ -66,9 +66,9 @@ export class Mailbox {
   }
 }
 
-/** The link in an email whose address contains `path`. */
-export function linkIn(email: Email, path: string): string {
-  const link = email.text.match(/https?:\/\/\S+/g)?.find((url) => url.includes(path));
-  if (!link) throw new Error(`No link to ${path} in "${email.subject}"`);
+/** The email's link: a short one, which redirects to Better Auth's address. */
+export function linkIn(email: Email): string {
+  const link = email.text.match(/https?:\/\/\S+/g)?.find((url) => url.includes("/api/auth/l/"));
+  if (!link) throw new Error(`No link in "${email.subject}"`);
   return link;
 }

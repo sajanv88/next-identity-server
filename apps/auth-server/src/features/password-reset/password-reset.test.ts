@@ -158,7 +158,7 @@ describe("resetting a password inside an app's sign-in", () => {
         redirectTo: `${AUTH_PAGES.resetPassword}?next=%2Faccount%2Fsecurity`,
       },
     });
-    const link = new URL(linkIn(h.emails.at(-1)));
+    const link = new URL(await h.addressBehind(linkIn(h.emails.at(-1))));
     link.pathname = `${link.pathname}x`;
     const landed = new URL(
       (await browser.request("GET", link.toString())).headers.get("location") ?? "",

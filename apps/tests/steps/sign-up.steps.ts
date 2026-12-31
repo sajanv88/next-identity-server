@@ -55,7 +55,7 @@ When("I ask for a new confirmation link for my address", async ({ page, world })
 
 Then("I receive an email asking me to confirm my address", async ({ world, mailbox }) => {
   const email = await mailbox.next(me(world).email, "Confirm your email address");
-  world.link = linkIn(email, "/api/auth/verify-email");
+  world.link = linkIn(email);
 });
 
 Then("I receive an email saying I already have an account", async ({ world, mailbox }) => {

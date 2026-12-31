@@ -101,7 +101,7 @@ function SetupPanel({
               <p className="enable-dialog__hint">{t.setupKeyHint}</p>
             </div>
           </div>
-          <Field required>
+          <Field required className="code-field">
             <FieldLabel asChild>
               <span>{t.appCode}</span>
             </FieldLabel>

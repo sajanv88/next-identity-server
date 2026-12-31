@@ -48,6 +48,6 @@ export default function MagicLink({
 
 MagicLink.PreviewProps = {
   appName: "Next-Identity Server",
-  url: "http://auth.localtest.me:3000/api/auth/magic-link/verify?token=preview&callbackURL=%2F",
+  url: "http://auth.localtest.me:3000/api/auth/l/u4Zr9kQe2LmVx7Pa1NcB0w",
   expiresInMinutes: 5,
 } satisfies MagicLinkProps;

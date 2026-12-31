@@ -62,7 +62,8 @@ export async function createAccount(mailbox: Mailbox, person = newPerson()): Pro
   try {
     await signUp(api, person);
     const email = await mailbox.next(person.email, "Confirm your email address");
-    const confirmed = await api.get(linkIn(email, "/api/auth/verify-email"), { maxRedirects: 0 });
+    const short = await api.get(linkIn(email), { maxRedirects: 0 });
+    const confirmed = await api.get(short.headers().location ?? "", { maxRedirects: 0 });
     expect(confirmed.status()).toBe(302);
     expect(confirmed.headers().location ?? "").not.toContain("error=");
     // Confirming signs this client in; end that session, so the account starts with none.

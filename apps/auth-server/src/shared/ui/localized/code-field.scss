@@ -1,0 +1,8 @@
+// A Field around a six-character OtpField grouped by three: the boxes grow to fill its width,
+// up to 3.5rem each. Six boxes, the dash and the six gaps between the seven come to
+// 6 × size + 14 × spacing.
+.code-field {
+  --nuv-otp-field-size: min(3.5rem, (100cqi - var(--spacing) * 14) / 6);
+
+  container-type: inline-size;
+}

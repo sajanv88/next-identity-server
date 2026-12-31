@@ -15,7 +15,7 @@ async function askForReset(page: Page, email: string): Promise<void> {
 
 async function receiveResetLink(world: World, mailbox: Mailbox): Promise<string> {
   const email = await mailbox.next(me(world).email, RESET_SUBJECT);
-  world.link = linkIn(email, "/api/auth/reset-password/");
+  world.link = linkIn(email);
   return world.link;
 }
 
