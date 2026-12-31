@@ -28,3 +28,22 @@ export function crossFieldErrors(input: ChangePasswordInput): FieldErrors<Change
 }
 
 export const SessionIdSchema = v.pipe(v.string(), v.uuid());
+
+/** Deleting your own account: your email address typed out, and your password. */
+export const DeleteAccountSchema = v.object({
+  confirmation: v.pipe(
+    v.string(),
+    v.trim(),
+    v.toLowerCase(),
+    v.nonEmpty(message("confirmEmailRequired")),
+    v.maxLength(254, message("confirmEmailMismatch")),
+  ),
+  password: CurrentPasswordSchema,
+});
+
+export type DeleteAccountInput = v.InferOutput<typeof DeleteAccountSchema>;
+export type DeleteAccountField = keyof DeleteAccountInput;
+export const DELETE_ACCOUNT_FIELDS = [
+  "confirmation",
+  "password",
+] as const satisfies DeleteAccountField[];

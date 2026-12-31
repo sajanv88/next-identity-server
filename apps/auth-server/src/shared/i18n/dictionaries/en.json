@@ -74,7 +74,9 @@
     "backupCodeFormat": "Enter a backup code like Ab3dE-f9Hk2, with the dash.",
     "consentDecision": "Choose Allow or Deny.",
     "passkeyNameRequired": "Enter a name.",
-    "passkeyNameLength": "Use at most 64 characters."
+    "passkeyNameLength": "Use at most 64 characters.",
+    "confirmEmailRequired": "Type your email address to confirm.",
+    "confirmEmailMismatch": "Type your email address exactly as it's shown."
   },
   "errors": {
     "rateLimited": "Too many attempts. Wait a minute, then try again.",
@@ -106,7 +108,10 @@
     "passkeyFailed": "We couldn't check that passkey. Try again.",
     "passkeyLimit": "An account can have 10 passkeys. Remove one before adding another.",
     "passkeyStartAgain": "That took too long. Start again.",
-    "passkeyNotAdded": "We couldn't add that passkey. Try again."
+    "passkeyNotAdded": "We couldn't add that passkey. Try again.",
+    "accountNotDeleted": "We couldn't delete your account. Try again in a moment.",
+    "accountManaged": "Your organization manages this account. Ask its administrator to delete it.",
+    "adminCannotDeleteSelf": "Another admin has to delete an admin's account."
   },
   "legal": {
     "signIn": {
@@ -120,6 +125,13 @@
     "privacyOnly": "See the {privacy} for how your data is used.",
     "terms": "terms of service",
     "privacy": "privacy policy"
+  },
+  "accountDeleted": {
+    "pageTitle": "Account deleted",
+    "title": "Your account has been deleted",
+    "description": "Your {appName} account and everything in it are gone. We've sent a confirmation to your email address.",
+    "signUp": "Create a new account",
+    "signIn": "Sign in with another account"
   },
   "login": {
     "pageTitle": "Sign in",
@@ -554,7 +566,19 @@
     "sessionsPages": "Pages of sessions",
     "passkeysPageTitle": "Passkeys",
     "passkeyMethod": "Passkey",
-    "passkeysNeedPassword": "Adding one asks for your password, so add a password first."
+    "passkeysNeedPassword": "Adding one asks for your password, so add a password first.",
+    "deleteTitle": "Delete account",
+    "deleteDescription": "Removes your account for good, with everything in it.",
+    "deleteNeedsPassword": "Deleting your account asks for your password, so add a password first.",
+    "deleteManaged": "{organization} manages this account. Ask its administrator if it should be deleted.",
+    "deleteAccount": "Delete account",
+    "deleteDialogTitle": "Delete your account?",
+    "deleteDialogBody": "Your profile, sign-in methods, two-factor, passkeys and sessions are removed, and the apps you signed in to lose access. This can't be undone. You can sign up again later with the same email address, as a new account.",
+    "deleteConfirmLabel": "Type your email address to confirm",
+    "deletePassword": "Your password",
+    "keepAccount": "Keep my account",
+    "deleteConfirm": "Delete my account",
+    "deleting": "Deleting…"
   },
   "sessionList": {
     "thisDevice": "This device",
@@ -626,7 +650,9 @@
       "subject": "Your account has been deleted",
       "preview": "Your {appName} account has been deleted.",
       "text": "An administrator deleted your {appName} account. Your profile, sign-in methods, sessions and the access you gave apps have been removed, and can't be brought back.",
-      "note": "If you think this is a mistake, ask your administrator. You can sign up again with this email address."
+      "note": "If you think this is a mistake, ask your administrator. You can sign up again with this email address.",
+      "textBySelf": "You deleted your {appName} account. Your profile, sign-in methods, sessions and the access you gave apps have been removed, and can't be brought back.",
+      "noteBySelf": "If you didn't do this, someone knew your password. You can sign up again with this email address; choose a password you use nowhere else."
     },
     "twoFactorReset": {
       "subject": "Two-factor authentication was turned off",
