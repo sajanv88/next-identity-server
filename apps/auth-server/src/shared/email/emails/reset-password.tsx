@@ -48,6 +48,6 @@ export default function ResetPassword({
 
 ResetPassword.PreviewProps = {
   appName: "Next-Identity Server",
-  url: "http://auth.localtest.me:3000/api/auth/reset-password/preview?callbackURL=%2Freset-password",
+  url: "http://auth.localtest.me:3000/api/auth/l/Hc3yT8wJm5aQe0RkLs2Vdg",
   expiresInMinutes: 15,
 } satisfies ResetPasswordProps;

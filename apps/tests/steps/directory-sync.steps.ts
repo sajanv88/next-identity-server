@@ -135,10 +135,7 @@ When(
     await field(device, "Email").fill(email);
     await device.getByRole("button", { name: "Send reset link" }).click();
     await expect(device.getByText("Check your email")).toBeVisible();
-    const link = linkIn(
-      await mailbox.next(email, "Reset your password"),
-      "/api/auth/reset-password/",
-    );
+    const link = linkIn(await mailbox.next(email, "Reset your password"));
     const password = newPerson().password;
     await device.goto(link);
     await field(device, "New password").fill(password);

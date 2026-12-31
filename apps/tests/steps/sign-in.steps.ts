@@ -19,7 +19,7 @@ async function askForSignInLink(page: Page, email: string): Promise<void> {
 
 async function receiveSignInLink(world: World, mailbox: Mailbox): Promise<void> {
   const email = await mailbox.next(me(world).email, "Your sign-in link");
-  world.link = linkIn(email, "/api/auth/magic-link/verify");
+  world.link = linkIn(email);
 }
 
 Given("I have signed in with a link sent by email", async ({ page, world, mailbox }) => {
