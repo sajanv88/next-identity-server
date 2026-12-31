@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { GenericEndpointContext } from "@better-auth/core";
+import { tryGetCurrentAuthEndpointContext } from "@better-auth/core/context";
 import {
   decodeBasicCredentials,
   stripAccessTokenAuthorizationScheme,
@@ -108,6 +109,7 @@ const SIGN_OUT_DETAIL: Record<string, string> = {
   "/admin/revoke-user-sessions": "admin",
   "/admin/ban-user": "admin",
   "/admin/remove-user": "admin",
+  "/delete-user": "deleted",
   "/multi-session/revoke": "removed",
 };
 
@@ -510,6 +512,13 @@ export function activityRecording(database: Executor, log: ActivityLog): BetterA
       ],
     },
   };
+}
+
+/** Someone deleted their own account (Better Auth's afterDelete, inside /delete-user). */
+export function recordAccountDeleted(log: ActivityLog, userId: string): void {
+  const ctx = tryGetCurrentAuthEndpointContext() as GenericEndpointContext | undefined;
+  const request = ctx ? requestOf(ctx) : {};
+  log.record(() => ({ type: "account_deleted", userId, outcome: "ok", ...request }));
 }
 
 type SessionRow = {

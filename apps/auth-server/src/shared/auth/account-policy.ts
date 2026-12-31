@@ -1,4 +1,4 @@
-import { type Executor, revokeUserOAuthTokens } from "@repo/db";
+import { type Executor, organizationManagingEmail, revokeUserOAuthTokens } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { mustSetUpTwoFactor, type TwoFactorPolicy, twoFactorRequired } from "./two-factor-policy";
@@ -12,6 +12,10 @@ const ROLES = new Set(["user", "admin"]);
 
 /** The plugin's endpoints that end a user's sessions without deleting the user. */
 const ENDS_SESSIONS = new Set(["/admin/ban-user", "/admin/revoke-user-sessions"]);
+
+/** Why /delete-user refused someone's own account. */
+export const ADMIN_CANNOT_DELETE_SELF = "ADMIN_CANNOT_DELETE_OWN_ACCOUNT";
+export const MANAGED_ACCOUNT = "ACCOUNT_MANAGED_BY_ORGANIZATION";
 
 /** Whether an after hook's endpoint answered, rather than threw. */
 function succeeded(returned: unknown): boolean {
@@ -64,6 +68,40 @@ export function accountPolicy({
               throw new APIError("FORBIDDEN", {
                 code: "TWO_FACTOR_REQUIRED",
                 message: "Two-factor authentication is required for this account.",
+              });
+            }
+          }),
+        },
+        {
+          // Someone deletes their own account with their password, every time: Better Auth
+          // would otherwise take a session less than a day old as enough, or email a link that
+          // a mail scanner could open. Admins and accounts an organization manages can't.
+          matcher: (context) => context.path === "/delete-user",
+          handler: createAuthMiddleware(async (ctx) => {
+            const body = (ctx.body ?? {}) as Record<string, unknown>;
+            if (
+              typeof body.password !== "string" ||
+              body.password === "" ||
+              body.token !== undefined ||
+              body.callbackURL !== undefined
+            ) {
+              throw new APIError("BAD_REQUEST", {
+                code: "PASSWORD_REQUIRED",
+                message: "Deleting an account needs its password.",
+              });
+            }
+            const session = await getSessionFromCtx(ctx);
+            if (!session) return;
+            if (session.user.role === "admin") {
+              throw new APIError("FORBIDDEN", {
+                code: ADMIN_CANNOT_DELETE_SELF,
+                message: "Another admin has to delete an admin's account.",
+              });
+            }
+            if (await organizationManagingEmail(database, session.user.email)) {
+              throw new APIError("FORBIDDEN", {
+                code: MANAGED_ACCOUNT,
+                message: "The organization this account belongs to manages it.",
               });
             }
           }),

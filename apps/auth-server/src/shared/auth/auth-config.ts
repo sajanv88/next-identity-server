@@ -16,6 +16,7 @@ import { admin, captcha, genericOAuth, jwt, magicLink, twoFactor } from "better-
 import type { JwtOptions } from "better-auth/plugins/jwt";
 import type { OAuthApiConfig, ServerEnv } from "@/shared/config/env";
 import {
+  accountDeletedTemplate,
   type EmailContent,
   existingAccountTemplate,
   magicLinkTemplate,
@@ -44,6 +45,7 @@ import {
   type ActivityLog,
   activityRecording,
   createActivityLog,
+  recordAccountDeleted,
   recordSessionCreated,
   recordSessionDeleted,
 } from "./activity";
@@ -172,6 +174,7 @@ const RATE_LIMIT_RULES = {
   "/magic-link/verify": { window: 60, max: 10 },
   "/two-factor/*": { window: 60, max: 5 },
   "/change-password": { window: 5 * 60, max: 5 },
+  "/delete-user": { window: 5 * 60, max: 5 },
   "/sign-in/social": { window: 60, max: 10 },
   "/callback/*": { window: 60, max: 10 },
   "/oauth2/token": { window: 60, max: 30 },
@@ -302,6 +305,25 @@ export function createAuth({
           defaultValue: false,
         },
         locale: { type: "string", input: false, required: false },
+      },
+      // Someone deletes their own account on My profile, with their password (account-policy.ts
+      // refuses anything else, an admin and an account an organization manages).
+      deleteUser: {
+        enabled: true,
+        afterDelete: async (user, request) => {
+          recordAccountDeleted(activityLog, user.id);
+          webhooks.emit(
+            "user.deleted",
+            { user_id: user.id, actor_user_id: user.id },
+            { person: { email: user.email, emailVerified: user.emailVerified, name: user.name } },
+          );
+          sendEmail(
+            user.email,
+            languageFor(localeOf(user), request).then((locale) =>
+              accountDeletedTemplate({ ...brand, locale, bySelf: true }),
+            ),
+          );
+        },
       },
     },
 
@@ -450,7 +472,13 @@ export function createAuth({
     },
 
     // Better Auth's own /token (a JWT for the session) isn't needed: clients use /oauth2/token.
-    disabledPaths: ["/token", ...DISABLED_ADMIN_PATHS, ...SSO_UNUSED_PATHS],
+    disabledPaths: [
+      "/token",
+      // Deleting an account by an emailed link: a mail scanner opening it would delete it.
+      "/delete-user/callback",
+      ...DISABLED_ADMIN_PATHS,
+      ...SSO_UNUSED_PATHS,
+    ],
 
     advanced: {
       database: { generateId: "uuid" },

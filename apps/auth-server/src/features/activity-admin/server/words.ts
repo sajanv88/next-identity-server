@@ -12,6 +12,7 @@ const WHAT: Record<ActivityEventType, string> = {
   token_revoked: "Token revoked",
   grant_removed: "Access removed",
   account_switched: "Switched account",
+  account_deleted: "Deleted their account",
 };
 
 export function eventName(type: ActivityEventType): string {
@@ -41,6 +42,7 @@ const SIGN_OUTS: Record<string, string> = {
   ended: "Session ended",
   removed: "Removed from the browser",
   replaced: "Signed in again",
+  deleted: "Account deleted",
 };
 
 const SIGN_IN_STEPS: Record<string, string> = {

@@ -31,6 +31,7 @@ export type AuthFlow =
   | "auth.sign_out"
   | "account.language.change"
   | "account.password.change"
+  | "account.delete"
   | "account.session.revoke"
   | "account.passkey.add"
   | "account.passkey.rename"
