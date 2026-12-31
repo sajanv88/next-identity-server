@@ -80,7 +80,7 @@ export function VerifyForm({ method, oidcQuery, returnTo, loginHref, t }: Verify
       <input type="hidden" name="returnTo" value={returnTo} />
       {problem ? <Problem problem={problem} loginHref={loginHref} t={t} /> : null}
       {method === "totp" ? (
-        <Field required>
+        <Field required className="code-field">
           {/* A row of boxes isn't something a <label> can point at. */}
           <FieldLabel asChild>
             <span>{t.appCode}</span>
