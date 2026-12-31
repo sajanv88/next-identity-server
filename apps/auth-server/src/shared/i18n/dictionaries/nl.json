@@ -74,7 +74,9 @@
     "backupCodeFormat": "Vul een back-upcode in zoals Ab3dE-f9Hk2, met het streepje.",
     "consentDecision": "Kies Toestaan of Weigeren.",
     "passkeyNameRequired": "Vul een naam in.",
-    "passkeyNameLength": "Gebruik hoogstens 64 tekens."
+    "passkeyNameLength": "Gebruik hoogstens 64 tekens.",
+    "confirmEmailRequired": "Typ je e-mailadres om te bevestigen.",
+    "confirmEmailMismatch": "Typ je e-mailadres precies zoals het hier staat."
   },
   "errors": {
     "rateLimited": "Te veel pogingen. Wacht een minuut en probeer het dan opnieuw.",
@@ -106,7 +108,10 @@
     "passkeyFailed": "We konden die passkey niet controleren. Probeer het opnieuw.",
     "passkeyLimit": "Een account kan 10 passkeys hebben. Verwijder er eerst een.",
     "passkeyStartAgain": "Dat duurde te lang. Begin opnieuw.",
-    "passkeyNotAdded": "We konden die passkey niet toevoegen. Probeer het opnieuw."
+    "passkeyNotAdded": "We konden die passkey niet toevoegen. Probeer het opnieuw.",
+    "accountNotDeleted": "We konden je account niet verwijderen. Probeer het zo opnieuw.",
+    "accountManaged": "Je organisatie beheert dit account. Vraag de beheerder ervan om het te verwijderen.",
+    "adminCannotDeleteSelf": "Het account van een beheerder moet door een andere beheerder worden verwijderd."
   },
   "legal": {
     "signIn": {
@@ -120,6 +125,13 @@
     "privacyOnly": "Lees in het {privacy} hoe je gegevens worden gebruikt.",
     "terms": "gebruiksvoorwaarden",
     "privacy": "privacybeleid"
+  },
+  "accountDeleted": {
+    "pageTitle": "Account verwijderd",
+    "title": "Je account is verwijderd",
+    "description": "Je account bij {appName} en alles erin is verwijderd. We hebben een bevestiging naar je e-mailadres gestuurd.",
+    "signUp": "Maak een nieuw account aan",
+    "signIn": "Inloggen met een ander account"
   },
   "login": {
     "pageTitle": "Inloggen",
@@ -554,7 +566,19 @@
     "sessionsPages": "Pagina's met sessies",
     "passkeysPageTitle": "Passkeys",
     "passkeyMethod": "Passkey",
-    "passkeysNeedPassword": "Voor het toevoegen is je wachtwoord nodig, dus stel eerst een wachtwoord in."
+    "passkeysNeedPassword": "Voor het toevoegen is je wachtwoord nodig, dus stel eerst een wachtwoord in.",
+    "deleteTitle": "Account verwijderen",
+    "deleteDescription": "Verwijdert je account definitief, met alles erin.",
+    "deleteNeedsPassword": "Voor het verwijderen van je account is je wachtwoord nodig, dus stel eerst een wachtwoord in.",
+    "deleteManaged": "{organization} beheert dit account. Vraag de beheerder ervan of het verwijderd moet worden.",
+    "deleteAccount": "Account verwijderen",
+    "deleteDialogTitle": "Je account verwijderen?",
+    "deleteDialogBody": "Je profiel, inlogmethoden, tweestapsverificatie, passkeys en sessies worden verwijderd, en de apps waarbij je bent ingelogd verliezen hun toegang. Dit kan niet ongedaan worden gemaakt. Je kunt je later opnieuw aanmelden met hetzelfde e-mailadres, als nieuw account.",
+    "deleteConfirmLabel": "Typ je e-mailadres om te bevestigen",
+    "deletePassword": "Je wachtwoord",
+    "keepAccount": "Account behouden",
+    "deleteConfirm": "Mijn account verwijderen",
+    "deleting": "Verwijderen…"
   },
   "sessionList": {
     "thisDevice": "Dit apparaat",
@@ -626,7 +650,9 @@
       "subject": "Je account is verwijderd",
       "preview": "Je account bij {appName} is verwijderd.",
       "text": "Een beheerder heeft je account bij {appName} verwijderd. Je profiel, inlogmethoden, sessies en de toegang die je aan apps hebt gegeven, zijn verwijderd en kunnen niet worden hersteld.",
-      "note": "Denk je dat dit een vergissing is? Neem dan contact op met je beheerder. Je kunt je opnieuw aanmelden met dit e-mailadres."
+      "note": "Denk je dat dit een vergissing is? Neem dan contact op met je beheerder. Je kunt je opnieuw aanmelden met dit e-mailadres.",
+      "textBySelf": "Je hebt je account bij {appName} verwijderd. Je profiel, inlogmethoden, sessies en de toegang die je aan apps hebt gegeven, zijn verwijderd en kunnen niet worden hersteld.",
+      "noteBySelf": "Heb je dit niet zelf gedaan? Dan kende iemand je wachtwoord. Je kunt je opnieuw aanmelden met dit e-mailadres; kies een wachtwoord dat je nergens anders gebruikt."
     },
     "twoFactorReset": {
       "subject": "Tweestapsverificatie is uitgezet",

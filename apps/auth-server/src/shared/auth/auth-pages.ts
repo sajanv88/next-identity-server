@@ -11,6 +11,7 @@ export const AUTH_PAGES = {
   twoFactor: "/two-factor",
   consent: "/consent",
   selectAccount: "/select-account",
+  accountDeleted: "/account-deleted",
 } as const;
 
 export type AuthPage = keyof typeof AUTH_PAGES;

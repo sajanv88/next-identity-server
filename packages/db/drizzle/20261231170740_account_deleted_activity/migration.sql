@@ -1,0 +1,1 @@
+ALTER TYPE "activity_event_type" ADD VALUE 'account_deleted';
