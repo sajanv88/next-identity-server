@@ -291,12 +291,17 @@ describe("delivering webhooks", () => {
     await h.webhooks.emit("client.created", { client_id: "crm", kind: "web", origin: "admins" });
 
     // Only Ada: at a verified domain (below it counts), not an unproven one, nobody else's, and
-    // never a server admin. Events about apps aren't about an account.
-    expect((await deliveries()).map((row) => [row.event_type, row.payload.user_id])).toEqual([
-      ["user.disabled", idOf("ada@sales.acme.com")],
-      ["user.deleted", "fay"],
-      ["client.created", undefined],
-    ]);
+    // never a server admin. Events about apps aren't about an account. In any order: emits a
+    // moment apart can share a timestamp.
+    const sent = (await deliveries()).map((row) => [row.event_type, row.payload.user_id]);
+    expect(sent).toHaveLength(3);
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        ["user.disabled", idOf("ada@sales.acme.com")],
+        ["user.deleted", "fay"],
+        ["client.created", undefined],
+      ]),
+    );
   });
 
   it("dates an event when it happened, and announces a timed disable's end once", async () => {
