@@ -21,6 +21,7 @@ export const goContents: TableOfContentsItem[] = [
   { id: "go-mcp", title: "An MCP server" },
   { id: "go-service", title: "Call an API as a service" },
   { id: "go-management", title: "The management API" },
+  { id: "go-webhooks", title: "Webhooks" },
 ];
 
 export function GoGuide() {
@@ -324,6 +325,19 @@ later, err := mgmt.Request(ctx, request.ID)
           </DocsLink>
           . The <a href={README}>README</a> lists every setting and option. Releases are tagged{" "}
           <C>packages/nextidp-go/vX.Y.Z</C>, since Go needs the module's folder in the tag.
+        </p>
+      </Section>
+
+      <Section id="go-webhooks" title="Webhooks">
+        <p className="article__text">
+          <C>idp.Webhook(handler)</C> is an <C>http.Handler</C> for chi and <C>net/http</C>, and{" "}
+          <C>fiberidp.Webhook(idp, handler)</C> the same for Fiber; a handler returning nil answers
+          202. It needs <C>ClientID</C>, the service&apos;s own.{" "}
+          <C>idp.VerifyWebhook(ctx, contentType, body)</C> checks one yourself.
+        </p>
+        <p className="article__text">
+          The events, what each carries, and the answers and retries are on
+          <DocsLink page="webhooks">Webhooks</DocsLink>.
         </p>
       </Section>
     </>

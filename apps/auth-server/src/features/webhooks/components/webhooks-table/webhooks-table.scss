@@ -1,0 +1,31 @@
+@use "abstracts" as a;
+
+.webhooks-table {
+  &__url {
+    display: inline-block;
+    max-inline-size: 40ch;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    color: var(--color-foreground);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-decoration: underline;
+    text-overflow: ellipsis;
+    text-underline-offset: 0.2em;
+    white-space: nowrap;
+
+    @include a.focus-ring;
+  }
+
+  &__personal {
+    margin-inline-start: a.space(2);
+  }
+
+  &__date {
+    white-space: nowrap;
+  }
+
+  &__none {
+    color: var(--color-muted-foreground);
+  }
+}

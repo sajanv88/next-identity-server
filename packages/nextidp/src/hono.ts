@@ -6,8 +6,9 @@ import type { Context, MiddlewareHandler } from "hono";
 import type { AccessToken, TokenRequirements } from "./access-token.js";
 import type { IdpOptions } from "./config.js";
 import { isIdpError, isTokenError } from "./errors.js";
-import { createIdp, type Idp } from "./idp.js";
+import { createIdp, type Idp, type WebhookOptions } from "./idp.js";
 import type { Session } from "./session.js";
+import type { WebhookEvent } from "./webhook.js";
 
 /**
  * The context variables nextidp sets: `session` (by `middleware()`, null when signed out) and
@@ -20,7 +21,21 @@ export type HonoSessionOptions = {
   refresh?: boolean;
 };
 
-export type HonoIdp = Idp & {
+export type HonoIdp = Omit<Idp, "webhook"> & {
+  /**
+   * A route for webhooks: each is checked, `handler` is called with it, and the answer is
+   * 202; a refusal is RFC 8935's 400, and a handler that throws 500, so it's sent again.
+   *
+   * ```ts
+   * app.post("/identity-events", auth.webhook(async (event) => {
+   *   if (event.type === "user.deleted") await removeCustomer(event.payload.user_id);
+   * }));
+   * ```
+   */
+  webhook(
+    handler: (event: WebhookEvent, c: Context) => void | Promise<void>,
+    options?: WebhookOptions,
+  ): (c: Context) => Promise<Response>;
   /** nextidp's routes, for `app.all("/auth/*", auth.routes())` (under `basePath`). */
   routes(): (c: Context) => Promise<Response>;
   /**
@@ -107,6 +122,12 @@ export function idp(options?: IdpOptions | (() => IdpOptions)): HonoIdp {
 
   return {
     ...core,
+    webhook(handler, options) {
+      return async (c) => {
+        const respond = core.webhook((event) => handler(event, c), options);
+        return respond(c.req.raw);
+      };
+    },
 
     routes: () => (c) => core.handler(c.req.raw),
 
@@ -202,7 +223,7 @@ export {
   type TokenErrorCode,
 } from "./errors.js";
 export type { ExchangeTokenOptions } from "./exchange.js";
-export type { Idp, Refreshed, SignInPathOptions } from "./idp.js";
+export type { Idp, Refreshed, SignInPathOptions, WebhookHandler, WebhookOptions } from "./idp.js";
 export type {
   InterceptableClient,
   ServiceTokenOptions,
@@ -210,3 +231,4 @@ export type {
 } from "./service.js";
 export type { IdpUser, Session } from "./session.js";
 export { memoryStore, type SessionStore } from "./store.js";
+export type { WebhookErrorCode, WebhookEvent, WebhookEventType } from "./webhook.js";

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Receiving Next-Identity Server's webhooks: `VerifyWebhook` checks a Security Event Token against the issuer's keys, addressed to the service's `ClientID`; `Webhook(handler)` is an `http.Handler` for `net/http` and chi, and `fiberidp.Webhook` the same for Fiber, answering 202, RFC 8935's 400, 503 without keys, 500 when the handler fails, and 405 to anything but a POST. New `WebhookEvent`, `WebhookHandler`, `WebhookError`, `WebhookMaxAge`, `WebhookRefusal`, `ReceiveWebhook`, `CheckWebhooks` and `CodeInvalidWebhook`.
+- The README names `user.updated` among the webhook events, and says how to handle events that arrive out of order.
+
 ## 0.1.0
 
 - `management`: Next-Identity Server's management API (account lookups, and sign-out, disable and enable requests that wait for an admin) and its organization API (organizations, their domains and setup links, the accounts they manage, directory sync tokens and directory groups), with the service's own token per scope, renewed once on a 401.

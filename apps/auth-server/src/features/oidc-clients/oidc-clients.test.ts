@@ -847,23 +847,28 @@ describe("self-registered clients on the admin screen", () => {
         (await h.sql("select disabled from oauth_clients where client_id = $1", [clientId]))
           .rows[0] as { disabled: boolean }
       ).disabled;
+    const byAdmin = {
+      database: h.database,
+      webhooks: h.webhooks,
+      actorUserId: crypto.randomUUID(),
+    };
 
-    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, discovered, true)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(byAdmin, discovered, true)).toEqual({
       ok: true,
       value: { disabled: true },
     });
     expect(await disabled(discovered)).toBe(true);
-    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, discovered, false)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(byAdmin, discovered, false)).toEqual({
       ok: true,
       value: { disabled: false },
     });
     expect(await disabled(discovered)).toBe(false);
-    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, "registered", true)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(byAdmin, "registered", true)).toEqual({
       ok: true,
       value: { disabled: true },
     });
     expect(await disabled("registered")).toBe(true);
-    expect(await setSelfRegisteredClientDisabledByAdmin(h.database, "admin-made", true)).toEqual({
+    expect(await setSelfRegisteredClientDisabledByAdmin(byAdmin, "admin-made", true)).toEqual({
       ok: false,
       problem: "not-found",
     });

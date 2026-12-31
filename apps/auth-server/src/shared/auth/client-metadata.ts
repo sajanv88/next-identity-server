@@ -27,6 +27,7 @@ export function clientMetadataDocuments(
   oauth: OAuthApiConfig,
   database: Executor,
   fetch: ClientMetadataResourceFetch = fetchClientMetadataResource,
+  onCreated?: (client: { clientId: string; tokenEndpointAuthMethod?: string | null }) => void,
 ) {
   if (oauth.mcpClientHosts.allowed === "none") return [];
   return [
@@ -39,6 +40,7 @@ export function clientMetadataDocuments(
         mcpClientHostAllowed(oauth.mcpClientHosts, new URL(url).hostname),
       onClientCreated: async ({ client }) => {
         await linkClientToResources(database, client.clientId, oauth.mcpResources);
+        onCreated?.(client);
       },
     }),
   ];

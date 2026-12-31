@@ -26,6 +26,7 @@
     "@formatjs/intl-localematcher": "catalog:",
     "@nuvui/backgrounds": "catalog:",
     "@nuvui/barcodes": "catalog:",
+    "@nuvui/chat": "catalog:",
     "@nuvui/icons": "catalog:",
     "@nuvui/react": "catalog:",
     "@nuvui/table": "catalog:",

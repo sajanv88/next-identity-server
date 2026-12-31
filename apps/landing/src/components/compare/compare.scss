@@ -1,0 +1,21 @@
+@use "abstracts" as a;
+
+.compare {
+  &__corner {
+    color: var(--color-muted-foreground);
+    font-weight: var(--font-weight-normal);
+  }
+
+  &__topic {
+    min-inline-size: 8rem;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__ours {
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__theirs {
+    color: var(--color-muted-foreground);
+  }
+}

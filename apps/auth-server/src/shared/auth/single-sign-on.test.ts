@@ -464,6 +464,7 @@ describe("single sign-on providers", () => {
     expect((await token.json()).refresh_token).toEqual(expect.any(String));
 
     delivered = [];
+    const { deliveries } = await h.webhookReceiver({ events: ["user.signed_out_everywhere"] });
     const ended = await admin.caller()({
       path: END_SSO_SESSIONS_PATH,
       body: { providerId: "acme" },
@@ -471,6 +472,13 @@ describe("single sign-on providers", () => {
     expect(ended.ok).toBe(true);
     await vi.waitFor(() => expect(delivered).toHaveLength(1));
     const { rows } = await h.sql("select id from users where email = $1", [ada.email]);
+    // Every app lost Ada's tokens: services hear it as a sign-out everywhere, by policy.
+    expect((await deliveries()).map((row) => row.payload)).toEqual([
+      expect.objectContaining({
+        user_id: (rows[0] as { id: string }).id,
+        initiating_entity: "policy",
+      }),
+    ]);
     expect(decodeJwt(delivered[0] ?? "")).toMatchObject({
       aud: client.client_id,
       sub: (rows[0] as { id: string }).id,

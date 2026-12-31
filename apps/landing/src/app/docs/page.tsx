@@ -59,6 +59,7 @@ const contents: TableOfContentsItem[] = [
   { id: "security-admins", title: "Managing people", depth: 2 },
   { id: "security-activity", title: "Access and activity", depth: 2 },
   { id: "security-management", title: "Services that manage accounts", depth: 2 },
+  { id: "security-webhooks", title: "Webhooks", depth: 2 },
   { id: "email", title: "Email over SMTP" },
   { id: "email-tls", title: "Encrypted, always", depth: 2 },
   { id: "languages", title: "Languages" },

@@ -9,6 +9,7 @@ export const ADMIN_PAGES = {
   activity: "/admin/activity",
   clients: "/admin/clients",
   origins: "/admin/origins",
+  webhooks: "/admin/webhooks",
   sso: "/admin/sso",
   languages: "/admin/languages",
 } as const satisfies Record<string, Route>;

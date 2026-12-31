@@ -2,6 +2,7 @@
 
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
+import { getWebhookEvents } from "@/shared/auth/auth";
 import { CAPTCHA_MESSAGE } from "@/shared/auth/auth-errors";
 import { callAuth } from "@/shared/auth/server-endpoint";
 import { requireAdmin } from "@/shared/auth/session";
@@ -62,6 +63,7 @@ export async function decideRequestAction(
           sendEmail: sendEmailInBackground,
           env: env(),
           localeSettings: getLocaleSettings,
+          webhooks: getWebhookEvents(),
         },
         parsed.value,
       ),

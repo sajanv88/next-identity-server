@@ -1,12 +1,9 @@
 import { CallToAction } from "@/components/call-to-action/call-to-action";
-import { Connect } from "@/components/connect/connect";
-import { Deploy } from "@/components/deploy/deploy";
-import { Facts } from "@/components/facts/facts";
-import { Faq } from "@/components/faq/faq";
+import { Compare } from "@/components/compare/compare";
+import { Faq, QUESTIONS } from "@/components/faq/faq";
 import { Features } from "@/components/features/features";
 import { Hero } from "@/components/hero/hero";
 import { HowItWorks } from "@/components/how-it-works/how-it-works";
-import { Pillars } from "@/components/pillars/pillars";
 import { Preview } from "@/components/preview/preview";
 import { QuickStart } from "@/components/quick-start/quick-start";
 import { Sdks } from "@/components/sdks/sdks";
@@ -14,32 +11,45 @@ import { Security } from "@/components/security/security";
 import { SiteFooter } from "@/components/site-footer/site-footer";
 import { SiteHeader } from "@/components/site-header/site-header";
 import { SkipLink } from "@/components/skip-link/skip-link";
-import { Stack } from "@/components/stack/stack";
-import { Why } from "@/components/why/why";
+import { Standards } from "@/components/standards/standards";
+import { UseCases } from "@/components/use-cases/use-cases";
 import { PRODUCT_NAME, REPO_URL, SITE_DESCRIPTION, SITE_URL } from "@/content/site";
 
 // What search engines read about the project, beside the page itself.
-const STRUCTURED_DATA = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  name: PRODUCT_NAME,
-  description: SITE_DESCRIPTION,
-  url: `${SITE_URL}/`,
-  applicationCategory: "DeveloperApplication",
-  operatingSystem: "Linux, Docker, Kubernetes",
-  license: "https://opensource.org/licenses/MIT",
-  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-  featureList: [
-    "OpenID Connect and OAuth 2.0 with PKCE and pushed authorization requests",
-    "Single sign-on for companies over SAML and OpenID Connect",
-    "Organizations for business customers, set up from a link",
-    "Directory sync over SCIM 2.0 from Okta and Entra ID",
-    "Two-factor authentication",
-    "Sign-in for MCP servers and AI agents, with token exchange",
-    "SDKs for Node.js, Python, .NET and Go",
-  ],
-  sameAs: [REPO_URL],
-}).replace(/</g, "\\u003c");
+const STRUCTURED_DATA = JSON.stringify([
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: PRODUCT_NAME,
+    description: SITE_DESCRIPTION,
+    url: `${SITE_URL}/`,
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Linux, Docker, Kubernetes",
+    license: "https://opensource.org/licenses/MIT",
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+    featureList: [
+      "OpenID Connect and OAuth 2.0 with PKCE and pushed authorization requests",
+      "Single sign-on for companies over SAML and OpenID Connect",
+      "Organizations for business customers, set up from a link",
+      "Directory sync over SCIM 2.0 from Okta and Entra ID",
+      "Two-factor authentication and passkeys",
+      "Activity log with export, and access reviews",
+      "Webhooks as signed Security Event Tokens",
+      "Sign-in for MCP servers and AI agents, with token exchange",
+      "SDKs for Node.js, Python, .NET and Go",
+    ],
+    sameAs: [REPO_URL],
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: QUESTIONS.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: { "@type": "Answer", text: item.answer },
+    })),
+  },
+]).replace(/</g, "\\u003c");
 
 export default function Home() {
   return (
@@ -56,18 +66,15 @@ export default function Home() {
       <SiteHeader />
       <main id="content">
         <Hero />
-        <Facts />
-        <Pillars />
-        <Why />
+        <Standards />
+        <UseCases />
         <Features />
         <Preview />
+        <Compare />
         <HowItWorks />
+        <Security />
         <QuickStart />
         <Sdks />
-        <Connect />
-        <Security />
-        <Deploy />
-        <Stack />
         <Faq />
         <CallToAction />
       </main>

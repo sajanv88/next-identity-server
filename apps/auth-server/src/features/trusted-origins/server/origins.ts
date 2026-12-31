@@ -11,6 +11,7 @@ import {
 import { requireAdmin } from "@/shared/auth/session";
 import { type AddedOrigins, MAX_ADDED_ORIGINS } from "@/shared/auth/trusted-origins";
 import { env, type ServerEnv } from "@/shared/config/env";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 import type { AddOriginInput } from "../schemas/origin";
 import type { AddOriginProblem, TrustedOriginRow, TrustedOriginsList } from "../types";
 
@@ -24,6 +25,7 @@ export type OriginDeps = {
   env: Pick<ServerEnv, "isProduction" | "betterAuthUrl" | "trustedOrigins">;
   /** The cache Better Auth reads, cleared after a change so it applies here at once. */
   addedOrigins: AddedOrigins;
+  webhooks: WebhookEvents;
 };
 
 export function toAddedRow(origin: TrustedOriginSummary): TrustedOriginRow {
@@ -79,16 +81,19 @@ export async function addOrigin(
   });
   if (added.status === "duplicate") return problem("duplicate");
   deps.addedOrigins.clear();
+  await deps.webhooks.emit("trusted_origin.added", { origin, actor_user_id: actorUserId });
   return { kind: "added", origin };
 }
 
 /** Removes an origin an admin added. `missing` when it's gone already. */
 export async function removeOrigin(
-  deps: Pick<OriginDeps, "db" | "addedOrigins">,
+  deps: Pick<OriginDeps, "db" | "addedOrigins" | "webhooks">,
+  actorUserId: string,
   id: string,
 ): Promise<{ kind: "removed"; origin: string } | { kind: "missing" }> {
   const origin = await removeTrustedOrigin(deps.db, id);
   if (origin === null) return { kind: "missing" };
   deps.addedOrigins.clear();
+  await deps.webhooks.emit("trusted_origin.removed", { origin, actor_user_id: actorUserId });
   return { kind: "removed", origin };
 }

@@ -6,14 +6,21 @@ import {
   getUserDetail,
   latestAdminAction,
   type ManagementRequestEntry,
-  recordAdminAction,
   userStatus,
 } from "@repo/db";
 import { AUTH_PAGES } from "@/shared/auth/auth-pages";
 import { accountDisabledTemplate, accountEnabledTemplate } from "@/shared/email";
 import type { DecideRequestInput } from "../schemas/requests";
 import type { RequestProblem, RequestResult } from "../types";
-import { type AdminDeps, brand, languageOf, OK, run, untilText } from "./manage";
+import {
+  type AdminDeps,
+  brand,
+  languageOf,
+  OK,
+  recordAccountAction,
+  run,
+  untilText,
+} from "./manage";
 
 // An admin's decision on what a service asked the management API to do. Nothing a service
 // asks for happens until an admin approves it here; then it's done as the Users screen does
@@ -60,7 +67,7 @@ async function carryOut(
   if (request.action === "user.sign_out") {
     const result = await run(deps, "/admin/revoke-user-sessions", { userId });
     if (!result.ok) return fail(result.problem);
-    await recordAdminAction(deps.db, { action: "user.sign_out", targetUserId: userId, actor });
+    await recordAccountAction(deps, { action: "user.sign_out", targetUserId: userId, actor });
     return OK;
   }
 
@@ -72,7 +79,7 @@ async function carryOut(
       ...(until ? { banExpiresIn: Math.floor((until.getTime() - now.getTime()) / 1000) } : {}),
     });
     if (!result.ok) return fail(result.problem);
-    await recordAdminAction(deps.db, {
+    await recordAccountAction(deps, {
       action: "user.disable",
       targetUserId: userId,
       actor,
@@ -93,7 +100,7 @@ async function carryOut(
 
   const result = await run(deps, "/admin/unban-user", { userId });
   if (!result.ok) return fail(result.problem);
-  await recordAdminAction(deps.db, { action: "user.enable", targetUserId: userId, actor });
+  await recordAccountAction(deps, { action: "user.enable", targetUserId: userId, actor });
   deps.sendEmail(
     request.targetEmail,
     targetLanguage(deps, userId).then((locale) =>

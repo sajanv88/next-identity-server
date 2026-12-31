@@ -21,6 +21,7 @@ export const dotnetContents: TableOfContentsItem[] = [
   { id: "dotnet-mcp", title: "An MCP server" },
   { id: "dotnet-service", title: "Call an API as a service" },
   { id: "dotnet-management", title: "The management API" },
+  { id: "dotnet-webhooks", title: "Webhooks" },
 ];
 
 export function DotnetGuide() {
@@ -378,6 +379,19 @@ public sealed class Chargebacks(INextIdpManagement accounts)
             Organizations
           </DocsLink>
           . The <a href={README}>README</a> lists every setting and option.
+        </p>
+      </Section>
+
+      <Section id="dotnet-webhooks" title="Webhooks">
+        <p className="article__text">
+          <C>AddWebhooks()</C> on the builder (the <C>ClientId</C> is checked at startup), then{" "}
+          <C>app.MapNextIdpWebhook(&quot;/identity-events&quot;, handler)</C>: an anonymous
+          endpoint, so <C>AddApi()</C>&apos;s fallback policy leaves it alone, that answers 202.
+          Without ASP.NET Core, <C>IWebhookVerifier.VerifyAsync(contentType, body)</C> checks one.
+        </p>
+        <p className="article__text">
+          The events, what each carries, and the answers and retries are on
+          <DocsLink page="webhooks">Webhooks</DocsLink>.
         </p>
       </Section>
     </>

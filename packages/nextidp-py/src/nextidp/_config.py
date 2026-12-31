@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 from urllib.parse import SplitResult, urlsplit
 
 from nextidp._return_path import safe_path
+from nextidp._webhook import WebhookConfig
 from nextidp.errors import IdpError
 
 if TYPE_CHECKING:
@@ -313,6 +314,20 @@ def resolve_service_config(options: IdpOptions) -> ServiceConfig:
     return ServiceConfig(
         issuer=issuer, client_id=client_id, client_secret=client_secret, resource=resource
     )
+
+
+def resolve_webhook_config(options: IdpOptions) -> WebhookConfig:
+    """The issuer, and the service's client ID webhooks are addressed to."""
+    settings = _Settings(options)
+    issuer = settings.issuer()
+    client_id = settings.pick("client_id", "IDP_CLIENT_ID")
+    if client_id is None:
+        settings.problems.append(
+            "client_id (IDP_CLIENT_ID) is required for webhooks: they're addressed to it"
+        )
+    if settings.problems or issuer is None or client_id is None:
+        raise settings.fail()
+    return WebhookConfig(issuer=issuer, client_id=client_id)
 
 
 def resolve_issuer(options: IdpOptions) -> str:

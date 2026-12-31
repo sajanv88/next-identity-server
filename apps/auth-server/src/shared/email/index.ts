@@ -17,6 +17,7 @@ export {
   resetPasswordTemplate,
   twoFactorResetTemplate,
   verifyEmailTemplate,
+  webhookFailedTemplate,
 } from "./templates";
 export type { EmailContent, EmailMessage, EmailProvider } from "./types";
 

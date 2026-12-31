@@ -28,10 +28,11 @@
 
   &__title {
     margin: 0;
+    font-family: var(--app-font-heading);
     font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-semibold);
     line-height: 1.05;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 

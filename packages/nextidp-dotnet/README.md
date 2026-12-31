@@ -292,6 +292,28 @@ builder.Services.AddGrpcClient<Billing.BillingClient>(o => o.Address = new("http
 
 Call credentials go over TLS only. `o.AllowInsecureLoopback = true` allows plain HTTP to `localhost`, for development. An `Unauthenticated` reply drops the cached token, so the next call gets a new one. The call itself isn't retried, since a gRPC call may not be safe to repeat.
 
+## Receiving webhooks
+
+Next-Identity Server can tell a service when someone signs up, is disabled or deleted, signs out everywhere, or when an app or a trusted origin changes. An admin adds the webhook on `/admin/webhooks`, for one of the services they made. Each event is a Security Event Token (RFC 8417) posted to its URL (RFC 8935), signed with the server's keys and addressed to that service's client ID, so nextidp checks it with the issuer's keys and no shared secret.
+
+```csharp
+builder.Services.AddNextIdp(builder.Configuration).AddWebhooks(); // ClientId checked at startup
+
+app.MapNextIdpWebhook("/identity-events", async (webhook, context) =>
+{
+    if (webhook.Type == "user.deleted")
+    {
+        await RemoveCustomerAsync(webhook.Payload.GetProperty("user_id").GetString()!);
+    }
+});
+```
+
+The endpoint is anonymous (a webhook carries no bearer token, so `AddApi()`'s fallback policy doesn't apply to it) and answers 202 unless the handler sets another status. Each webhook is checked: the content type `application/secevent+jwt`, `typ` secevent+jwt, the issuer's signature, `iss`, `aud` the `ClientId`, a `jti`, and `iat` no older than 5 minutes (`maxAge`). `webhook.Type` is `user.created`, `user.updated`, `user.signed_in`, `user.signed_out_everywhere`, `user.disabled`, `user.enabled`, `user.deleted`, `user.credential_changed`, `access.removed`, `client.created`, `client.updated`, `client.disabled`, `client.enabled`, `client.deleted`, `trusted_origin.added`, `trusted_origin.removed`, or `verification` (sent when the webhook is added, and by its Send a test event). `webhook.Payload` holds ids and fixed words, and `email`, `email_verified` and `name` on account events when the webhook includes personal data.
+
+A webhook that doesn't check out gets RFC 8935's 400 with `err` (`WebhookErrors`: `invalid_request`, `invalid_key`, `invalid_issuer`, `invalid_audience`, `authentication_failed`), and the server doesn't send it again, except for `invalid_key`. When the issuer's keys can't be fetched the answer is 503, and when the handler throws 500: the server tries again 15 minutes, 1 hour and 8 hours later. A webhook can arrive twice with the same `Jti`, so keep the ones you've handled for a day if a repeat matters. Events can also arrive out of order, since a retry comes after later events: compare each one's `occurred_at` (in the payload) with the last you handled for that account, and ignore an older one.
+
+Without ASP.NET Core, `IWebhookVerifier.VerifyAsync(contentType, body)` returns the `NextIdpWebhook` or throws `NextIdpException` `invalid_webhook`, whose `WebhookError` is the `err` to answer with.
+
 ## The management API
 
 A service with its own client can look Next-Identity Server's accounts up, and ask for an account to be signed out, disabled or enabled. Those requests wait for an admin, who approves or denies them on `/admin/requests`. The server needs `MANAGEMENT_API=true`, and the client needs the management API and its scopes (`management:users.read`, `management:users.manage`) on the admin screen.
@@ -409,7 +431,7 @@ Every request to the auth server goes through the `NextIdp` named `HttpClient` (
 
 ## Errors
 
-Every error is a `NextIdpException` with a `Code`, the same codes as the npm and Python packages: `misconfigured`, `discovery_failed`, `missing_token`, `invalid_token`, `insufficient_scope`, `service_token_failed`, `token_exchange_failed`, `pushed_authorization_failed`, `management_refused` (a `NextIdpManagementException`) and `management_unavailable`. A session's refresh that fails, userinfo that fails, and a back-channel logout token that doesn't check out are logged as `refresh_failed`, `userinfo_failed` and `invalid_logout_token`. Its message never holds a token, a secret or a claim.
+Every error is a `NextIdpException` with a `Code`, the same codes as the npm and Python packages: `misconfigured`, `discovery_failed`, `missing_token`, `invalid_token`, `insufficient_scope`, `service_token_failed`, `token_exchange_failed`, `pushed_authorization_failed`, `invalid_webhook` (with RFC 8935's `WebhookError`), `management_refused` (a `NextIdpManagementException`) and `management_unavailable`. A session's refresh that fails, userinfo that fails, and a back-channel logout token that doesn't check out are logged as `refresh_failed`, `userinfo_failed` and `invalid_logout_token`. Its message never holds a token, a secret or a claim.
 
 ## Telemetry
 

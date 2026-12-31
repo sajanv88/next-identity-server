@@ -28,6 +28,7 @@ export const CAPTCHA_ENDPOINTS = [
   "/two-factor/generate-backup-codes",
   "/change-password",
   "/passkey/allow-enrollment",
+  "/delete-user",
 ];
 
 /** The token a form posted, or undefined (no widget, or JavaScript off). */

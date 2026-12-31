@@ -1,0 +1,26 @@
+@use "abstracts" as a;
+
+.add-webhook-dialog {
+  &__form {
+    display: grid;
+    gap: a.space(5);
+  }
+
+  &__personal {
+    display: flex;
+    gap: a.space(3);
+    align-items: flex-start;
+  }
+
+  &__personal-label {
+    display: grid;
+    gap: a.space(1);
+    font-weight: var(--font-weight-medium);
+  }
+
+  &__hint {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-normal);
+  }
+}

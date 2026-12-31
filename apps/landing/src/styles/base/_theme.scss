@@ -2,6 +2,10 @@
 
 // New tokens nuvui doesn't have get an --app- prefix.
 :root {
+  // IBM Plex from next/font (the root layout's classes), before nuvui's own stacks.
+  --font-sans: var(--app-font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--app-font-mono), ui-monospace, monospace;
+  --app-font-heading: var(--app-font-display), var(--font-sans);
   --app-content-max-width: 72rem;
 
   // The sticky navigation bar's height, plus a little air, so a heading a link jumps to

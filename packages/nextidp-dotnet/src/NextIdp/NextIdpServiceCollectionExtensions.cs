@@ -7,6 +7,7 @@ using NextIdp.Http;
 using NextIdp.Keys;
 using NextIdp.Management;
 using NextIdp.Tokens;
+using NextIdp.Webhooks;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -23,6 +24,16 @@ public sealed class NextIdpBuilder
     public IServiceCollection Services { get; }
 
     internal NextIdpParts Parts { get; }
+
+    /// <summary>
+    /// Checks at startup that the client's ID is set, for a service that receives Next-Identity Server's
+    /// webhooks through <see cref="IWebhookVerifier"/>: they're addressed to it.
+    /// </summary>
+    public NextIdpBuilder AddWebhooks()
+    {
+        Parts.Webhooks = true;
+        return this;
+    }
 
     /// <summary>Checks the client's ID and secret at startup, for an app that gets service tokens or exchanges tokens.</summary>
     public NextIdpBuilder AddServiceTokens()
@@ -101,6 +112,7 @@ public static class NextIdpServiceCollectionExtensions
         services.TryAddSingleton<Discovery>();
         services.TryAddSingleton<SigningKeys>();
         services.TryAddSingleton<IAccessTokenVerifier, AccessTokenVerifier>();
+        services.TryAddSingleton<IWebhookVerifier, WebhookVerifier>();
         services.TryAddSingleton<INextIdpTokens, NextIdpTokens>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TokenHandlerSettings>, TokenHandlerValidator>());
         return new NextIdpBuilder(services, parts);

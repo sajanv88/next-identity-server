@@ -2,7 +2,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@n
 import { repo } from "@/content/site";
 import "./faq.scss";
 
-const QUESTIONS = [
+export const QUESTIONS = [
   {
     id: "licence",
     question: "Is it free for commercial use?",
@@ -20,6 +20,12 @@ const QUESTIONS = [
     question: "Which OAuth and OIDC flows does it support?",
     answer:
       "The authorization code flow with PKCE (S256) for apps that sign people in, refresh tokens that rotate, client credentials for services that call your APIs, and token exchange (RFC 8693) for MCP servers that call them for the person. An app can push its authorization request from its server first (PAR, RFC 9126): it's authenticated and checked before the user sees anything, and the browser carries only a one-time request_uri. No implicit flow and no device flow: they're the ones that go wrong.",
+  },
+  {
+    id: "webhooks",
+    question: "Can my services hear when an account changes?",
+    answer:
+      "Yes, with webhooks. An admin turns them on at /admin/webhooks and adds one for a service, choosing its events: sign-ups, sign-ins, disabled and deleted accounts, removed access, app and trusted origin changes. Each event is a Security Event Token (RFC 8417) signed with the server's keys and addressed to that service, so it checks it against the JWKS with no secret to share; nextidp does it in one line in Node.js, Python, .NET and Go. One that isn't delivered is tried again 15 minutes, 1 hour and 8 hours later, then the admins get an email.",
   },
   {
     id: "accounts",
@@ -55,13 +61,13 @@ const QUESTIONS = [
     id: "mcp-server",
     question: "How do I put sign-in in front of my own MCP server?",
     answer:
-      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server, in Python with FastAPI, Flask and the MCP Python SDK, and in .NET with ASP.NET Core and the MCP C# SDK; apps/example-mcp in the repository is a whole one.",
+      "With nextidp: turn on resourceMetadata and the server publishes its protected resource metadata (RFC 9728), and every 401 names it, which is how MCP clients find this server. requireToken (IdpGuard in NestJS) checks each request's token and its scopes. It works with Express, Fastify, Hono, Next.js, NestJS and Node's own server, in Python with FastAPI, Flask and the MCP Python SDK, in .NET with ASP.NET Core and the MCP C# SDK, and in Go with chi, net/http, Fiber and the MCP Go SDK; apps/example-mcp in the repository is a whole one.",
   },
   {
     id: "mcp-exchange",
     question: "Can my MCP server call my other APIs for the person?",
     answer:
-      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), exchange_token() in Python, or ExchangeAsync() in .NET.",
+      "Yes, without passing their token on. With token exchange (RFC 8693) it trades the person's token for one meant for that API, as the same person, with the MCP server named in the token's act claim. Nothing is allowed until you give its client a tokenExchange policy in the provisioning file, naming which API's tokens it may trade, for which APIs and scopes. In nextidp it's one call: exchangeToken(), exchange_token() in Python, ExchangeAsync() in .NET, or ExchangeToken() in Go.",
   },
   {
     id: "organizations",

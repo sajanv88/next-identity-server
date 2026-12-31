@@ -62,14 +62,16 @@ jobs:
               *) code=true ;;
             esac
             case "${path}" in
-              packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml) nextidp_py=true ;;
+              packages/nextidp-py/* | apps/example-py/* | .github/workflows/nextidp-py-release.yaml | .github/workflows/pr.yaml | \
+                packages/nextidp/test/webhook-vectors.json) nextidp_py=true ;;
             esac
             case "${path}" in
-              packages/nextidp-dotnet/* | apps/example-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml) nextidp_dotnet=true ;;
+              packages/nextidp-dotnet/* | apps/example-dotnet/* | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/pr.yaml | \
+                packages/nextidp/test/webhook-vectors.json) nextidp_dotnet=true ;;
             esac
             case "${path}" in
               packages/nextidp-go/* | apps/example-go/* | .github/workflows/nextidp-go-release.yaml | .github/workflows/pr.yaml | \
-                packages/nextidp-py/tests/sealed_vectors.json) nextidp_go=true ;;
+                packages/nextidp-py/tests/sealed_vectors.json | packages/nextidp/test/webhook-vectors.json) nextidp_go=true ;;
             esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
@@ -157,6 +159,9 @@ jobs:
       - run: uv run ruff check --output-format=github
       - run: uv run ruff format --check
       - run: uv run mypy
+      # The webhook vectors the auth server signed, which every SDK's tests check.
+      - name: Same webhook vectors as the npm package
+        run: cmp tests/webhook_vectors.json ../nextidp/test/webhook-vectors.json
       - run: uv build
       - run: uv run twine check --strict dist/*
       - name: Lint the example Python app (apps/example-py)
@@ -236,6 +241,9 @@ jobs:
           global-json-file: packages/nextidp-dotnet/global.json
       - run: dotnet restore
       - run: dotnet format --verify-no-changes --no-restore
+      # The webhook vectors the auth server signed, which every SDK's tests check.
+      - name: Same webhook vectors as the npm package
+        run: cmp test/NextIdp.Tests/Vectors/webhook-vectors.json ../nextidp/test/webhook-vectors.json
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release
       - run: dotnet pack --no-build -c Release -o "${RUNNER_TEMP}/nupkgs"
@@ -276,6 +284,9 @@ jobs:
       # The cookie vectors the npm package sealed, which the Python and Go tests both open.
       - name: Same sealed vectors as the Python package
         run: cmp testdata/sealed_vectors.json ../nextidp-py/tests/sealed_vectors.json
+      # The webhook vectors the auth server signed, which every SDK's tests check.
+      - name: Same webhook vectors as the npm package
+        run: cmp testdata/webhook_vectors.json ../nextidp/test/webhook-vectors.json
       # The example apps, on the package in this checkout (a replace in their go.mod).
       - name: The example apps
         working-directory: apps/example-go

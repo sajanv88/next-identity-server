@@ -9,6 +9,7 @@ import {
   InboxIcon,
   LanguagesIcon,
   LayoutDashboardIcon,
+  SendIcon,
   UsersIcon,
 } from "@nuvui/icons";
 import {
@@ -49,6 +50,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     items: [
       { page: "clients", label: "OIDC clients", Icon: GridIcon },
       { page: "origins", label: "Trusted origins", Icon: GlobeIcon },
+      { page: "webhooks", label: "Webhooks", Icon: SendIcon },
     ],
   },
   {

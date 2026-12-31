@@ -50,6 +50,7 @@ export {
   countDirectoryGroups,
   type DirectoryGroup,
   directoryHasAccountOff,
+  directoryUserAccount,
   getDirectoryGroup,
   listAccountDirectoryGroups,
   listDirectoryGroups,
@@ -139,8 +140,10 @@ export {
   type OrganizationDomainState,
   type OrganizationSignIn,
   type OrganizationSummary,
+  organizationChoices,
   organizationForSignIn,
   organizationIdUsedBefore,
+  organizationManagingEmail,
   organizationOfProvider,
   recordOrganizationAction,
   removeOrganizationDomain,
@@ -217,6 +220,39 @@ export {
   type UserSecurity,
   updateUserAccess,
 } from "./queries/users";
+export {
+  type ClaimedDelivery,
+  type ClaimOptions,
+  claimDisableLapses,
+  claimWebhookDeliveries,
+  claimWebhookFailureNotice,
+  countWebhookDeliveries,
+  countWebhooks,
+  createWebhook,
+  type DeliveryAnswer,
+  deleteWebhook,
+  deleteWebhookDeliveriesBefore,
+  endWebhookDelivery,
+  getWebhook,
+  getWebhookSettings,
+  listWebhookDeliveries,
+  listWebhooks,
+  markWebhookDelivered,
+  type NewWebhook,
+  type NewWebhookDelivery,
+  queueWebhookDeliveries,
+  resendWebhookDelivery,
+  retryWebhookDelivery,
+  saveWebhookSettings,
+  updateWebhook,
+  verifiedOrganizationDomains,
+  type WebhookDeliveryRow,
+  type WebhookSummary,
+  type WebhookTarget,
+  webhookExists,
+  webhookPerson,
+  webhookTargets,
+} from "./queries/webhooks";
 export type { ActivityEvent, ActivityEventType } from "./schema/activity-events";
 export type { AdminActionKind } from "./schema/admin-actions";
 export type {
@@ -233,3 +269,4 @@ export type {
 export type { Session } from "./schema/sessions";
 export type { SsoProvider } from "./schema/sso-providers";
 export type { User, UserRole } from "./schema/users";
+export type { Webhook, WebhookDelivery, WebhookDeliveryStatus } from "./schema/webhooks";

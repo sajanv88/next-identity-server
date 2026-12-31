@@ -7,7 +7,7 @@ export const OG_IMAGE = {
   path: "/og.png",
   width: 1200,
   height: 630,
-  alt: `${PRODUCT_NAME}: the identity server you run yourself. Company SSO over SAML and OIDC, organizations set up from one link, sign-in for AI agents and MCP servers, two-factor, OpenID Connect, and SDKs for Node.js, Python and .NET.`,
+  alt: `${PRODUCT_NAME}: enterprise SSO on infrastructure you own. SAML and OIDC single sign-on, SCIM provisioning, MFA and passkeys, audit logs, webhooks and sign-in for AI agents, with SDKs for Node.js, Python, .NET and Go.`,
 };
 
 /**
@@ -18,7 +18,7 @@ export const SITE_URL = (process.env.SITE_URL ?? "http://localhost:3002").replac
 
 /** What the site says it is, in search results and link previews. */
 export const SITE_DESCRIPTION =
-  "A self-hosted OpenID Connect server: sign-in and two-factor, single sign-on for companies over SAML or OpenID Connect, organizations for your business customers with directory sync over SCIM, and sign-in for MCP servers and AI agents. A Docker image, a Helm chart, and SDKs for Node.js, Python and .NET.";
+  "Open-source, self-hosted identity: SAML and OIDC SSO, SCIM, MFA and passkeys, audit logs, webhooks and sign-in for AI agents. One Docker image, MIT licensed.";
 
 export const REPO_URL = "https://github.com/sajanv88/next-identity-server";
 
@@ -46,6 +46,12 @@ export const DOCS_PAGES = [
     href: `${DOCS_PATH}/organizations`,
     name: "Organizations",
     about: "Your customers' companies: setup links, company sign-in, policies.",
+  },
+  {
+    key: "webhooks",
+    href: `${DOCS_PATH}/webhooks`,
+    name: "Webhooks",
+    about: "Your services told when accounts, apps and trusted origins change.",
   },
   {
     key: "node",
@@ -86,14 +92,18 @@ export const NAV_GROUPS = [
   {
     name: "Product",
     sections: [
-      { id: "why", name: "Why", about: "What you get by running your own identity server." },
+      {
+        id: "use-cases",
+        name: "Use cases",
+        about: "Selling to enterprises, one sign-in for every app, AI agents.",
+      },
       {
         id: "features",
-        name: "Features",
-        about: "Sign-in, two-factor, organizations, MCP servers and the admin.",
+        name: "Capabilities",
+        about: "SSO, directory sync, MFA, APIs, agents and governance.",
       },
-      { id: "how-it-works", name: "How it works", about: "An app's sign-in, step by step." },
-      { id: "security", name: "Security", about: "What's on by default, and what's yours to set." },
+      { id: "why", name: "Why self-host", about: "Compared with a hosted identity provider." },
+      { id: "security", name: "Security", about: "What's on by default, and how it's run." },
     ],
   },
   {
@@ -103,14 +113,10 @@ export const NAV_GROUPS = [
       {
         id: "sdks",
         name: "SDKs",
-        about: "nextidp for Node.js, Python and .NET: sign-in in one call.",
+        about: "nextidp for Node.js, Python, .NET and Go: sign-in in one call.",
       },
-      {
-        id: "connect",
-        name: "Connect by hand",
-        about: "Any OIDC library, the endpoints, API tokens.",
-      },
-      { id: "deploy", name: "Deploy", about: "The Docker image and the Helm chart." },
+      { id: "how-it-works", name: "How it works", about: "An app's sign-in, step by step." },
+      { id: "deploy", name: "Deploy", about: "The Docker image, the Helm chart and Argo CD." },
     ],
   },
 ] as const;

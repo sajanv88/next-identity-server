@@ -1,9 +1,19 @@
 // Test-only helpers: a real createAuth() over a migrated PGlite database, driven through
 // Better Auth's HTTP handler the way browsers and OIDC clients drive it.
-import { getPlatformClientId, trustedOriginValues, twoFactorRequiredDomains } from "@repo/db";
+import {
+  createWebhook,
+  getPlatformClientId,
+  getWebhookSettings,
+  saveWebhookSettings,
+  trustedOriginValues,
+  twoFactorRequiredDomains,
+} from "@repo/db";
 import { createTestDb } from "@repo/db/testing";
 import type { ServerEnv } from "@/shared/config/env";
 import type { EmailContent, EmailMessage } from "@/shared/email";
+import { createWebhookEvents } from "@/shared/webhooks/emitter";
+import { WEBHOOK_EVENT_TYPES } from "@/shared/webhooks/events";
+import { createWebhookSettings } from "@/shared/webhooks/settings";
 import { createActivityLog } from "./activity";
 import { type AuthDeps, createAuth } from "./auth-config";
 import { EMAIL_LINK_PATH } from "./email-links";
@@ -80,6 +90,9 @@ export async function createHarness(
   const platformClient = createPlatformClient(() => getPlatformClientId(database));
   const twoFactorDomains = createTwoFactorDomains(() => twoFactorRequiredDomains(database));
   const activityLog = createActivityLog(database);
+  // Whether webhooks are on: tests clear it after turning them on, as the webhooks screen does.
+  const webhookSettings = createWebhookSettings(() => getWebhookSettings(database));
+  const webhooks = createWebhookEvents({ database, enabled: webhookSettings });
   const auth = createAuth({
     env,
     database,
@@ -88,6 +101,7 @@ export async function createHarness(
     platformClient,
     twoFactorDomains,
     activityLog,
+    webhooks,
     ...options,
   });
   /**
@@ -95,6 +109,7 @@ export async function createHarness(
    * by itself).
    */
   const settled = async () => {
+    await webhooks.settled();
     await outbox;
     await activityLog.settled();
   };
@@ -185,6 +200,42 @@ export async function createHarness(
     return { request, jar, caller };
   }
 
+  /** Webhooks on, or off, as an admin turns them on the webhooks screen. */
+  async function turnWebhooks(enabled: boolean) {
+    await saveWebhookSettings(database, { enabled, updatedBy: null });
+    webhookSettings.clear();
+  }
+
+  /**
+   * Turns webhooks on, with a service ("billing") whose webhook wants `events` (every event by
+   * default). `deliveries()` reads what was written for it so far, oldest first.
+   */
+  async function webhookReceiver(
+    options: { events?: readonly string[]; personal?: boolean; organizations?: string[] } = {},
+  ) {
+    await sql(
+      "insert into oauth_clients (client_id, name, redirect_uris, grant_types, reference_id) values ('billing', 'Billing console', '{}', '{client_credentials}', 'admins') on conflict do nothing",
+    );
+    const webhookId = await createWebhook(database, {
+      clientId: "billing",
+      url: "https://billing.example.com/identity-events",
+      events: options.events ?? WEBHOOK_EVENT_TYPES,
+      includePersonalData: options.personal ?? false,
+      organizationIds: options.organizations ?? [],
+      createdBy: null,
+    });
+    await turnWebhooks(true);
+    const deliveries = async () => {
+      await settled();
+      const { rows } = await sql(
+        "select * from webhook_deliveries where webhook_id = $1 order by created_at, id",
+        [webhookId],
+      );
+      return rows as WebhookDeliveryRow[];
+    };
+    return { webhookId, deliveries };
+  }
+
   /** Raw SQL against the test database, for setup the app itself never does (making an admin). */
   async function sql(query: string, params: unknown[] = []) {
     return database.$client.query(query, params);
@@ -202,6 +253,10 @@ export async function createHarness(
     addedOrigins,
     platformClient,
     twoFactorDomains,
+    webhooks,
+    webhookSettings,
+    turnWebhooks,
+    webhookReceiver,
     /** The address an email's short link stands for, to look at or tamper with. */
     addressBehind: async (link: string) => {
       const response = await auth.handler(new Request(link, { redirect: "manual" }));
@@ -213,6 +268,18 @@ export async function createHarness(
   };
 }
 
+/** A webhook_deliveries row as SQL reads it. */
+export type WebhookDeliveryRow = {
+  id: string;
+  jti: string;
+  event_type: string;
+  payload: Record<string, unknown>;
+  status: string;
+  attempts: number;
+  next_attempt_at: Date | null;
+  last_status: number | null;
+  last_problem: string | null;
+};
 const EMAIL_LINK_PREFIX = `/api/auth${EMAIL_LINK_PATH}/`;
 
 export function linkIn(email: EmailMessage | undefined): string {

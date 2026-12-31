@@ -39,6 +39,12 @@ public static class NextIdpErrorCodes
     /// <summary>A back-channel logout token didn't verify: its signature, issuer, audience, expiry, event, or what it names.</summary>
     public const string InvalidLogoutToken = "invalid_logout_token";
 
+    /// <summary>
+    /// A webhook wasn't a Security Event Token for this service (400): <see cref="NextIdpException.WebhookError"/>
+    /// is RFC 8935's code for it.
+    /// </summary>
+    public const string InvalidWebhook = "invalid_webhook";
+
     /// <summary>The management API refused a call: <see cref="NextIdpManagementException.Refusal"/> says why.</summary>
     public const string ManagementRefused = "management_refused";
 
@@ -74,6 +80,9 @@ public class NextIdpException : Exception
     /// a client (an MCP client) can find the auth server.
     /// </summary>
     public string? ResourceMetadata { get; init; }
+
+    /// <summary>For a refused webhook: RFC 8935's error code, one of <see cref="Webhooks.WebhookErrors"/>, answered as <c>err</c>.</summary>
+    public string? WebhookError { get; init; }
 
     /// <summary>Whether it's one of the three an API answers a caller with: missing, invalid or insufficient.</summary>
     public bool IsTokenError =>

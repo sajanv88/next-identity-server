@@ -1,0 +1,96 @@
+@use "abstracts" as a;
+
+.use-cases {
+  --nuv-tabs-gap: #{a.space(8)};
+
+  // A grid item: without this, the screenshot's own width would widen the page on a phone.
+  min-inline-size: 0;
+
+  &__panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: a.space(8);
+    align-items: center;
+
+    @include a.breakpoint("lg") {
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      gap: a.space(12);
+    }
+  }
+
+  &__words {
+    display: grid;
+    gap: a.space(4);
+    justify-items: start;
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--app-font-heading);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  &__text {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    line-height: var(--leading-relaxed);
+  }
+
+  &__points {
+    display: grid;
+    gap: a.space(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__point {
+    display: flex;
+    gap: a.space(2);
+    align-items: baseline;
+    line-height: var(--leading-snug);
+  }
+
+  &__check {
+    flex: none;
+    color: var(--color-success);
+    translate: 0 0.15em;
+  }
+
+  &__link {
+    display: inline-flex;
+    gap: a.space(2);
+    align-items: center;
+    min-block-size: var(--nuv-touch-size);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+
+    @include a.focus-ring;
+
+    @include a.hover {
+      text-decoration: underline;
+      text-underline-offset: 0.25em;
+    }
+  }
+
+  // The screenshot, in a frame like a browser window's edge.
+  &__shot {
+    min-inline-size: 0;
+    padding: a.space(2);
+    border: var(--nuv-border-width) solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-muted);
+    box-shadow: var(--shadow-md);
+  }
+
+  &__image {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--radius-lg);
+  }
+}

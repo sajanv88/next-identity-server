@@ -27,6 +27,7 @@ import {
   users,
 } from "../schema";
 import { deleteOrganizationDirectory, unlinkUnmanagedDirectoryAccounts } from "./directory";
+import { emailInSsoDomains } from "./sso-providers";
 
 // Organizations: a customer company's identity side (its name, the email domains it proved it
 // owns, its SSO providers). Members and roles are the platform's, never here. A provider's own
@@ -529,6 +530,24 @@ export async function deleteOrphanOrganization(db: Executor, id: string): Promis
   });
 }
 
+/** The organization that manages this address: one of its verified domains, or below one. */
+export async function organizationManagingEmail(
+  db: Executor,
+  email: string,
+): Promise<{ id: string; name: string } | undefined> {
+  const rows = await db
+    .select({
+      id: organizations.id,
+      name: organizations.name,
+      domain: organizationDomains.domain,
+    })
+    .from(organizationDomains)
+    .innerJoin(organizations, eq(organizations.id, organizationDomains.organizationId))
+    .where(isNotNull(organizationDomains.verifiedAt));
+  const found = rows.find((row) => emailInSsoDomains(email, [row.domain]));
+  return found && { id: found.id, name: found.name };
+}
+
 /** The domains it has proven, sorted: what makes an account one it manages. */
 export async function verifiedDomainsOf(db: Executor, organizationId: string): Promise<string[]> {
   const rows = await db
@@ -781,4 +800,12 @@ export async function organizationForSignIn(
     .orderBy(ssoProviders.createdAt)
     .limit(1);
   return { ...organization, provider };
+}
+
+/** Every organization, by name: what a webhook can be limited to. */
+export async function organizationChoices(db: Executor): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: organizations.id, name: organizations.name })
+    .from(organizations)
+    .orderBy(organizations.name, organizations.id);
 }

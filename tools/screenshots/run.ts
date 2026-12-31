@@ -19,6 +19,7 @@ import {
   capturePlain,
   captureSocial,
   captureSso,
+  captureWebhooks,
   MCP_RESOURCE,
 } from "./capture.ts";
 
@@ -78,6 +79,7 @@ const SETUPS = {
   sso: ["new-sso-provider", "sso-provider", "sso-provider-saml", "admin-sso", "sso-sign-in"],
   admin: ["add-origin", "admin-origins", "admin-overview", "admin-languages"],
   directory: ["directory-token", "admin-organizations"],
+  webhooks: ["admin-webhooks", "add-webhook", "webhook-page"],
 } as const;
 /** The rest are PNG. */
 const WEBP = new Set(["sign-in", "consent", "social-sign-in", "mcp-consent", "sso-sign-in"]);
@@ -456,6 +458,7 @@ async function main(): Promise<void> {
   });
   const ssoData = once(() => psql("sso-providers.sql"));
   const directoryData = once(() => psql("directory.sql"));
+  const webhooksData = once(() => psql("webhooks.sql"));
 
   const browser = await chromium.launch();
   const capture: Capture = {
@@ -528,6 +531,13 @@ async function main(): Promise<void> {
         SCIM_TOKEN_SECRET: randomBytes(32).toString("base64"),
       });
       await captureDirectory(capture);
+    }
+    if (wanted("webhooks")) {
+      say("With webhooks on, and one for the billing console:");
+      managementData();
+      webhooksData();
+      await startAuth({ MANAGEMENT_API: "true" });
+      await captureWebhooks(capture);
     }
   } finally {
     await browser.close();

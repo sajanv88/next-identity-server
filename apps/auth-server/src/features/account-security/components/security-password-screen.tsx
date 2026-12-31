@@ -10,14 +10,19 @@ import {
 import { authPageHref } from "@/shared/auth/auth-pages";
 import { format } from "@/shared/i18n/format";
 import { getI18n, languageChoices } from "@/shared/i18n/server";
+import { accountDeletionFor } from "../server/delete-account";
 import { signInMethodsForAccount } from "../server/sign-in-methods";
 import type { AccountUser } from "../types";
 import { ChangePasswordForm } from "./change-password-form/change-password-form";
+import { DeleteAccountCard } from "./delete-account/delete-account-card";
 import { LanguageForm } from "./language-form/language-form";
 import { SecurityLayout } from "./security-layout/security-layout";
 import "./security-password-screen.scss";
 
-/** /account/security: the password, and the providers linked to the account. */
+/**
+ * /account/security: the password, the providers linked to the account, the language, and
+ * deleting the account.
+ */
 export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
   const [methods, { locale, t }, languages] = await Promise.all([
     signInMethodsForAccount("password"),
@@ -25,6 +30,7 @@ export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
     languageChoices(),
   ]);
   const text = t.profile;
+  const deletion = await accountDeletionFor(user, methods.hasPassword);
   const others = new Intl.ListFormat(locale, { type: "conjunction" }).format(methods.providers);
   return (
     <SecurityLayout user={user} active="password">
@@ -84,6 +90,8 @@ export async function SecurityPasswordScreen({ user }: { user: AccountUser }) {
           </CardContent>
         </Card>
       ) : null}
+
+      {deletion ? <DeleteAccountCard deletion={deletion} email={user.email} t={text} /> : null}
     </SecurityLayout>
   );
 }

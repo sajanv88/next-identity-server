@@ -205,6 +205,20 @@ func ResourceMetadata(idp *nextidp.Idp) fiber.Handler {
 	}
 }
 
+// Webhook is a handler for a webhook route (app.Post): each is checked and handed to handler,
+// and answered as nextidp's ReceiveWebhook says: 202, RFC 8935's 400, 503 without keys, or 500
+// when handler fails. It panics without ClientID, as nextidp's Webhook does.
+func Webhook(idp *nextidp.Idp, handler nextidp.WebhookHandler, opts ...nextidp.WebhookOption) fiber.Handler {
+	if err := idp.CheckWebhooks(); err != nil {
+		panic(err)
+	}
+	return func(c fiber.Ctx) error {
+		// Fiber reuses its buffers: nothing read here outlives the handler.
+		contentType := strings.Clone(c.Get(fiber.HeaderContentType))
+		return write(c, idp.ReceiveWebhook(c.Context(), c.Method(), contentType, c.Body(), handler, opts...))
+	}
+}
+
 func write(c fiber.Ctx, response nextidp.Response) error {
 	for name, values := range response.Header {
 		for _, value := range values {

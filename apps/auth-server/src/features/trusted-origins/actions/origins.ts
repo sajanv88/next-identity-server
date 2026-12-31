@@ -3,7 +3,7 @@
 import { db } from "@repo/db";
 import { refresh } from "next/cache";
 import * as v from "valibot";
-import { getAddedOrigins } from "@/shared/auth/auth";
+import { getAddedOrigins, getWebhookEvents } from "@/shared/auth/auth";
 import { CAPTCHA_MESSAGE } from "@/shared/auth/auth-errors";
 import { requireAdmin } from "@/shared/auth/session";
 import { MAX_ADDED_ORIGINS } from "@/shared/auth/trusted-origins";
@@ -46,7 +46,11 @@ export async function addTrustedOriginAction(
   }
 
   const result = await traceFlow("admin.trusted_origin.add", () =>
-    addOrigin({ db, env: env(), addedOrigins: getAddedOrigins() }, session.user.id, parsed.value),
+    addOrigin(
+      { db, env: env(), addedOrigins: getAddedOrigins(), webhooks: getWebhookEvents() },
+      session.user.id,
+      parsed.value,
+    ),
   );
   if (result.kind === "problem") {
     const message = PROBLEM_TEXT[result.problem];
@@ -59,11 +63,15 @@ export async function addTrustedOriginAction(
 }
 
 export async function removeTrustedOriginAction(id: unknown): Promise<{ ok: boolean }> {
-  await requireAdmin(TRUSTED_ORIGINS_PATH);
+  const session = await requireAdmin(TRUSTED_ORIGINS_PATH);
   const parsed = v.safeParse(OriginIdSchema, id);
   if (!parsed.success) return { ok: false };
   const result = await traceFlow("admin.trusted_origin.remove", () =>
-    removeOrigin({ db, addedOrigins: getAddedOrigins() }, parsed.output),
+    removeOrigin(
+      { db, addedOrigins: getAddedOrigins(), webhooks: getWebhookEvents() },
+      session.user.id,
+      parsed.output,
+    ),
   );
   refresh();
   return { ok: result.kind === "removed" };

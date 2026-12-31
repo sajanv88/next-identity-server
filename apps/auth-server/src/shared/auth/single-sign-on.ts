@@ -10,6 +10,7 @@ import {
   revokeUserOAuthTokens,
   sessionsOutsideOrganizationPolicy,
   ssoDomains,
+  ssoProviderOrganization,
   ssoProviderSessions,
 } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
@@ -22,6 +23,7 @@ import {
   sessionMiddleware,
 } from "better-auth/api";
 import * as v from "valibot";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 import { SSO_REQUIRED } from "./auth-errors";
 import { parse } from "./service-api";
 
@@ -159,9 +161,11 @@ export function stepUpMet(stepUp: StepUp, providerId: string, authTime: unknown,
 export function singleSignOn({
   database,
   isAdmin,
+  webhooks,
 }: {
   database: Executor;
   isAdmin: (user: unknown) => boolean;
+  webhooks?: WebhookEvents;
 }) {
   return sso({
     providersLimit: (user) => (isAdmin(user) ? MAX_SSO_PROVIDERS : 0),
@@ -220,6 +224,7 @@ export function singleSignOn({
       if (user.emailVerified || !verified) return;
       if (emailInSsoDomains(user.email, ssoDomains(provider.domain))) {
         await confirmUserEmail(database, user.id);
+        void webhooks?.emit("user.updated", { user_id: user.id, changed: ["email_verified"] });
       }
     },
   });
@@ -290,6 +295,24 @@ export function ssoStepUp(database: Executor) {
   } satisfies BetterAuthPlugin;
 }
 
+/** Every app lost these people's tokens: services hear it as a sign-out everywhere, by policy. */
+async function signedOutByPolicy(
+  webhooks: WebhookEvents | undefined,
+  userIds: readonly string[],
+  organizationId: string | undefined,
+): Promise<void> {
+  if (!webhooks) return;
+  await Promise.all(
+    userIds.map((userId) =>
+      webhooks.emit("user.signed_out_everywhere", {
+        user_id: userId,
+        initiating_entity: "policy",
+        organization_id: organizationId,
+      }),
+    ),
+  );
+}
+
 /**
  * Ends every session that came through the provider inside a Better Auth request, so the OAuth
  * plugin's session hook sends back-channel logout to the apps holding their tokens, then
@@ -299,11 +322,16 @@ export async function endProviderSessions(
   ctx: GenericEndpointContext,
   database: Executor,
   providerId: string,
+  webhooks?: WebhookEvents,
 ): Promise<string[]> {
   const ended = await ssoProviderSessions(database, providerId);
   for (const { token } of ended) await ctx.context.internalAdapter.deleteSession(token);
   const userIds = [...new Set(ended.map((session) => session.userId))];
   for (const userId of userIds) await revokeUserOAuthTokens(database, userId);
+  if (userIds.length > 0) {
+    const organizationId = await ssoProviderOrganization(database, providerId);
+    await signedOutByPolicy(webhooks, userIds, organizationId ?? undefined);
+  }
   return userIds;
 }
 
@@ -316,11 +344,13 @@ export async function endPolicySessions(
   ctx: GenericEndpointContext,
   database: Executor,
   organizationId: string,
+  webhooks?: WebhookEvents,
 ): Promise<number> {
   const outside = await sessionsOutsideOrganizationPolicy(database, organizationId);
   for (const { token } of outside) await ctx.context.internalAdapter.deleteSession(token);
   const userIds = [...new Set(outside.map((session) => session.userId))];
   for (const userId of userIds) await revokeUserOAuthTokens(database, userId);
+  await signedOutByPolicy(webhooks, userIds, organizationId);
   return userIds.length;
 }
 
@@ -332,8 +362,10 @@ export async function endPolicySessions(
 export function ssoProviderSessionEnding({
   database,
   isAdmin,
+  webhooks,
 }: {
   database: Executor;
+  webhooks: WebhookEvents;
   isAdmin: (user: unknown) => boolean;
 }) {
   return {
@@ -347,7 +379,7 @@ export function ssoProviderSessionEnding({
             throw new APIError("FORBIDDEN", { message: "Only an admin may end these sessions." });
           }
           const { providerId } = parse(EndSessionsSchema, ctx.body);
-          const userIds = await endProviderSessions(ctx, database, providerId);
+          const userIds = await endProviderSessions(ctx, database, providerId, webhooks);
           return ctx.json({ people: userIds.length });
         },
       ),
@@ -355,7 +387,9 @@ export function ssoProviderSessionEnding({
         { method: "POST", body: PolicySessionsSchema },
         async (ctx) => {
           const { organizationId } = ctx.body;
-          return ctx.json({ people: await endPolicySessions(ctx, database, organizationId) });
+          return ctx.json({
+            people: await endPolicySessions(ctx, database, organizationId, webhooks),
+          });
         },
       ),
     },
