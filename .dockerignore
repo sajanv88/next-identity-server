@@ -12,3 +12,5 @@
 .claude
 charts
 packages/nextidp-py
+# The landing page's old static export, if a checkout still has one.
+apps/landing/out

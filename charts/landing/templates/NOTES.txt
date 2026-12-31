@@ -1,0 +1,13 @@
+{{ include "app.fullname" . }} is running {{ include "app.image" . }}.
+
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  URL: http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+  The image's links, sitemap and web vitals use the address it was built for (LANDING_SITE_URL):
+  the host above must be that one.
+{{- else }}
+  Try it locally:
+    kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "app.fullname" . }} 3000:{{ .Values.service.port }}
+    curl http://127.0.0.1:3000/api/health/
+{{- end }}

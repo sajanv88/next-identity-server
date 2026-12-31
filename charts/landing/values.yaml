@@ -1,0 +1,124 @@
+# Defaults for landing. values-production.yaml overrides what differs in production.
+
+replicaCount: 2
+
+image:
+  repository: ghcr.io/sajanv88/landing
+  # Empty means the chart's appVersion, which landing.yaml sets to sha-<short-sha>. When Argo CD
+  # syncs the chart straight from the repo (appVersion 0.0.0), set this to sha-<short-sha>.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+# GHCR packages are private by default. Create a docker-registry Secret with a token that
+# has read:packages and name it here, e.g. [{ name: ghcr-pull }], or make the package public.
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+# Matches the image: uid/gid 1001, no root, no privilege escalation, read-only root filesystem.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+containerPort: 3000
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+  # The site's host: the image is built for https://<this host> (LANDING_SITE_URL).
+  hosts:
+    - host: www.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: landing-tls
+  #    hosts: [www.example.com]
+
+# No CPU limit: throttling a Node server under a burst hurts latency more than sharing a core.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# The pages need nothing else, so one route answers all three.
+probes:
+  startup:
+    httpGet: { path: /api/health/, port: http }
+    periodSeconds: 2
+    failureThreshold: 30
+  liveness:
+    httpGet: { path: /api/health/, port: http }
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+  readiness:
+    httpGet: { path: /api/health/, port: http }
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 2
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+# Runtime configuration, rendered into a ConfigMap and loaded with envFrom. A change rolls the
+# pods. The site's address isn't here: it's built into the image.
+config:
+  OTEL_SERVICE_NAME: landing
+  # Traces (every request) and metrics (browsers' web vitals: LCP, INP, CLS, FCP, TTFB) go to
+  # an OTLP/HTTP endpoint, such as your collector. Unset: nothing is exported.
+  # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability:4318
+
+# Extra env entries, in the Kubernetes EnvVar shape.
+env: []
+
+# .next/cache must be writable with a read-only root filesystem: the optimized screenshots
+# are kept there.
+nextCache:
+  sizeLimit: 256Mi
+
+terminationGracePeriodSeconds: 30
+
+revisionHistoryLimit: 3
+
+# Spread replicas across zones and nodes when the cluster can; never block scheduling on it.
+topologySpread:
+  enabled: true
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

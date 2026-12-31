@@ -1,0 +1,26 @@
+# Production overrides. Pass after values.yaml: -f values.yaml -f values-production.yaml
+# (in Argo CD: helm.valueFiles: [values.yaml, values-production.yaml]).
+# www.example.com stands for the site's domain: the one LANDING_SITE_URL names.
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  hosts:
+    - host: www.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: landing-tls
+      hosts:
+        - www.example.com
+
+config:
+  OTEL_SERVICE_NAME: landing
+  # OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability:4318
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment=production

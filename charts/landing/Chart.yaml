@@ -1,0 +1,11 @@
+apiVersion: v2
+name: landing
+description: The Next-Identity Server site (Next.js standalone, pages prerendered at build).
+type: application
+# Both are set by .github/workflows/landing.yaml on every merge to main that changes the site
+# (version 0.1.<run number>, appVersion sha-<short-sha>). Don't edit them by hand.
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://github.com/sajanv88/next-identity-server
+sources:
+  - https://github.com/sajanv88/next-identity-server
