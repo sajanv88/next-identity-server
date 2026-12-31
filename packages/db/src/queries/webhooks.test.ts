@@ -1,10 +1,13 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { oauthClients } from "../schema/oauth-clients";
+import { organizationDomains, organizations } from "../schema/organizations";
 import { users } from "../schema/users";
 import { webhookDeliveries, webhooks } from "../schema/webhooks";
 import { createTestDb } from "../testing/pglite";
+import { organizationChoices } from "./organizations";
 import {
+  claimDisableLapses,
   claimWebhookDeliveries,
   claimWebhookFailureNotice,
   countWebhookDeliveries,
@@ -23,6 +26,7 @@ import {
   retryWebhookDelivery,
   saveWebhookSettings,
   updateWebhook,
+  verifiedOrganizationDomains,
   webhookExists,
   webhookPerson,
   webhookTargets,
@@ -99,7 +103,7 @@ describe("webhooks", () => {
     await db.update(webhooks).set({ enabled: false }).where(eq(webhooks.id, off));
 
     expect(await webhookTargets(db, "user.created")).toEqual([
-      { id: wanted, includePersonalData: true },
+      { id: wanted, includePersonalData: true, organizationIds: [] },
     ]);
   });
 
@@ -108,6 +112,7 @@ describe("webhooks", () => {
       email: "ada@example.com",
       emailVerified: true,
       name: "Ada Admin",
+      role: "admin",
     });
     expect(await webhookPerson(db, crypto.randomUUID())).toBeUndefined();
   });
@@ -327,5 +332,112 @@ describe("webhooks", () => {
       lastStatus: null,
       jti: first.jti,
     });
+  });
+
+  it("takes personal data out of the deliveries still waiting when it's turned off", async () => {
+    await service("billing");
+    const id = await webhook("billing", ["user.created"], { includePersonalData: true });
+    await queueWebhookDeliveries(
+      db,
+      ["waiting", "sent"].map((user) => ({
+        webhookId: id,
+        jti: crypto.randomUUID(),
+        eventType: "user.created",
+        payload: { user_id: user, email: "ada@example.com", email_verified: true, name: "Ada" },
+      })),
+      T0,
+    );
+    const [sent] = await db
+      .select({ id: webhookDeliveries.id })
+      .from(webhookDeliveries)
+      .where(eq(sql`${webhookDeliveries.payload}->>'user_id'`, "sent"));
+    if (!sent) throw new Error("no delivery");
+    await markWebhookDelivered(db, { id: sent.id, webhookId: id }, 202, T0);
+
+    expect(await updateWebhook(db, id, { includePersonalData: false })).toBe(true);
+    const payloads = await db
+      .select({ payload: webhookDeliveries.payload, status: webhookDeliveries.status })
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.webhookId, id));
+    expect(payloads.find((row) => row.status === "pending")?.payload).toEqual({
+      user_id: "waiting",
+    });
+    // What was delivered already stays as it was sent.
+    expect(payloads.find((row) => row.status === "delivered")?.payload).toMatchObject({
+      email: "ada@example.com",
+    });
+  });
+
+  it("keeps a webhook's organizations, and finds their verified domains", async () => {
+    const [acme, globex] = await db
+      .insert(organizations)
+      .values([{ name: "Acme" }, { name: "Globex" }])
+      .returning({ id: organizations.id });
+    if (!acme || !globex) throw new Error("no organizations");
+    await db.insert(organizationDomains).values([
+      { organizationId: acme.id, domain: "acme.com", verifiedAt: T0 },
+      { organizationId: acme.id, domain: "acme.dev" },
+      { organizationId: globex.id, domain: "globex.com", verifiedAt: T0 },
+    ]);
+    await service("billing");
+    const id = await webhook("billing", ["user.created"], { organizationIds: [acme.id] });
+
+    expect((await webhookTargets(db, "user.created"))[0]?.organizationIds).toEqual([acme.id]);
+    expect(await verifiedOrganizationDomains(db, [acme.id])).toEqual([
+      { organizationId: acme.id, domain: "acme.com" },
+    ]);
+    expect(await verifiedOrganizationDomains(db, [])).toEqual([]);
+    expect((await organizationChoices(db)).map((choice) => choice.name)).toEqual([
+      "Acme",
+      "Globex",
+    ]);
+
+    await updateWebhook(db, id, { organizationIds: [] });
+    expect((await getWebhook(db, id))?.organizationIds).toEqual([]);
+  });
+
+  it("claims each timed disable's end once, when it has passed", async () => {
+    const ends = at(-60_000);
+    const [ada, grace, alan] = await db
+      .insert(users)
+      .values([
+        { name: "Ada", email: "a@example.com", banned: true, banExpires: ends },
+        { name: "Grace", email: "g@example.com", banned: true, banExpires: at(60_000) },
+        { name: "Alan", email: "l@example.com", banned: true },
+      ])
+      .returning({ id: users.id });
+    if (!ada || !grace || !alan) throw new Error("no users");
+
+    expect(await claimDisableLapses(db, T0)).toEqual([{ userId: ada.id, endsAt: ends }]);
+    // Claimed already, by this replica or another.
+    expect(await claimDisableLapses(db, T0)).toEqual([]);
+    // Grace's end comes later; Alan's disable has none.
+    expect(await claimDisableLapses(db, at(120_000))).toEqual([
+      { userId: grace.id, endsAt: at(60_000) },
+    ]);
+    // Disabled again with another end: that end is announced too.
+    await db
+      .update(users)
+      .set({ banExpires: at(90_000) })
+      .where(eq(users.id, ada.id));
+    expect(await claimDisableLapses(db, at(120_000))).toEqual([
+      { userId: ada.id, endsAt: at(90_000) },
+    ]);
+  });
+
+  it("never lets ends announced already crowd out one that isn't", async () => {
+    // Better Auth keeps an ended disable until the next sign-in, so announced ends pile up.
+    const [early, late] = await db
+      .insert(users)
+      .values([
+        { name: "Early", email: "e@example.com", banned: true, banExpires: at(-120_000) },
+        { name: "Late", email: "l@example.com", banned: true, banExpires: at(-60_000) },
+      ])
+      .returning({ id: users.id });
+    if (!early || !late) throw new Error("no users");
+    expect(await claimDisableLapses(db, T0, 1)).toEqual([
+      { userId: early.id, endsAt: at(-120_000) },
+    ]);
+    expect(await claimDisableLapses(db, T0, 1)).toEqual([{ userId: late.id, endsAt: at(-60_000) }]);
   });
 });

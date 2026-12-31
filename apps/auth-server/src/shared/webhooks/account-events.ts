@@ -16,12 +16,13 @@ export type AccountAction = Pick<
 const isDate = (value: string | undefined) =>
   value !== undefined && !Number.isNaN(Date.parse(value));
 
+/** Resolves once the event is stored (or dropped), so the caller can answer after it. */
 export function emitAccountAction(
   webhooks: WebhookEvents,
   entry: AccountAction,
   /** The person as they were, for a deletion. */
   person?: Person,
-): void {
+): Promise<void> {
   const user_id = entry.targetUserId;
   const actor = {
     actor_user_id: entry.actor?.userId,
@@ -30,41 +31,43 @@ export function emitAccountAction(
   };
   switch (entry.action) {
     case "user.disable":
-      webhooks.emit("user.disabled", {
+      return webhooks.emit("user.disabled", {
         user_id,
         until: isDate(entry.detail) ? entry.detail : undefined,
         by_directory: entry.byDirectory,
         ...actor,
       });
-      return;
     case "user.enable":
-      webhooks.emit("user.enabled", { user_id, by_directory: entry.byDirectory, ...actor });
-      return;
+      return webhooks.emit("user.enabled", { user_id, by_directory: entry.byDirectory, ...actor });
     case "user.delete":
-      webhooks.emit("user.deleted", { user_id, ...actor }, { person });
-      return;
+      return webhooks.emit("user.deleted", { user_id, ...actor }, { person });
     case "user.sign_out":
-      webhooks.emit("user.signed_out_everywhere", {
+      return webhooks.emit("user.signed_out_everywhere", {
         user_id,
         initiating_entity: "admin",
         ...actor,
       });
-      return;
     case "user.two_factor.reset":
-      webhooks.emit("user.credential_changed", {
+      return webhooks.emit("user.credential_changed", {
         user_id,
         credential_type: "app",
         change_type: "delete",
         initiating_entity: "admin",
         ...actor,
       });
-      return;
+    case "user.role":
+      return webhooks.emit("user.updated", {
+        user_id,
+        changed: ["role"],
+        role: entry.detail ?? undefined,
+        ...actor,
+      });
     case "user.grant_remove":
       if (entry.detail) {
-        webhooks.emit("access.removed", { user_id, client_id: entry.detail, ...actor });
+        return webhooks.emit("access.removed", { user_id, client_id: entry.detail, ...actor });
       }
-      return;
+      return Promise.resolve();
     default:
-      return;
+      return Promise.resolve();
   }
 }

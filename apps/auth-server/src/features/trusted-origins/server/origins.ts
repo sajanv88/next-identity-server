@@ -81,7 +81,7 @@ export async function addOrigin(
   });
   if (added.status === "duplicate") return problem("duplicate");
   deps.addedOrigins.clear();
-  deps.webhooks.emit("trusted_origin.added", { origin, actor_user_id: actorUserId });
+  await deps.webhooks.emit("trusted_origin.added", { origin, actor_user_id: actorUserId });
   return { kind: "added", origin };
 }
 
@@ -94,6 +94,6 @@ export async function removeOrigin(
   const origin = await removeTrustedOrigin(deps.db, id);
   if (origin === null) return { kind: "missing" };
   deps.addedOrigins.clear();
-  deps.webhooks.emit("trusted_origin.removed", { origin, actor_user_id: actorUserId });
+  await deps.webhooks.emit("trusted_origin.removed", { origin, actor_user_id: actorUserId });
   return { kind: "removed", origin };
 }

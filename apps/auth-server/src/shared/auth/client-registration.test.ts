@@ -228,11 +228,14 @@ describe("open client registration", () => {
     // Not old enough yet.
     expect(await deleteUnusedRegistrations(h.database)).toBe(0);
 
+    const { deliveries } = await h.webhookReceiver({ events: ["client.deleted"] });
     const inEightDays = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
-    const deleted = await deleteUnusedRegistrations(h.database, inEightDays);
+    const deleted = await deleteUnusedRegistrations(h.database, inEightDays, h.webhooks);
     expect(deleted).toBeGreaterThanOrEqual(1);
     expect(await clientRow(h, unused)).toBeUndefined();
     expect(await clientRow(h, used)).toBeDefined();
+    // client.created was sent when it registered; its deletion is told too.
+    expect((await deliveries()).map((row) => row.payload.client_id)).toContain(unused);
   });
 });
 

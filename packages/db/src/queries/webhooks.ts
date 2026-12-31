@@ -1,8 +1,14 @@
 import { and, arrayContains, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { Executor } from "../executor";
 import { oauthClients } from "../schema/oauth-clients";
+import { organizationDomains } from "../schema/organizations";
 import { users } from "../schema/users";
-import { webhookDeliveries, webhookSettings, webhooks } from "../schema/webhooks";
+import {
+  webhookDeliveries,
+  webhookDisableLapses,
+  webhookSettings,
+  webhooks,
+} from "../schema/webhooks";
 
 // Webhooks: where events go, and each delivery's progress. The app decides what an event says
 // and signs it; these only store and hand out the rows.
@@ -33,24 +39,39 @@ export type NewWebhook = {
   url: string;
   events: readonly string[];
   includePersonalData: boolean;
+  /** Empty or left out for every account. */
+  organizationIds?: readonly string[];
   createdBy: string | null;
 };
 
 export async function createWebhook(db: Executor, webhook: NewWebhook): Promise<string> {
   const [row] = await db
     .insert(webhooks)
-    .values({ ...webhook, events: [...webhook.events] })
+    .values({
+      ...webhook,
+      events: [...webhook.events],
+      organizationIds: [...(webhook.organizationIds ?? [])],
+    })
     .returning({ id: webhooks.id });
   if (!row) throw new Error("webhook not created");
   return row.id;
 }
 
-export type WebhookTarget = { id: string; includePersonalData: boolean };
+export type WebhookTarget = {
+  id: string;
+  includePersonalData: boolean;
+  /** Empty for every account. */
+  organizationIds: string[];
+};
 
 /** The webhooks an event of this type goes to: on, wanting it, and for a service that's on. */
 export async function webhookTargets(db: Executor, eventType: string): Promise<WebhookTarget[]> {
   return db
-    .select({ id: webhooks.id, includePersonalData: webhooks.includePersonalData })
+    .select({
+      id: webhooks.id,
+      includePersonalData: webhooks.includePersonalData,
+      organizationIds: webhooks.organizationIds,
+    })
     .from(webhooks)
     .innerJoin(oauthClients, eq(oauthClients.clientId, webhooks.clientId))
     .where(
@@ -84,9 +105,14 @@ export async function queueWebhookDeliveries(
 export async function webhookPerson(
   db: Executor,
   userId: string,
-): Promise<{ email: string; emailVerified: boolean; name: string } | undefined> {
+): Promise<{ email: string; emailVerified: boolean; name: string; role: string } | undefined> {
   const [row] = await db
-    .select({ email: users.email, emailVerified: users.emailVerified, name: users.name })
+    .select({
+      email: users.email,
+      emailVerified: users.emailVerified,
+      name: users.name,
+      role: users.role,
+    })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -281,6 +307,7 @@ export type WebhookSummary = {
   url: string;
   events: string[];
   includePersonalData: boolean;
+  organizationIds: string[];
   enabled: boolean;
   createdAt: Date;
   lastDeliveredAt: Date | null;
@@ -309,6 +336,7 @@ const summary = {
   url: webhooks.url,
   events: webhooks.events,
   includePersonalData: webhooks.includePersonalData,
+  organizationIds: webhooks.organizationIds,
   enabled: webhooks.enabled,
   createdAt: webhooks.createdAt,
   lastDeliveredAt: webhooks.lastDeliveredAt,
@@ -350,19 +378,92 @@ export async function webhookExists(db: Executor, clientId: string, url: string)
   return row !== undefined;
 }
 
-/** True if the webhook was there to change. */
+/**
+ * True if the webhook was there to change. Turning personal data off also takes it out of the
+ * deliveries still waiting, so none goes out after the admin said no.
+ */
 export async function updateWebhook(
   db: Executor,
   id: string,
-  change: { events?: readonly string[]; includePersonalData?: boolean; enabled?: boolean },
+  change: {
+    events?: readonly string[];
+    includePersonalData?: boolean;
+    organizationIds?: readonly string[];
+    enabled?: boolean;
+  },
 ): Promise<boolean> {
-  const { events, ...rest } = change;
-  const rows = await db
-    .update(webhooks)
-    .set({ ...rest, ...(events ? { events: [...events] } : {}) })
-    .where(eq(webhooks.id, id))
-    .returning({ id: webhooks.id });
-  return rows.length > 0;
+  const { events, organizationIds, ...rest } = change;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(webhooks)
+      .set({
+        ...rest,
+        ...(events ? { events: [...events] } : {}),
+        ...(organizationIds ? { organizationIds: [...organizationIds] } : {}),
+      })
+      .where(eq(webhooks.id, id))
+      .returning({ id: webhooks.id });
+    if (rows.length === 0) return false;
+    if (change.includePersonalData === false) {
+      await tx
+        .update(webhookDeliveries)
+        .set({ payload: sql`${webhookDeliveries.payload} - 'email' - 'email_verified' - 'name'` })
+        .where(and(eq(webhookDeliveries.webhookId, id), eq(webhookDeliveries.status, "pending")));
+    }
+    return true;
+  });
+}
+
+/** The verified domains of these organizations, for deciding which accounts they manage. */
+export async function verifiedOrganizationDomains(
+  db: Executor,
+  organizationIds: readonly string[],
+): Promise<{ organizationId: string; domain: string }[]> {
+  if (organizationIds.length === 0) return [];
+  return db
+    .select({
+      organizationId: organizationDomains.organizationId,
+      domain: organizationDomains.domain,
+    })
+    .from(organizationDomains)
+    .where(
+      and(
+        inArray(organizationDomains.organizationId, [...organizationIds]),
+        sql`${organizationDomains.verifiedAt} is not null`,
+      ),
+    );
+}
+
+/**
+ * The timed disables whose end has passed and that nobody announced yet, each claimed once
+ * across replicas: the caller sends user.enabled for what it gets back. Better Auth clears an
+ * ended disable only at the next sign-in, so `banned` stays true and announced ends pile up:
+ * they're left out before the limit, or they'd fill every batch. ON CONFLICT settles races.
+ */
+export async function claimDisableLapses(
+  db: Executor,
+  now: Date,
+  limit = 100,
+): Promise<{ userId: string; endsAt: Date }[]> {
+  const result = await db.execute(sql`
+    insert into ${webhookDisableLapses} (user_id, ends_at)
+    select ${users.id}, ${users.banExpires} from ${users}
+    where ${users.banned} and ${users.banExpires} is not null
+      and ${users.banExpires} <= ${now.toISOString()}::timestamptz
+      and not exists (
+        select 1 from ${webhookDisableLapses} l
+        where l.user_id = ${users.id} and l.ends_at = ${users.banExpires}
+      )
+    order by ${users.banExpires}
+    limit ${limit}
+    on conflict do nothing
+    returning user_id, ends_at
+  `);
+  const rows = (result as unknown as { rows: { user_id: string; ends_at: string | Date }[] }).rows;
+  return rows.map((row) => ({
+    userId: row.user_id,
+    endsAt: new Date(row.ends_at),
+  }));
 }
 
 /** Its deliveries go with it. True if it was there. */

@@ -171,14 +171,19 @@ export function directorySync({
             organizationId: provisioningDomainId,
           }))
         ) {
-          emitAccountAction(
+          await emitAccountAction(
             webhooks,
             {
               action: "user.delete",
               targetUserId: existing.id,
               organizationId: provisioningDomainId,
             },
-            { email: existing.email, emailVerified: false, name: existing.name ?? "" },
+            {
+              email: existing.email,
+              emailVerified: false,
+              name: existing.name ?? "",
+              role: existing.role ?? undefined,
+            },
           );
           return { action: "create" };
         }

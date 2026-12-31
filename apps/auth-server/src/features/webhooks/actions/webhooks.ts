@@ -63,8 +63,11 @@ function answerText(result: Extract<VerificationResult, { ok: false }>): string 
   }
 }
 
+const ORGANIZATION_GONE = "An organization you chose no longer exists. Reload the page.";
+
 function problemText(problem: AddWebhookProblem): string {
   if (problem === "service") return "That service can't take webhooks. Reload the page.";
+  if (problem === "organization") return ORGANIZATION_GONE;
   if (problem === "duplicate") return "This service already has a webhook at that URL.";
   return env().isProduction
     ? "Use https on a public address."
@@ -76,8 +79,20 @@ const text = (form: FormData, name: string) => {
   return typeof value === "string" ? value : "";
 };
 
-const eventsOf = (form: FormData) =>
-  form.getAll("events").filter((value): value is string => typeof value === "string");
+const listOf = (form: FormData, name: string) =>
+  form.getAll(name).filter((value): value is string => typeof value === "string");
+
+const eventsOf = (form: FormData) => listOf(form, "events");
+
+/** "Only accounts at chosen organizations" unchecked sends no organizations: every account. */
+const organizationsOf = (form: FormData) =>
+  form.get("scoped") === "on" ? listOf(form, "organizationIds") : [];
+
+/** Limited to organizations with none chosen: refused, never taken as every account. */
+const NO_ORGANIZATION =
+  "Choose at least one organization, or untick Only accounts at chosen organizations.";
+const scopedToNone = (form: FormData) =>
+  form.get("scoped") === "on" && listOf(form, "organizationIds").length === 0;
 
 export async function setWebhooksOnAction(enabled: unknown): Promise<ActionAnswer> {
   const session = await requireAdmin(WEBHOOKS_PATH);
@@ -100,11 +115,15 @@ export async function addWebhookAction(
     url: text(formData, "url"),
     events: eventsOf(formData),
     includePersonalData: formData.get("includePersonalData") === "on",
+    organizationIds: organizationsOf(formData),
   };
   const attempt = previous.attempt + 1;
 
   const parsed = parseForm(AddWebhookSchema, values);
   if (!parsed.ok) return { status: "editing", values, errors: parsed.errors, attempt };
+  if (scopedToNone(formData)) {
+    return { status: "editing", values, attempt, formError: NO_ORGANIZATION };
+  }
   if (!(await formPassesTurnstile(formData))) {
     return { status: "editing", values, attempt, formError: CAPTCHA_MESSAGE };
   }
@@ -114,6 +133,9 @@ export async function addWebhookAction(
   );
   if (result.kind === "problem") {
     const message = problemText(result.problem);
+    if (result.problem === "organization") {
+      return { status: "editing", values, attempt, formError: message };
+    }
     const field = result.problem === "service" ? "clientId" : "url";
     return { status: "editing", values, attempt, errors: { [field]: message } };
   }
@@ -139,18 +161,25 @@ export async function editWebhookAction(
   const values = {
     events: eventsOf(formData),
     includePersonalData: formData.get("includePersonalData") === "on",
+    organizationIds: organizationsOf(formData),
   };
   const attempt = previous.attempt + 1;
   const webhookId = v.safeParse(WebhookIdSchema, id);
   if (!webhookId.success) return { status: "editing", values, attempt, formError: NOT_FOUND };
   const parsed = parseForm(EditWebhookSchema, values);
   if (!parsed.ok) return { status: "editing", values, errors: parsed.errors, attempt };
+  if (scopedToNone(formData)) {
+    return { status: "editing", values, attempt, formError: NO_ORGANIZATION };
+  }
 
   const result = await traceFlow("admin.webhook.update", () =>
     editWebhook(deps(), webhookId.output, parsed.value),
   );
   if (result.kind === "not-found") {
     return { status: "editing", values, attempt, formError: NOT_FOUND };
+  }
+  if (result.kind === "organization") {
+    return { status: "editing", values, attempt, formError: ORGANIZATION_GONE };
   }
   refresh();
   return { status: "saved", attempt };
@@ -189,6 +218,9 @@ export async function sendTestEventAction(id: unknown): Promise<ActionAnswer> {
     sendTestEvent(deps(), webhookId.output),
   );
   if (result.kind === "not-found") return { ok: false, message: NOT_FOUND };
+  if (result.kind === "service-disabled") {
+    return { ok: false, message: "Its service is disabled. Enable it on OIDC clients first." };
+  }
   return result.ok
     ? { ok: true, message: `The URL answered ${result.status} to a verification event.` }
     : { ok: false, message: answerText(result) };

@@ -1,10 +1,10 @@
 import type { GenericEndpointContext } from "@better-auth/core";
 import { queueAfterTransactionHook } from "@better-auth/core/context";
-import { type Executor, ssoProviderOrganization } from "@repo/db";
+import { directoryUserAccount, type Executor, ssoProviderOrganization } from "@repo/db";
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import type { WebhookEvents } from "./emitter";
-import type { UserCreatedVia, WebhookEventData } from "./events";
+import type { ProfileChange, UserCreatedVia, WebhookEventData } from "./events";
 
 // Events read from Better Auth's own endpoints, after they answered: what a person changed
 // about their sign-in, and the OAuth clients an admin, provisioning or a registration made.
@@ -32,7 +32,28 @@ const CREDENTIAL_PATHS: Record<string, Credential> = {
   "/passkey/delete-passkey": { credential_type: "fido2-platform", change_type: "delete" },
 };
 
+/** The company directory's update of one person: SCIM's PUT and PATCH. */
+const DIRECTORY_USER_PATH = "/scim/v2/Users/:userId";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type DirectoryAccount = NonNullable<Awaited<ReturnType<typeof directoryUserAccount>>>;
+
+/** What the directory's write changed. It writes the email and name every time, changed or not. */
+export function profileChanges(before: DirectoryAccount, after: DirectoryAccount): ProfileChange[] {
+  const changed: ProfileChange[] = [];
+  if (before.email !== after.email) changed.push("email");
+  if (before.name !== after.name) changed.push("name");
+  if (before.emailVerified !== after.emailVerified) changed.push("email_verified");
+  return changed;
+}
+
+const methodOf = (ctx: { method?: string; request?: Request | undefined }) =>
+  (ctx.method ?? ctx.request?.method ?? "").toUpperCase();
+
 export function webhookSources(webhooks: WebhookEvents, database: Executor): BetterAuthPlugin {
+  // The account before the directory's update, until the after hook compares.
+  const directoryUpdates = new WeakMap<object, { scimUserId: string; account: DirectoryAccount }>();
+
   const after = (
     paths: readonly string[],
     emit: (ctx: GenericEndpointContext, returned: unknown) => void,
@@ -48,7 +69,37 @@ export function webhookSources(webhooks: WebhookEvents, database: Executor): Bet
   return {
     id: "webhook-sources",
     hooks: {
+      before: [
+        {
+          matcher: (ctx) =>
+            ctx.path === DIRECTORY_USER_PATH && ["PUT", "PATCH"].includes(methodOf(ctx)),
+          handler: createAuthMiddleware(async (ctx) => {
+            const scimUserId = text(ctx.params?.userId);
+            if (!scimUserId || !UUID.test(scimUserId)) return;
+            const account = await directoryUserAccount(database, scimUserId);
+            if (account) directoryUpdates.set(ctx.context, { scimUserId, account });
+          }),
+        },
+      ],
       after: [
+        {
+          matcher: (ctx: { context: object }) => directoryUpdates.has(ctx.context),
+          handler: createAuthMiddleware(async (ctx) => {
+            const update = directoryUpdates.get(ctx.context);
+            directoryUpdates.delete(ctx.context);
+            if (!update || isAPIError(ctx.context.returned)) return;
+            const now = await directoryUserAccount(database, update.scimUserId);
+            if (!now) return;
+            const changed = profileChanges(update.account, now);
+            if (changed.length === 0) return;
+            await webhooks.emit("user.updated", {
+              user_id: now.userId,
+              changed,
+              by_directory: true,
+              organization_id: now.organizationId,
+            });
+          }),
+        },
         {
           matcher: (ctx: { context: object }) => pendingSignIns.has(ctx.context),
           handler: createAuthMiddleware(async (ctx) => {
@@ -117,6 +168,25 @@ export function createdVia(ctx: GenericEndpointContext | null): UserCreatedVia {
   if (path.startsWith("/sso/")) return "company";
   if (path.startsWith("/callback/") || path.startsWith("/oauth2/callback/")) return "social";
   return "other";
+}
+
+/**
+ * An email confirmed through Better Auth (the link, a magic link, a code): it sets
+ * `emailVerified` only when it wasn't, so the update says so. Noted before, sent after.
+ */
+export function emailConfirmations(webhooks: WebhookEvents) {
+  const confirming = new WeakSet<object>();
+  return {
+    before(data: Record<string, unknown>, ctx: GenericEndpointContext | null) {
+      if (ctx && data.emailVerified === true) confirming.add(ctx);
+    },
+    after(user: { id: string; emailVerified?: unknown }, ctx: GenericEndpointContext | null) {
+      if (!ctx || !confirming.has(ctx)) return;
+      confirming.delete(ctx);
+      if (user.emailVerified !== true) return;
+      void webhooks.emit("user.updated", { user_id: user.id, changed: ["email_verified"] });
+    },
+  };
 }
 
 /**

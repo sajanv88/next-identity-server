@@ -9,6 +9,7 @@ import {
   listAdminServiceClients,
   listWebhookDeliveries,
   listWebhooks,
+  organizationChoices,
   resendWebhookDelivery,
   saveWebhookSettings,
   updateWebhook,
@@ -23,7 +24,13 @@ import type { SecurityEvent } from "@/shared/webhooks/signing";
 import { type SendSecurityEvent, webhookUrlAllowed } from "@/shared/webhooks/transport";
 import { sendVerificationEvent, type VerificationResult } from "@/shared/webhooks/verification";
 import type { AddWebhookInput, EditWebhookInput } from "../schemas/webhook";
-import type { DeliveryRow, DeliveryStatus, ServiceChoice, WebhookRow } from "../types";
+import type {
+  DeliveryRow,
+  DeliveryStatus,
+  OrganizationChoice,
+  ServiceChoice,
+  WebhookRow,
+} from "../types";
 
 export const DELIVERIES_PER_PAGE = 50;
 
@@ -48,6 +55,7 @@ export function toWebhookRow(webhook: WebhookSummary): WebhookRow {
     url: webhook.url,
     events: webhook.events,
     includePersonalData: webhook.includePersonalData,
+    organizationIds: webhook.organizationIds,
     enabled: webhook.enabled,
     createdAt: webhook.createdAt.toISOString(),
     lastDeliveredAt: webhook.lastDeliveredAt?.toISOString() ?? null,
@@ -84,15 +92,31 @@ export type WebhooksScreenData = {
   enabled: boolean;
   webhooks: WebhookRow[];
   services: ServiceChoice[];
+  organizations: OrganizationChoice[];
 };
 
 export async function webhooksScreenData(database: Executor): Promise<WebhooksScreenData> {
-  const [settings, webhooks, services] = await Promise.all([
+  const [settings, webhooks, services, organizations] = await Promise.all([
     getWebhookSettings(database),
     listWebhooks(database),
     serviceChoices(database),
+    organizationChoices(database),
   ]);
-  return { enabled: settings.enabled, webhooks: webhooks.map(toWebhookRow), services };
+  return {
+    enabled: settings.enabled,
+    webhooks: webhooks.map(toWebhookRow),
+    services,
+    organizations,
+  };
+}
+
+/** Whether every organization chosen exists (a deleted one's id may still be on a webhook). */
+async function organizationsExist(database: Executor, ids: readonly string[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const known = new Set(
+    (await organizationChoices(database)).map((organization) => organization.id),
+  );
+  return ids.every((id) => known.has(id));
 }
 
 export type WebhookPageData = PageWindow & {
@@ -100,6 +124,7 @@ export type WebhookPageData = PageWindow & {
   deliveries: DeliveryRow[];
   /** Whether webhooks are on at all. */
   sending: boolean;
+  organizations: OrganizationChoice[];
 };
 
 /** Undefined for an id that isn't a webhook's. */
@@ -110,9 +135,10 @@ export async function webhookPageData(
 ): Promise<WebhookPageData | undefined> {
   const webhook = await getWebhook(database, id);
   if (!webhook) return undefined;
-  const [total, settings] = await Promise.all([
+  const [total, settings, organizations] = await Promise.all([
     countWebhookDeliveries(database, id),
     getWebhookSettings(database),
+    organizationChoices(database),
   ]);
   const window = pageWindow(page, total, DELIVERIES_PER_PAGE);
   const deliveries = await listWebhookDeliveries(database, id, {
@@ -124,6 +150,7 @@ export async function webhookPageData(
     webhook: toWebhookRow(webhook),
     deliveries: deliveries.map(toDeliveryRow),
     sending: settings.enabled,
+    organizations,
   };
 }
 
@@ -139,7 +166,7 @@ export async function setWebhooksOn(
   return { kind: enabled ? "on" : "off" };
 }
 
-export type AddWebhookProblem = "service" | "url" | "duplicate";
+export type AddWebhookProblem = "service" | "url" | "duplicate" | "organization";
 
 export type AddWebhookResult =
   | { kind: "added"; id: string }
@@ -160,6 +187,9 @@ export async function addWebhook(
     return { kind: "problem", problem: "service" };
   }
   if (!webhookUrlAllowed(input.url, deps.env)) return { kind: "problem", problem: "url" };
+  if (!(await organizationsExist(deps.database, input.organizationIds))) {
+    return { kind: "problem", problem: "organization" };
+  }
   if (await webhookExists(deps.database, input.clientId, input.url)) {
     return { kind: "problem", problem: "duplicate" };
   }
@@ -173,7 +203,12 @@ export async function editWebhook(
   deps: Pick<WebhookAdminDeps, "database">,
   id: string,
   input: EditWebhookInput,
-): Promise<{ kind: "saved" | "not-found" }> {
+): Promise<{ kind: "saved" | "not-found" | "organization" }> {
+  const current = await getWebhook(deps.database, id);
+  if (!current) return { kind: "not-found" };
+  // A deleted organization's id may stay on the webhook; only new ones must exist.
+  const added = input.organizationIds.filter((orgId) => !current.organizationIds.includes(orgId));
+  if (!(await organizationsExist(deps.database, added))) return { kind: "organization" };
   return { kind: (await updateWebhook(deps.database, id, input)) ? "saved" : "not-found" };
 }
 
@@ -198,9 +233,12 @@ export async function removeWebhook(
 export async function sendTestEvent(
   deps: WebhookAdminDeps,
   id: string,
-): Promise<{ kind: "not-found" } | ({ kind: "answered" } & VerificationResult)> {
+): Promise<
+  { kind: "not-found" } | { kind: "service-disabled" } | ({ kind: "answered" } & VerificationResult)
+> {
   const webhook = await getWebhook(deps.database, id);
   if (!webhook) return { kind: "not-found" };
+  if (webhook.clientDisabled) return { kind: "service-disabled" };
   return { kind: "answered", ...(await sendVerificationEvent(deps, webhook)) };
 }
 

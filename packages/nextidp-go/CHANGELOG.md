@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Receiving Next-Identity Server's webhooks: `VerifyWebhook` checks a Security Event Token against the issuer's keys, addressed to the service's `ClientID`; `Webhook(handler)` is an `http.Handler` for `net/http` and chi, and `fiberidp.Webhook` the same for Fiber, answering 202, RFC 8935's 400, 503 without keys, 500 when the handler fails, and 405 to anything but a POST. New `WebhookEvent`, `WebhookHandler`, `WebhookError`, `WebhookMaxAge`, `WebhookRefusal`, `ReceiveWebhook`, `CheckWebhooks` and `CodeInvalidWebhook`.
+- The README names `user.updated` among the webhook events, and says how to handle events that arrive out of order.
 
 ## 0.1.0
 

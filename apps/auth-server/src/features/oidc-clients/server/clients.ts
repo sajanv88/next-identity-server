@@ -86,7 +86,7 @@ export async function setSelfRegisteredClientDisabledByAdmin(
   if (!(await setSelfRegisteredClientDisabled(deps.database, clientId, disabled))) {
     return { ok: false, problem: "not-found" };
   }
-  deps.webhooks.emit(disabled ? "client.disabled" : "client.enabled", {
+  await deps.webhooks.emit(disabled ? "client.disabled" : "client.enabled", {
     client_id: clientId,
     actor_user_id: deps.actorUserId,
   });

@@ -24,6 +24,7 @@ export type WebhookErrorCode =
 /** Next-Identity Server's events, and Shared Signals' verification event. */
 export type WebhookEventType =
   | "user.created"
+  | "user.updated"
   | "user.signed_in"
   | "user.signed_out_everywhere"
   | "user.disabled"

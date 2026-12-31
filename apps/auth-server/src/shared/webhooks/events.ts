@@ -4,6 +4,7 @@
 
 export const WEBHOOK_EVENT_TYPES = [
   "user.created",
+  "user.updated",
   "user.signed_in",
   "user.signed_out_everywhere",
   "user.disabled",
@@ -44,6 +45,13 @@ export function eventTypeUri(issuer: string, type: WebhookEventType): string {
 
 export const carriesPersonalData = (type: string) => type.startsWith("user.");
 
+/** Events about one account: what a webhook scoped to organizations is limited by. */
+export const isAccountEvent = (type: string) =>
+  type.startsWith("user.") || type === "access.removed";
+
+/** What user.updated says changed. Only role is sent as itself; the rest is personal data. */
+export type ProfileChange = "email" | "name" | "email_verified" | "role";
+
 /** Who acted, when it wasn't the person themselves. */
 type Actor = {
   actor_user_id?: string | undefined;
@@ -60,6 +68,13 @@ type ClientEvent = { client_id: string } & Actor;
 
 export type WebhookEventData = {
   "user.created": { user_id: string; via: UserCreatedVia; organization_id?: string | undefined };
+  "user.updated": {
+    user_id: string;
+    changed: ProfileChange[];
+    /** The role now, when it changed. */
+    role?: string | undefined;
+    by_directory?: boolean | undefined;
+  } & Actor;
   "user.signed_in": {
     user_id: string;
     auth_methods?: string | undefined;
@@ -72,7 +87,12 @@ export type WebhookEventData = {
     until?: string | undefined;
     by_directory?: boolean | undefined;
   } & Actor;
-  "user.enabled": { user_id: string; by_directory?: boolean | undefined } & Actor;
+  "user.enabled": {
+    user_id: string;
+    by_directory?: boolean | undefined;
+    /** A timed disable that ran out, sent at its end rather than by anyone. */
+    expired?: boolean | undefined;
+  } & Actor;
   "user.deleted": { user_id: string } & Actor;
   "user.credential_changed": {
     user_id: string;
@@ -93,7 +113,13 @@ export type WebhookEventData = {
   "trusted_origin.removed": { origin: string } & Actor;
 };
 
-export type Person = { email: string; emailVerified: boolean; name: string };
+export type Person = {
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  /** For scoping only, never sent: a server admin is no organization's. */
+  role?: string | undefined;
+};
 
 /**
  * The event as it's stored and signed: the data without empty fields, when it happened, the

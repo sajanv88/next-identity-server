@@ -32,6 +32,7 @@ import { securityEventSigning } from "@/shared/webhooks/signing";
 import {
   afterCommit,
   createdVia,
+  emailConfirmations,
   noteSignIn,
   twoFactorChanges,
   webhookSources,
@@ -272,6 +273,7 @@ export function createAuth({
     disableSettingJwtHeader: true,
   } satisfies JwtOptions;
   const twoFactorChange = twoFactorChanges(webhooks);
+  const emailConfirmation = emailConfirmations(webhooks);
   const directory = () => {
     if (!directoryApi.current) throw new Error("directory sync isn't ready");
     return directoryApi.current;
@@ -340,12 +342,16 @@ export function createAuth({
             );
           },
         },
-        // Two-factor turned on or off (shared/webhooks/sources.ts).
+        // Two-factor turned on or off, an email confirmed (shared/webhooks/sources.ts).
         update: {
           before: async (data, context) => {
             twoFactorChange.before(data, context);
+            emailConfirmation.before(data, context);
           },
-          after: async (user, context) => twoFactorChange.after(user, context),
+          after: async (user, context) => {
+            twoFactorChange.after(user, context);
+            emailConfirmation.after(user, context);
+          },
         },
       },
     },
@@ -499,9 +505,9 @@ export function createAuth({
       // The SSO_* OpenID Connect provider, when it's configured.
       ...(ssoProviders.length > 0 ? [genericOAuth({ config: ssoProviders })] : []),
       // Company identity providers that admins add, over SAML or OpenID Connect.
-      singleSignOn({ database, isAdmin }),
+      singleSignOn({ database, isAdmin, webhooks }),
       ssoStepUp(database),
-      ssoProviderSessionEnding({ database, isAdmin }),
+      ssoProviderSessionEnding({ database, isAdmin, webhooks }),
       ...passkeyPlugins(env, {
         passkeyAdded: (user, name) =>
           sendEmail(

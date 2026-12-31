@@ -19,6 +19,12 @@ const PERSON: Person = { email: "alice@acme.example", emailVerified: true, name:
 
 const SAMPLES: { [T in WebhookEventType]: WebhookEventData[T] } = {
   "user.created": { user_id: USER_ID, via: "company", organization_id: ORGANIZATION_ID },
+  "user.updated": {
+    user_id: USER_ID,
+    changed: ["email", "name"],
+    by_directory: true,
+    organization_id: ORGANIZATION_ID,
+  },
   "user.signed_in": { user_id: USER_ID, auth_methods: "pwd otp mfa" },
   "user.signed_out_everywhere": { user_id: USER_ID, initiating_entity: "user" },
   "user.disabled": { user_id: USER_ID, until: "2026-02-01T00:00:00.000Z", actor_user_id: ADMIN_ID },

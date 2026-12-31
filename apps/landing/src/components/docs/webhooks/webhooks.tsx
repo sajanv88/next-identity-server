@@ -67,6 +67,13 @@ export function WebhooksGuide() {
               and saves the webhook only when the URL answers it with a 2xx, so put the receiving
               route in place first.
             </p>
+            <p className="article__text">
+              A service for one customer company needs only its people.{" "}
+              <strong>Only accounts at chosen organizations</strong> limits the account events (
+              <C>user.*</C> and <C>access.removed</C>) to people those organizations manage: an
+              email at one of their verified domains, never a server admin. Events about apps and
+              trusted origins are sent as before.
+            </p>
           </Step>
         </Steps>
         <Shot
@@ -101,6 +108,14 @@ export function WebhooksGuide() {
               </>,
             ],
             [
+              <C key="e">user.updated</C>,
+              "The company's directory changed the email or name, an email was confirmed, or an admin changed the role",
+              <>
+                {user}, <C>changed</C> (<C>email</C>, <C>name</C>, <C>email_verified</C>,{" "}
+                <C>role</C>), <C>role</C> when it changed, <C>by_directory</C>, {actor}
+              </>,
+            ],
+            [
               <C key="e">user.signed_in</C>,
               "Someone signed in (after their second factor)",
               <>
@@ -109,7 +124,7 @@ export function WebhooksGuide() {
             ],
             [
               <C key="e">user.signed_out_everywhere</C>,
-              "Every session of theirs was ended",
+              "Every session of theirs was ended, or every app lost their tokens (initiating_entity policy: a company sign-in turned off, or an organization's rules tightened)",
               <>
                 {user}, <C>initiating_entity</C>, {actor}
               </>,
@@ -123,9 +138,9 @@ export function WebhooksGuide() {
             ],
             [
               <C key="e">user.enabled</C>,
-              "It was enabled again",
+              "It was enabled again, or a timed disable ran out (expired, dated when it ended)",
               <>
-                {user}, <C>by_directory</C>, {actor}
+                {user}, <C>by_directory</C>, <C>expired</C>, {actor}
               </>,
             ],
             [
@@ -302,9 +317,18 @@ app.Post("/identity-events", fiberidp.Webhook(idp, handle))   // Fiber v3`}
           are tried again.
         </p>
         <p className="article__text">
-          Delivery is at least once: an event can arrive twice, with the same <C>jti</C> every time.
-          Keep the ones you&apos;ve handled for a day when a repeat would matter. When a delivery
-          fails or is refused, every admin gets an email, at most one an hour for each webhook.
+          Delivery is at least once from the moment an event is stored. What an admin, the platform
+          or the company&apos;s directory does is stored before the server answers them; a
+          person&apos;s own sign-ins and changes are stored just after, so a server that stops in
+          that moment loses the event. An event can arrive twice, with the same <C>jti</C> every
+          time: keep the ones you&apos;ve handled for a day when a repeat would matter.
+        </p>
+        <p className="article__text">
+          Events can also arrive out of order, since a retry comes after later events: a{" "}
+          <C>user.disabled</C> retried at 15 minutes lands after the <C>user.enabled</C> that
+          followed it. Compare each event&apos;s <C>occurred_at</C> with the last you handled for
+          that account, and ignore an older one. When a delivery fails or is refused, every admin
+          gets an email, at most one an hour for each webhook.
         </p>
       </Section>
 
@@ -313,9 +337,10 @@ app.Post("/identity-events", fiberidp.Webhook(idp, handle))   // Fiber v3`}
           A webhook&apos;s page lists what was sent to it over the last 30 days: the event, when,
           the attempts, the last answer and whether it was delivered. <strong>Resend</strong> sends
           one again with the same <C>jti</C>; <strong>Send a test event</strong> sends a
-          verification event, even while webhooks are off. Edit changes the events and personal
-          data, and a webhook can be turned off or deleted. Deleting the service deletes its
-          webhooks.
+          verification event, even while webhooks are off, but not while its service is disabled.
+          Edit changes the events, the organizations and personal data; turning personal data off
+          also takes it out of deliveries still waiting. A webhook can be turned off or deleted, and
+          deleting the service deletes its webhooks.
         </p>
         <Shot
           src={webhookPage}

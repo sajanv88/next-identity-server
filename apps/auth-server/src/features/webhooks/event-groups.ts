@@ -8,6 +8,7 @@ export const EVENT_GROUPS: { label: string; events: EventChoice[] }[] = [
     label: "Accounts",
     events: [
       { type: "user.created", label: "An account was created" },
+      { type: "user.updated", label: "An account's email, name, verification or role changed" },
       { type: "user.disabled", label: "An account was disabled" },
       { type: "user.enabled", label: "An account was enabled again" },
       { type: "user.deleted", label: "An account was deleted" },

@@ -215,7 +215,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
 
   async function recordAccountAction(entry: NewAdminAction) {
     await recordAdminAction(database, entry);
-    emitAccountAction(deps.webhooks, entry);
+    await emitAccountAction(deps.webhooks, entry);
   }
 
   /** The platform's client, with the scope, and who it says asked. */
@@ -551,7 +551,8 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
             requireTwoFactor ? "on" : "off",
           );
         }
-        if (requireSso || requireTwoFactor) await endPolicySessions(ctx, database, organization.id);
+        if (requireSso || requireTwoFactor)
+          await endPolicySessions(ctx, database, organization.id, deps.webhooks);
         return ctx.json({ organization: await fresh(organization.id) });
       }),
 
@@ -616,7 +617,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
               who,
               newly.map((d) => d.domain).join(","),
             );
-            await endPolicySessions(ctx, database, organization.id);
+            await endPolicySessions(ctx, database, organization.id, deps.webhooks);
           }
           return ctx.json({ organization: after, missing: checked?.missing ?? [] });
         },
@@ -627,7 +628,7 @@ export function organizationApi(deps: OrganizationApiDeps): BetterAuthPlugin {
         const organization = await own(who.clientId, ctx.params.id);
         // Its company sign-in goes first, with the accounts and sessions that came through it.
         for (const provider of organization.providers) {
-          await endProviderSessions(ctx, database, provider.providerId);
+          await endProviderSessions(ctx, database, provider.providerId, deps.webhooks);
           for (const userId of (await deleteSsoProvider(database, provider.providerId)) ?? []) {
             await revokeUserOAuthTokens(database, userId);
           }

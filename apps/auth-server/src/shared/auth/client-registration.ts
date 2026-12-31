@@ -4,6 +4,7 @@ import { deleteUnusedRegisteredClients, type Executor, useClientRegistrationToke
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { OAuthApiConfig } from "@/shared/config/env";
+import type { WebhookEvents } from "@/shared/webhooks/emitter";
 
 // Dynamic Client Registration (RFC 7591) at POST /api/auth/oauth2/register, for MCP clients
 // that register themselves instead of publishing a metadata document: Cursor today, and
@@ -113,22 +114,25 @@ export function clientRegistrationPolicy(oauth: OAuthApiConfig): BetterAuthPlugi
 
 /**
  * Deletes the registered clients nobody used in UNUSED_REGISTRATION_DAYS (no consent, no
- * token): Cursor registers again on every reconnect, so most of them never are. Logs how many.
+ * token): Cursor registers again on every reconnect, so most of them never are. Logs how many,
+ * and sends client.deleted for each, as client.created was sent when it registered.
  */
 export async function deleteUnusedRegistrations(
   database: Executor,
   now: Date = new Date(),
+  webhooks?: WebhookEvents,
 ): Promise<number> {
   const deleted = await deleteUnusedRegisteredClients(
     database,
     new Date(now.getTime() - UNUSED_REGISTRATION_DAYS * DAY_MS),
   );
-  if (deleted > 0) {
+  for (const clientId of deleted) webhooks?.emit("client.deleted", { client_id: clientId });
+  if (deleted.length > 0) {
     console.warn(
-      `client-registration: deleted ${deleted} registered client(s) unused for ${UNUSED_REGISTRATION_DAYS} days`,
+      `client-registration: deleted ${deleted.length} registered client(s) unused for ${UNUSED_REGISTRATION_DAYS} days`,
     );
   }
-  return deleted;
+  return deleted.length;
 }
 
 /**
@@ -136,9 +140,12 @@ export async function deleteUnusedRegistrations(
  * runs it, and the delete is the same whichever does. Also while CLIENT_REGISTRATION is off,
  * so what was registered while it was on goes too. The timer doesn't keep the process alive.
  */
-export function scheduleUnusedRegistrationCleanup(database: Executor): void {
+export function scheduleUnusedRegistrationCleanup(
+  database: Executor,
+  webhooks?: WebhookEvents,
+): void {
   const run = () =>
-    void deleteUnusedRegistrations(database).catch((error: unknown) =>
+    void deleteUnusedRegistrations(database, new Date(), webhooks).catch((error: unknown) =>
       console.error("client-registration: deleting unused clients failed", error),
     );
   run();
