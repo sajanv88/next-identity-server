@@ -1,9 +1,7 @@
 import { ImageResponse } from "next/og";
 import { OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
-// The picture a link to the site shows when it's shared, drawn once at build into out/og.png.
-// A route named og.png rather than an opengraph-image file: the export writes that one without
-// an extension, and GitHub Pages picks a file's content type by its extension.
+// The picture a link to the site shows when it's shared, drawn once at build.
 // ImageResponse draws with Satori: no CSS variables and no stylesheets, so the colors are
 // nuvui's dark theme written out. It's the home page's hero: the claim, and the ID token that
 // proves it.

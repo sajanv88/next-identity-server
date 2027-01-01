@@ -3,12 +3,11 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "!.next/cache/**", "dist/**", "out/**"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
       "env": [
         "NEXT_PUBLIC_*",
         "NEXT_DEPLOYMENT_ID",
         "NEXT_SERVER_ACTIONS_ENCRYPTION_KEY",
-        "PAGES_BASE_PATH",
         "SITE_URL"
       ],
       "passThroughEnv": ["NEXT_TELEMETRY_DISABLED"]

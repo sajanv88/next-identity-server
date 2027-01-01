@@ -1,7 +1,7 @@
 # Builds the image once per commit on main and pushes it to GHCR as sha-<short-sha> and main.
 # Never `latest`: that tag belongs to releases. The chart is published only by release.yaml.
 #
-# A push that changes only what isn't in the image (the landing page, the example client, the
+# A push that changes only what isn't in the image (the landing page and its chart, the example client, the
 # end-to-end tests, their workflows, Markdown) builds nothing: release.yaml then releases the
 # image of the last commit that was built. Keep paths-ignore and release.yaml's in_image() alike.
 name: Main
@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths-ignore:
       - apps/landing/**
+      - charts/landing/**
       - apps/example-client/**
       - apps/example-mcp/**
       - apps/example-py/**
@@ -22,7 +23,7 @@ on:
       - packages/nextidp-dotnet/**
       - packages/nextidp-go/**
       - apps/example-go/**
-      - .github/workflows/pages.yaml
+      - .github/workflows/landing.yaml
       - .github/workflows/e2e.yaml
       - .github/workflows/nightly.yaml
       - .github/workflows/nextidp-release.yaml

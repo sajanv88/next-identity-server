@@ -14,6 +14,7 @@ import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font
 import type { ReactNode } from "react";
 import { APPLY_STORED_APPEARANCE } from "@/components/appearance-menu/appearance";
 import { OG_IMAGE, PRODUCT_NAME, SITE_DESCRIPTION, SITE_URL } from "@/content/site";
+import { WebVitalsReporter } from "@/telemetry/web-vitals-reporter";
 
 const description = SITE_DESCRIPTION;
 
@@ -69,7 +70,7 @@ const keywords = [
   "Helm",
 ];
 
-// Sites that show a link's preview need absolute URLs (SITE_URL, base path included).
+// Sites that show a link's preview need absolute URLs (SITE_URL).
 const ogImage = {
   url: OG_IMAGE.path,
   width: OG_IMAGE.width,
@@ -117,7 +118,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: a constant written in this repo, not input. */}
         <script dangerouslySetInnerHTML={{ __html: APPLY_STORED_APPEARANCE }} />
       </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <WebVitalsReporter />
+      </body>
     </html>
   );
 }

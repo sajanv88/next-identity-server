@@ -6,7 +6,7 @@
 [![Checks and unit tests](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/pr.yaml?event=pull_request&label=checks%20%2B%20unit%20tests)](https://github.com/sajanv88/next-identity-server/actions/workflows/pr.yaml)
 [![End-to-end tests](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/e2e.yaml?branch=main&label=e2e%20tests)](https://github.com/sajanv88/next-identity-server/actions/workflows/e2e.yaml)
 [![Image](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/main.yaml?branch=main&label=image)](https://github.com/sajanv88/next-identity-server/actions/workflows/main.yaml)
-[![Docs](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/pages.yaml?branch=main&label=docs)](https://sajanv88.github.io/next-identity-server/docs/)
+[![Docs](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/landing.yaml?branch=main&label=docs)](https://sajanv88.github.io/next-identity-server/docs/)
 [![License: MIT](https://img.shields.io/github/license/sajanv88/next-identity-server)](LICENSE)
 
 **[Read the guide](https://sajanv88.github.io/next-identity-server/docs/)**, from `docker compose up` to a Helm release, with screenshots of every step · [Website](https://sajanv88.github.io/next-identity-server/) · [Releases](https://github.com/sajanv88/next-identity-server/releases)

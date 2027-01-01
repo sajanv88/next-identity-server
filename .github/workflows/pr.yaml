@@ -35,6 +35,7 @@ jobs:
       nextidp_py: ${{ steps.paths.outputs.nextidp_py }}
       nextidp_dotnet: ${{ steps.paths.outputs.nextidp_dotnet }}
       nextidp_go: ${{ steps.paths.outputs.nextidp_go }}
+      landing: ${{ steps.paths.outputs.landing }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,6 +54,7 @@ jobs:
           nextidp_py=false
           nextidp_dotnet=false
           nextidp_go=false
+          landing=false
           while IFS= read -r path; do
             [[ -z "${path}" ]] && continue
             # code: anything but Markdown and the Python, .NET and Go packages (lint, typecheck,
@@ -73,6 +75,11 @@ jobs:
               packages/nextidp-go/* | apps/example-go/* | .github/workflows/nextidp-go-release.yaml | .github/workflows/pr.yaml | \
                 packages/nextidp-py/tests/sealed_vectors.json | packages/nextidp/test/webhook-vectors.json) nextidp_go=true ;;
             esac
+            # landing: what goes into the site's image or chart.
+            case "${path}" in
+              apps/landing/* | charts/landing/* | packages/tsconfig/* | pnpm-lock.yaml | pnpm-workspace.yaml | \
+                .dockerignore | .github/workflows/landing.yaml | .github/workflows/pr.yaml) landing=true ;;
+            esac
             # nextidp: the package, its release, or the root config every package builds on.
             case "${path}" in
               packages/nextidp/* | .github/workflows/nextidp-release.yaml |                 pnpm-lock.yaml | pnpm-workspace.yaml | package.json | turbo.json | biome.json |                 .node-version | packages/tsconfig/* | .github/workflows/pr.yaml) nextidp=true ;;
@@ -80,7 +87,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | packages/nextidp-go/* | apps/example-go/* | *.md | .github/workflows/pages.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/nextidp-go-release.yaml) ;;
+              apps/landing/* | charts/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | packages/nextidp-go/* | apps/example-go/* | *.md | .github/workflows/landing.yaml | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/nextidp-go-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"
@@ -91,8 +98,9 @@ jobs:
             echo "nextidp_py=${nextidp_py}"
             echo "nextidp_dotnet=${nextidp_dotnet}"
             echo "nextidp_go=${nextidp_go}"
+            echo "landing=${landing}"
           } >> "${GITHUB_OUTPUT}"
-          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}, nextidp-py=${nextidp_py}, nextidp-dotnet=${nextidp_dotnet}, nextidp-go=${nextidp_go}"
+          echo "::notice::Checks for: code=${code}, auth server=${server}, nextidp=${nextidp}, nextidp-py=${nextidp_py}, nextidp-dotnet=${nextidp_dotnet}, nextidp-go=${nextidp_go}, landing=${landing}"
 
   quality:
     needs: changes
@@ -405,6 +413,57 @@ jobs:
           helm lint --strict "charts/${APP}" -f "charts/${APP}/values-production.yaml"
       - name: helm template | kubeconform
         run: |
+          {
+            helm template "${APP}" "charts/${APP}"
+            echo "---"
+            helm template "${APP}" "charts/${APP}" -f "charts/${APP}/values-production.yaml"
+          } | docker run --rm -i "${KUBECONFORM_IMAGE}" \
+                -strict -summary -kubernetes-version "${KUBERNETES_VERSION}" -
+
+  # The site's image, run as production runs it, and its chart.
+  landing:
+    needs: changes
+    if: ${{ needs.changes.outputs.landing == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP: landing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: apps/landing/Dockerfile
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: landing:pr
+          build-args: |
+            SITE_URL=http://127.0.0.1:3000
+            NEXT_DEPLOYMENT_ID=${{ github.event.pull_request.head.sha }}
+          cache-from: type=gha,scope=landing
+      - name: Run the image and hit /api/health/
+        run: |
+          docker run -d --name site -p 3000:3000 \
+            --read-only --tmpfs "/app/apps/${APP}/.next/cache:uid=1001,gid=1001" \
+            --cap-drop ALL --security-opt no-new-privileges \
+            "${APP}:pr"
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health/ && curl -fsS -o /dev/null http://127.0.0.1:3000/docs/; then exit 0; fi
+            sleep 1
+          done
+          docker logs site
+          exit 1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: helm lint and kubeconform
+        run: |
+          helm lint --strict "charts/${APP}"
+          helm lint --strict "charts/${APP}" -f "charts/${APP}/values-production.yaml"
           {
             helm template "${APP}" "charts/${APP}"
             echo "---"
