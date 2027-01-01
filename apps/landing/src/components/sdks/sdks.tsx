@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -19,10 +20,12 @@ import { DOCS_PAGES, repo } from "@/content/site";
 import { Code } from "../code/code";
 import "./sdks.scss";
 
-/** The four packages, one per language: the same features, routes and settings in each. */
+/** The four packages, one per language: the same features, routes and settings in each. The
+ * versions are the latest releases; bump them with each SDK release. */
 const PACKAGES = [
   {
     language: "Node.js",
+    version: "0.10.0",
     registry: "npm",
     registryUrl: "https://www.npmjs.com/package/nextidp",
     readme: repo("tree/main/packages/nextidp#readme"),
@@ -33,6 +36,7 @@ const PACKAGES = [
   },
   {
     language: "Python",
+    version: "0.7.0",
     registry: "PyPI",
     registryUrl: "https://pypi.org/project/nextidp/",
     readme: repo("tree/main/packages/nextidp-py#readme"),
@@ -43,6 +47,7 @@ const PACKAGES = [
   },
   {
     language: ".NET",
+    version: "0.4.0",
     registry: "NuGet",
     registryUrl: "https://www.nuget.org/packages/NextIdp.AspNetCore",
     readme: repo("tree/main/packages/nextidp-dotnet#readme"),
@@ -53,6 +58,7 @@ const PACKAGES = [
   },
   {
     language: "Go",
+    version: "0.2.0",
     registry: "pkg.go.dev",
     registryUrl: "https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go",
     readme: repo("tree/main/packages/nextidp-go#readme"),
@@ -78,8 +84,8 @@ const SHARED = [
     text: "Each request's token checked against the published keys or by introspection, then its scopes, with the 401 and 403 challenges.",
   },
   {
-    title: "MCP servers and services",
-    text: "Protected resource metadata for MCP clients, token exchange to call the next API as the person, and client-credential tokens for jobs.",
+    title: "MCP servers, services and webhooks",
+    text: "Protected resource metadata for MCP clients, token exchange to call the next API as the person, client-credential tokens for jobs, and the server's webhooks, checked against its keys.",
   },
 ];
 
@@ -250,6 +256,11 @@ export function Sdks() {
                       <h3>{pkg.language}</h3>
                     </CardTitle>
                     <CardDescription>{pkg.about}</CardDescription>
+                    <CardAction>
+                      <Badge intent="primary" variant="outline">
+                        v{pkg.version}
+                      </Badge>
+                    </CardAction>
                   </CardHeader>
                   <CardContent className="sdks__content">
                     <Code

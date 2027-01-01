@@ -1,0 +1,148 @@
+@use "abstracts" as a;
+
+// Proof under the hero: the products running on the server, then where to deploy it in one click.
+.in-production {
+  padding: a.space(12) a.space(4);
+  border-block-end: var(--nuv-border-width) solid var(--color-border);
+  color: var(--color-foreground);
+
+  @include a.breakpoint("md") {
+    padding: a.space(14) a.space(8);
+  }
+
+  &__inner {
+    display: grid;
+    gap: a.space(8);
+    max-inline-size: var(--app-content-max-width);
+    margin-inline: auto;
+
+    @include a.breakpoint("lg") {
+      grid-template-columns: 16rem 1fr;
+      gap: a.space(8) a.space(12);
+    }
+  }
+
+  &__intro {
+    display: grid;
+    gap: a.space(2);
+    align-content: start;
+
+    @include a.breakpoint("lg") {
+      grid-row: span 2;
+    }
+  }
+
+  &__eyebrow {
+    margin: 0;
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--app-font-heading);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+
+  &__products {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    border-block-start: var(--nuv-border-width) solid var(--color-border);
+    list-style: none;
+
+    @include a.breakpoint("md") {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: a.space(8);
+    }
+  }
+
+  &__product {
+    display: grid;
+    gap: a.space(2);
+    align-content: start;
+    padding-block: a.space(5);
+    border-block-end: var(--nuv-border-width) solid var(--color-border);
+  }
+
+  // The product's name set as a wordmark, not a logo: the page shows no one else's artwork.
+  &__name {
+    margin: 0;
+    font-family: var(--app-font-heading);
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
+    letter-spacing: -0.01em;
+  }
+
+  &__about {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    line-height: var(--leading-relaxed);
+    text-wrap: pretty;
+  }
+
+  &__link {
+    display: inline-flex;
+    gap: a.space(1);
+    align-items: center;
+    justify-self: start;
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    text-underline-offset: 0.2em;
+
+    @include a.hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  // The deploy offer: a box in the brand's wash, the button beside the words from md.
+  &__deploy {
+    display: grid;
+    gap: a.space(4);
+    align-items: center;
+    padding: a.space(5);
+    border: var(--nuv-border-width) solid
+      color-mix(in oklab, var(--color-primary) 35%, var(--color-border));
+    border-radius: var(--radius-xl);
+    background-color: color-mix(in oklab, var(--color-primary) 6%, var(--color-surface));
+
+    @include a.breakpoint("md") {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: a.space(5);
+      padding: a.space(6);
+    }
+  }
+
+  &__icon {
+    color: var(--color-primary);
+  }
+
+  &__deploy-text {
+    display: grid;
+    gap: a.space(1);
+  }
+
+  &__deploy-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    line-height: var(--leading-tight);
+  }
+
+  &__deploy-about {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    text-wrap: pretty;
+  }
+
+  &__deploy-action {
+    justify-self: start;
+  }
+}

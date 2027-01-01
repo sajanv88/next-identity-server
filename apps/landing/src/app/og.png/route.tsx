@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { LOGO } from "@/components/brand-mark/logo";
 import { OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
 // The picture a link to the site shows when it's shared, drawn once at build.
@@ -140,18 +141,9 @@ export async function GET() {
             fontWeight: 600,
           }}
         >
-          <svg width="38" height="38" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-            <path
-              d="M16 2.5 4.5 7v8.2c0 7 4.9 12.6 11.5 14.3 6.6-1.7 11.5-7.3 11.5-14.3V7L16 2.5Z"
-              fill={COLORS.primary}
-            />
-            <path
-              d="m10.5 16 3.8 3.8 7.2-7.6"
-              stroke={COLORS.background}
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+          <svg width="44" height="44" viewBox={LOGO.viewBox} fill="none" aria-hidden="true">
+            <path d={LOGO.tilePath} fill={LOGO.tile} />
+            <path d={LOGO.markPath} fill={LOGO.mark} fillRule="evenodd" clipRule="evenodd" />
           </svg>
           {PRODUCT_NAME}
         </div>

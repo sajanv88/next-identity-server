@@ -4,6 +4,7 @@ import { Faq, QUESTIONS } from "@/components/faq/faq";
 import { Features } from "@/components/features/features";
 import { Hero } from "@/components/hero/hero";
 import { HowItWorks } from "@/components/how-it-works/how-it-works";
+import { InProduction } from "@/components/in-production/in-production";
 import { Preview } from "@/components/preview/preview";
 import { QuickStart } from "@/components/quick-start/quick-start";
 import { Sdks } from "@/components/sdks/sdks";
@@ -25,6 +26,7 @@ const STRUCTURED_DATA = JSON.stringify([
     url: `${SITE_URL}/`,
     applicationCategory: "DeveloperApplication",
     operatingSystem: "Linux, Docker, Kubernetes",
+    image: `${SITE_URL}/og.png`,
     license: "https://opensource.org/licenses/MIT",
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     featureList: [
@@ -66,6 +68,7 @@ export default function Home() {
       <SiteHeader />
       <main id="content">
         <Hero />
+        <InProduction />
         <Standards />
         <UseCases />
         <Features />

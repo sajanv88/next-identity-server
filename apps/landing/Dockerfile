@@ -85,6 +85,7 @@ RUN echo "Alpine fixes as of ${ALPINE_FIXES_AS_OF}" && apk upgrade --no-cache &&
 # Kubernetes it's an emptyDir so the root filesystem can be read-only.
 COPY --from=builder /repo/apps/landing/.next/standalone ./
 COPY --from=builder /repo/apps/landing/.next/static ./apps/landing/.next/static
+COPY --from=builder /repo/apps/landing/public ./apps/landing/public
 RUN mkdir -p apps/landing/.next/cache && chown 1001:1001 apps/landing/.next/cache
 LABEL org.opencontainers.image.title="landing" \
       org.opencontainers.image.licenses="MIT"

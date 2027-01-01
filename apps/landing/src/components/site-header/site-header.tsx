@@ -1,4 +1,4 @@
-import { ArrowRightIcon, RepositoryIcon, ShieldCheckIcon } from "@nuvui/icons";
+import { ArrowRightIcon, RepositoryIcon } from "@nuvui/icons";
 import {
   Button,
   Navbar,
@@ -28,6 +28,7 @@ import {
 } from "@/content/site";
 import { AppearanceMenu } from "../appearance-menu/appearance-menu";
 import "./site-header.scss";
+import { BrandMark } from "../brand-mark/brand-mark";
 
 type Current = DocsPage | undefined;
 
@@ -150,7 +151,7 @@ export function SiteHeader({ current }: { current?: Current } = {}) {
           </NavbarNav>
           <NavbarBrand>
             <Link className="site-header__brand" href="/">
-              <ShieldCheckIcon size={22} />
+              <BrandMark />
               {PRODUCT_NAME}
             </Link>
           </NavbarBrand>
