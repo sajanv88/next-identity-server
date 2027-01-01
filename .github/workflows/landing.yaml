@@ -114,6 +114,7 @@ jobs:
       packages: write
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      digest: ${{ steps.digest.outputs.digest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -148,6 +149,13 @@ jobs:
           for digest in *; do args+=("${IMAGE}@sha256:${digest}"); done
           docker buildx imagetools create "${args[@]}"
           docker buildx imagetools inspect "${IMAGE}:${TAG}"
+      - id: digest
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          digest="$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Unexpected digest: ${digest}"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
   chart:
     needs: image
@@ -166,9 +174,13 @@ jobs:
       - name: Package and push the chart
         env:
           IMAGE_TAG: ${{ needs.image.outputs.tag }}
+          IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version="0.1.${GITHUB_RUN_NUMBER}"
+          [[ "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No image digest"; exit 1; }
+          sed -i "s|^  digest: \"\"$|  digest: \"${IMAGE_DIGEST}\"|" "charts/${APP}/values.yaml"
+          grep -qF "  digest: \"${IMAGE_DIGEST}\"" "charts/${APP}/values.yaml" || { echo "::error::Digest not written to values.yaml"; exit 1; }
           helm lint --strict "charts/${APP}"
           helm package "charts/${APP}" --version "${version}" --app-version "${IMAGE_TAG}" --destination dist
           echo "${REGISTRY_PASSWORD}" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
@@ -176,6 +188,6 @@ jobs:
           {
             echo "### Landing published"
             echo
-            echo "- Image: \`${IMAGE}:${IMAGE_TAG}\`"
+            echo "- Image: \`${IMAGE}:${IMAGE_TAG}@${IMAGE_DIGEST}\`"
             echo "- Chart: \`${CHART_REPOSITORY}/${APP}\` version \`${version}\`"
           } >> "$GITHUB_STEP_SUMMARY"

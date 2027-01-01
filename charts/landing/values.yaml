@@ -7,6 +7,9 @@ image:
   # Empty means the chart's appVersion, which landing.yaml sets to sha-<short-sha>. When Argo CD
   # syncs the chart straight from the repo (appVersion 0.0.0), set this to sha-<short-sha>.
   tag: ""
+  # The image's digest (sha256:...). landing.yaml writes it into each chart it publishes, so a
+  # chart version always runs the image built for it, even when a commit is built twice.
+  digest: ""
   pullPolicy: IfNotPresent
 
 # GHCR packages are private by default. Create a docker-registry Secret with a token that
