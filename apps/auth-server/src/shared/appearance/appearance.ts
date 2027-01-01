@@ -28,15 +28,26 @@ const AppearanceSchema = v.object({
   preset: v.picklist(PRESETS.map((preset) => preset.value)),
 });
 
-/** The cookie's value ("dark.ink"), or the default for anything else: it's browser input. */
-export function parseAppearance(value: string | undefined): Appearance {
-  const [mode, preset] = (value ?? "").split(".");
+// Saved since Ledger became the default. Before, the menu saved "default" with every change of
+// mode, so an unversioned "default" was never chosen and reads as the default (Ledger) now.
+const VERSION = "2";
+
+/** A mode and preset, or the default for anything else. */
+export function appearanceOf(mode: unknown, preset: unknown): Appearance {
   const parsed = v.safeParse(AppearanceSchema, { mode, preset });
   return parsed.success ? parsed.output : DEFAULT_APPEARANCE;
 }
 
+/** The cookie's value ("dark.ink.2"), or the default for anything else: it's browser input. */
+export function parseAppearance(value: string | undefined): Appearance {
+  const [mode, preset, version, ...rest] = (value ?? "").split(".");
+  if (rest.length > 0 || (version !== undefined && version !== VERSION)) return DEFAULT_APPEARANCE;
+  const unchosen = version === undefined && preset === "default";
+  return appearanceOf(mode, unchosen ? DEFAULT_APPEARANCE.preset : preset);
+}
+
 export function serializeAppearance({ mode, preset }: Appearance): string {
-  return `${mode}.${preset}`;
+  return `${mode}.${preset}.${VERSION}`;
 }
 
 /** The attributes on <html>. The default preset is no attribute at all. */

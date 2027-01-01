@@ -12,7 +12,15 @@ import {
   DropdownMenuTrigger,
 } from "@nuvui/react";
 import { useState } from "react";
-import { type Appearance, isMode, isPreset, MODES, PRESETS, STORAGE_KEY } from "./appearance";
+import {
+  type Appearance,
+  isMode,
+  isPreset,
+  MODES,
+  PRESETS,
+  STORAGE_KEY,
+  STORAGE_VERSION,
+} from "./appearance";
 
 function currentAppearance(): Appearance {
   const { theme, preset } = document.documentElement.dataset;
@@ -25,7 +33,7 @@ function apply(appearance: Appearance): void {
   if (appearance.preset === "default") delete html.dataset.preset;
   else html.dataset.preset = appearance.preset;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...appearance, v: STORAGE_VERSION }));
   } catch {
     // Storage can be off (a private window, blocked site data): the choice lasts this visit.
   }

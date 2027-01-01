@@ -22,6 +22,10 @@ export type Appearance = { mode: Mode; preset: Preset };
 
 export const STORAGE_KEY = "appearance";
 
+// Saved with every choice since Ledger became the default. Before, the menu saved "default" with
+// every change of mode, so a stored "default" without it was never chosen and is ignored.
+export const STORAGE_VERSION = 2;
+
 // What <html> carries until someone chooses. "default" is nuvui's own preset, still offered.
 export const DEFAULT_PRESET: Preset = "ledger";
 
@@ -44,4 +48,4 @@ export const APPLY_STORED_APPEARANCE = `try{var a=JSON.parse(localStorage.getIte
   STORAGE_KEY,
 )})||"{}"),h=document.documentElement;if(${JSON.stringify(modes)}.indexOf(a.mode)>-1)h.dataset.theme=a.mode;if(${JSON.stringify(
   presets,
-)}.indexOf(a.preset)>-1){if(a.preset==="default")h.removeAttribute("data-preset");else h.dataset.preset=a.preset}}catch(e){}`;
+)}.indexOf(a.preset)>-1&&(a.v===${STORAGE_VERSION}||a.preset!=="default")){if(a.preset==="default")h.removeAttribute("data-preset");else h.dataset.preset=a.preset}}catch(e){}`;
