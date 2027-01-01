@@ -1,4 +1,4 @@
 package nextidp
 
 // Version is this module's version, checked against the release tag.
-const Version = "0.1.0"
+const Version = "0.2.0"

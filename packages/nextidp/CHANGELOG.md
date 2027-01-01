@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
 - Receiving Next-Identity Server's webhooks: `auth.webhook(handler)` for Next.js and the core, Express and Hono, a plugin for Fastify (`auth.webhook(path, handler)`), and `WebhookGuard` with `@CurrentWebhook()` for NestJS; `auth.verifyWebhook(request)` and `auth.webhookErrorResponse(error)` to check one yourself. Each is a Security Event Token checked against the issuer's keys and addressed to the service's `clientId`. New types `WebhookEvent`, `WebhookEventType`, `WebhookErrorCode`, `WebhookOptions`, `WebhookHandler` and `WebhookConfig`, and the `invalid_webhook` error code.
 - `user.updated` among the webhook event types, and how to handle events that arrive out of order.
