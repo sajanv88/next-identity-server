@@ -22,6 +22,13 @@ Claude Code signs in to an MCP server through Next-Identity Server, with OAuth a
 
 [![MCP server auth with OAuth and scopes: Claude Code demo, no API keys](https://img.youtube.com/vi/u8mtXuGNKWc/maxresdefault.jpg)](https://youtu.be/u8mtXuGNKWc)
 
+## In production
+
+- **[Strolio](https://strolio.eu)**: invoicing and payment links for freelancers and small businesses in the Netherlands, with Peppol e-invoicing. Its customers sign up and sign in through Next-Identity Server.
+- **[AAYV](https://aayv.dev)**: AI code review for GitHub pull requests. Teams sign in through Next-Identity Server, and the Pro plan adds company sign-in with Okta, Entra ID, Google Workspace or any SAML or OpenID Connect provider, with two-factor.
+
+Running it in production? Open a pull request that adds your product here.
+
 ## What you get
 
 **For the people signing in**
@@ -149,6 +156,10 @@ The optional ones are [below](#all-settings).
 
 ## Deploy
 
+**On your own server in under 50 seconds:** Next-Identity Server is in the marketplace of [ServerOS](https://serveros.com/), the panel for running your own Linux servers. Deploy it from there in one click.
+
+**On Kubernetes:**
+
 1. Create a Secret with `BETTER_AUTH_SECRET`, `DATABASE_URL` and `SMTP_PASSWORD` (and any provider's or Turnstile's secret). The chart only reads it, by the name in `existingSecret`.
 2. Write a values file with your domain, ingress and settings. [values-production.yaml](charts/auth-server/values-production.yaml) is a starting point.
 3. Install the chart at the [latest release's](https://github.com/sajanv88/next-identity-server/releases/latest) version, or sync it with Argo CD, which runs the database migrations before each rollout:
@@ -172,6 +183,8 @@ The [guide](https://sajanv88.github.io/next-identity-server/docs/#kubernetes) ha
 | nextidp for Go | A tag, `packages/nextidp-go/vX.Y.Z`, served by the Go proxy ([pkg.go.dev](https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go)) |
 
 ## Development
+
+Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ```sh
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
