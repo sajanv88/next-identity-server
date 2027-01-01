@@ -234,7 +234,7 @@ describe("which directory token stays", () => {
       events.push({ sequence: events.length + 1, type, credentialId: credential.credentialId });
       return { credential, token: `token-${credentials.length}` };
     };
-    make(options.clocks[0] ?? 0, new Date(Date.UTC(2027, 0, 1)), "credential.issued");
+    make(options.clocks[0] ?? 0, new Date(Date.now() + 365 * 86_400_000), "credential.issued");
     let rotations = 0;
     const api: DirectoryApi = {
       createSCIMManagedConnection: () => Promise.reject(new Error("exists")),
