@@ -6,7 +6,7 @@ import { C } from "../content/content";
 import { Step, Steps } from "../steps/steps";
 
 /** The release these commands were written for. */
-const VERSION = "1.1.5";
+const VERSION = "1.13.0";
 
 export function ProductionImage() {
   return (
