@@ -10,6 +10,12 @@ export const QUESTIONS = [
       "Yes. It's MIT licensed: run it in production, for as many users and apps as you have, with no licence key and nothing to pay.",
   },
   {
+    id: "production",
+    question: "Is anyone running it in production?",
+    answer:
+      "Yes. Strolio (invoicing and payment links for freelancers) and AAYV (AI code review for GitHub pull requests) sign their users in with it. You can also deploy it on your own server from the ServerOS marketplace in under 50 seconds.",
+  },
+  {
     id: "hosted",
     question: "Is this a hosted service?",
     answer:
