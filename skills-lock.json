@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "nuvui": {
+      "commit": "a14f45507fcecf3a0ef3f2e893d6a39c91adde67",
+      "computedHash": "a320820bcc3ec4b705cc4a545ebdbc69bf49ac4fd379ac5f277553bef47d634e",
+      "skillPath": "skills/nuvui/SKILL.md",
+      "source": "Nuvraxis/nuvui",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

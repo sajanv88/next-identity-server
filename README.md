@@ -6,10 +6,10 @@
 [![Checks and unit tests](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/pr.yaml?event=pull_request&label=checks%20%2B%20unit%20tests)](https://github.com/sajanv88/next-identity-server/actions/workflows/pr.yaml)
 [![End-to-end tests](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/e2e.yaml?branch=main&label=e2e%20tests)](https://github.com/sajanv88/next-identity-server/actions/workflows/e2e.yaml)
 [![Image](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/main.yaml?branch=main&label=image)](https://github.com/sajanv88/next-identity-server/actions/workflows/main.yaml)
-[![Docs](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/landing.yaml?branch=main&label=docs)](https://sajanv88.github.io/next-identity-server/docs/)
+[![Docs](https://img.shields.io/github/actions/workflow/status/sajanv88/next-identity-server/landing.yaml?branch=main&label=docs)](https://nextidp.dev/docs/)
 [![License: MIT](https://img.shields.io/github/license/sajanv88/next-identity-server)](LICENSE)
 
-**[Read the guide](https://sajanv88.github.io/next-identity-server/docs/)**, from `docker compose up` to a Helm release, with screenshots of every step · [Website](https://sajanv88.github.io/next-identity-server/) · [Releases](https://github.com/sajanv88/next-identity-server/releases)
+**[Read the guide](https://nextidp.dev/docs/)**, from `docker compose up` to a Helm release, with screenshots of every step · [Website](https://nextidp.dev/) · [Releases](https://github.com/sajanv88/next-identity-server/releases)
 
 <p>
   <img src="apps/landing/src/content/docs/consent.webp" alt="The consent screen: Allow Sajan's Org CRM to use your account? with the scopes it asks for, an API scope among them, where you go back to, and Deny and Allow buttons." width="49%">
@@ -21,6 +21,13 @@
 Claude Code signs in to an MCP server through Next-Identity Server, with OAuth and scopes instead of API keys.
 
 [![MCP server auth with OAuth and scopes: Claude Code demo, no API keys](https://img.youtube.com/vi/u8mtXuGNKWc/maxresdefault.jpg)](https://youtu.be/u8mtXuGNKWc)
+
+## In production
+
+- **[Strolio](https://strolio.eu)**: invoicing and payment links for freelancers and small businesses in the Netherlands, with Peppol e-invoicing. Its customers sign up and sign in through Next-Identity Server.
+- **[AAYV](https://aayv.dev)**: AI code review for GitHub pull requests. Teams sign in through Next-Identity Server, and the Pro plan adds company sign-in with Okta, Entra ID, Google Workspace or any SAML or OpenID Connect provider, with two-factor.
+
+Running it in production? Open a pull request that adds your product here.
 
 ## What you get
 
@@ -121,16 +128,16 @@ Without an SDK, any OpenID Connect library works: point it at the issuer (your `
 
 | | Where |
 | --- | --- |
-| **Your own APIs**: tokens for an API, its scopes, services with client credentials, and registering apps from a file | [Guide: your APIs](https://sajanv88.github.io/next-identity-server/docs/#resources) |
-| **MCP clients**: Claude, Cursor and other agents signing in to your MCP servers | [Guide: MCP clients](https://sajanv88.github.io/next-identity-server/docs/#resources-mcp) · [token exchange](#token-exchange) |
-| **Single sign-on**: a company's people signing in through its identity provider | [Guide: single sign-on](https://sajanv88.github.io/next-identity-server/docs/#sso) |
-| **Social sign-in**: Google, Microsoft, GitHub or your own provider | [Guide: social sign-in](https://sajanv88.github.io/next-identity-server/docs/#social) |
-| **Organizations and directory sync**: a platform's customer companies, their setup links, policies and SCIM | [Guide: organizations](https://sajanv88.github.io/next-identity-server/docs/organizations/) · [reference](#management-api) |
-| **Passkeys**: turning them on, and what protects them | [Guide: passkeys](https://sajanv88.github.io/next-identity-server/docs/#security-passkeys) |
-| **Who has access, and the activity log** | [Guide: access and activity](https://sajanv88.github.io/next-identity-server/docs/#security-activity) |
-| **Webhooks**: the events, what each carries, and receiving them with nextidp | [Guide: webhooks](https://sajanv88.github.io/next-identity-server/docs/webhooks/) |
-| **The management API**: your products managing accounts, with an admin's approval | [Guide](https://sajanv88.github.io/next-identity-server/docs/#security-management) · [reference](#management-api) |
-| **Security**: what's on by default and what's yours to set | [Guide: security](https://sajanv88.github.io/next-identity-server/docs/#security) |
+| **Your own APIs**: tokens for an API, its scopes, services with client credentials, and registering apps from a file | [Guide: your APIs](https://nextidp.dev/docs/#resources) |
+| **MCP clients**: Claude, Cursor and other agents signing in to your MCP servers | [Guide: MCP clients](https://nextidp.dev/docs/#resources-mcp) · [token exchange](#token-exchange) |
+| **Single sign-on**: a company's people signing in through its identity provider | [Guide: single sign-on](https://nextidp.dev/docs/#sso) |
+| **Social sign-in**: Google, Microsoft, GitHub or your own provider | [Guide: social sign-in](https://nextidp.dev/docs/#social) |
+| **Organizations and directory sync**: a platform's customer companies, their setup links, policies and SCIM | [Guide: organizations](https://nextidp.dev/docs/organizations/) · [reference](#management-api) |
+| **Passkeys**: turning them on, and what protects them | [Guide: passkeys](https://nextidp.dev/docs/#security-passkeys) |
+| **Who has access, and the activity log** | [Guide: access and activity](https://nextidp.dev/docs/#security-activity) |
+| **Webhooks**: the events, what each carries, and receiving them with nextidp | [Guide: webhooks](https://nextidp.dev/docs/webhooks/) |
+| **The management API**: your products managing accounts, with an admin's approval | [Guide](https://nextidp.dev/docs/#security-management) · [reference](#management-api) |
+| **Security**: what's on by default and what's yours to set | [Guide: security](https://nextidp.dev/docs/#security) |
 
 ## Settings
 
@@ -149,6 +156,10 @@ The optional ones are [below](#all-settings).
 
 ## Deploy
 
+**On your own server in under 50 seconds:** Next-Identity Server is in the marketplace of [ServerOS](https://serveros.com/), the panel for running your own Linux servers. Deploy it from there in one click.
+
+**On Kubernetes:**
+
 1. Create a Secret with `BETTER_AUTH_SECRET`, `DATABASE_URL` and `SMTP_PASSWORD` (and any provider's or Turnstile's secret). The chart only reads it, by the name in `existingSecret`.
 2. Write a values file with your domain, ingress and settings. [values-production.yaml](charts/auth-server/values-production.yaml) is a starting point.
 3. Install the chart at the [latest release's](https://github.com/sajanv88/next-identity-server/releases/latest) version, or sync it with Argo CD, which runs the database migrations before each rollout:
@@ -158,7 +169,7 @@ The optional ones are [below](#all-settings).
    ```
 4. Sign up, then make yourself an admin: `update users set role = 'admin' where email = 'you@example.com';`
 
-The [guide](https://sajanv88.github.io/next-identity-server/docs/#kubernetes) has every step.
+The [guide](https://nextidp.dev/docs/#kubernetes) has every step.
 
 ## Releases
 
@@ -172,6 +183,8 @@ The [guide](https://sajanv88.github.io/next-identity-server/docs/#kubernetes) ha
 | nextidp for Go | A tag, `packages/nextidp-go/vX.Y.Z`, served by the Go proxy ([pkg.go.dev](https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go)) |
 
 ## Development
+
+Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ```sh
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
