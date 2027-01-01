@@ -18,7 +18,8 @@ export type Mode = (typeof MODES)[number]["value"];
 export type Preset = (typeof PRESETS)[number]["value"];
 export type Appearance = { mode: Mode; preset: Preset };
 
-export const DEFAULT_APPEARANCE: Appearance = { mode: "system", preset: "default" };
+// Ledger until someone chooses. "default" is nuvui's own preset, still offered in the menu.
+export const DEFAULT_APPEARANCE: Appearance = { mode: "system", preset: "ledger" };
 
 export const APPEARANCE_COOKIE = "appearance";
 

@@ -22,6 +22,9 @@ export type Appearance = { mode: Mode; preset: Preset };
 
 export const STORAGE_KEY = "appearance";
 
+// What <html> carries until someone chooses. "default" is nuvui's own preset, still offered.
+export const DEFAULT_PRESET: Preset = "ledger";
+
 const modes: readonly string[] = MODES.map((mode) => mode.value);
 const presets: readonly string[] = PRESETS.map((preset) => preset.value);
 
@@ -39,6 +42,6 @@ export function isPreset(value: unknown): value is Preset {
  */
 export const APPLY_STORED_APPEARANCE = `try{var a=JSON.parse(localStorage.getItem(${JSON.stringify(
   STORAGE_KEY,
-)})||"{}"),h=document.documentElement;if(${JSON.stringify(modes)}.indexOf(a.mode)>-1)h.dataset.theme=a.mode;if(a.preset!=="default"&&${JSON.stringify(
+)})||"{}"),h=document.documentElement;if(${JSON.stringify(modes)}.indexOf(a.mode)>-1)h.dataset.theme=a.mode;if(${JSON.stringify(
   presets,
-)}.indexOf(a.preset)>-1)h.dataset.preset=a.preset}catch(e){}`;
+)}.indexOf(a.preset)>-1){if(a.preset==="default")h.removeAttribute("data-preset");else h.dataset.preset=a.preset}}catch(e){}`;
