@@ -1,0 +1,9 @@
+// The logo in the preset's colors, so it changes with the Appearance menu. The favicon and the
+// link preview can't follow a page's preset and keep the logo's own colors (LOGO in logo.ts).
+.brand-mark__tile {
+  fill: var(--color-primary);
+}
+
+.brand-mark__mark {
+  fill: var(--color-primary-foreground);
+}

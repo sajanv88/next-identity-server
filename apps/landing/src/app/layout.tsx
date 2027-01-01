@@ -12,7 +12,7 @@ import "@/styles/globals.scss";
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
 import type { ReactNode } from "react";
-import { APPLY_STORED_APPEARANCE } from "@/components/appearance-menu/appearance";
+import { APPLY_STORED_APPEARANCE, DEFAULT_PRESET } from "@/components/appearance-menu/appearance";
 import { OG_IMAGE, PRODUCT_NAME, SITE_DESCRIPTION, SITE_URL } from "@/content/site";
 import { WebVitalsReporter } from "@/telemetry/web-vitals-reporter";
 
@@ -111,6 +111,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="en"
       data-theme="system"
+      data-preset={DEFAULT_PRESET}
       className={`${display.variable} ${sans.variable} ${mono.variable}`}
       suppressHydrationWarning
     >

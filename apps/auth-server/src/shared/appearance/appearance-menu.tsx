@@ -16,9 +16,9 @@ import { useI18n } from "@/shared/i18n/client";
 import {
   APPEARANCE_COOKIE,
   type Appearance,
+  appearanceOf,
   MODES,
   PRESETS,
-  parseAppearance,
   serializeAppearance,
 } from "./appearance";
 
@@ -26,7 +26,7 @@ const YEAR = 60 * 60 * 24 * 365;
 
 function currentAppearance(): Appearance {
   const html = document.documentElement;
-  return parseAppearance(`${html.dataset.theme ?? ""}.${html.dataset.preset ?? "default"}`);
+  return appearanceOf(html.dataset.theme, html.dataset.preset ?? "default");
 }
 
 // Applied at once on <html>, and remembered in a cookie the browser writes itself: a server
