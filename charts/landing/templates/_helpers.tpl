@@ -49,5 +49,9 @@ app.kubernetes.io/part-of: {{ include "app.name" . }}
 {{- end }}
 
 {{- define "app.image" -}}
-{{- printf "%s:%s" .Values.image.repository (include "app.imageTag" .) }}
+{{- $image := printf "%s:%s" .Values.image.repository (include "app.imageTag" .) }}
+{{- if .Values.image.digest }}
+{{- $image = printf "%s@%s" $image .Values.image.digest }}
+{{- end }}
+{{- $image }}
 {{- end }}
