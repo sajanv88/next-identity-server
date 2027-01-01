@@ -24,6 +24,8 @@ on:
       - packages/nextidp-go/**
       - apps/example-go/**
       - .github/workflows/landing.yaml
+      - .github/workflows/pages-redirect.yaml
+      - .github/pages-redirect/**
       - .github/workflows/e2e.yaml
       - .github/workflows/nightly.yaml
       - .github/workflows/nextidp-release.yaml
