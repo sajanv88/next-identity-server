@@ -209,10 +209,12 @@ public sealed class WebhookTests : IAsyncDisposable
                 _ when url == $"{Issuer}/jwks" && !KeysDown => Vectors["jwks"]!.DeepClone(),
                 _ => null,
             };
-            return Task.FromResult(body is null ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Json(body));
+            return Task.FromResult(Answer(body));
         }
 
-        private static HttpResponseMessage Json(JsonNode body) =>
-            new(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        private static HttpResponseMessage Answer(JsonNode? body) =>
+            body is null
+                ? new(HttpStatusCode.ServiceUnavailable)
+                : new(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 }
