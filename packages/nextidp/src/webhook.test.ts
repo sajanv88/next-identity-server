@@ -1,7 +1,6 @@
 // Receiving webhooks: the shared vectors (tokens Next-Identity Server signed, and ones it must
 // refuse), the core's route handler, and each adapter against the real framework.
 import "reflect-metadata";
-import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { Controller, HttpCode, Module, Post, UseGuards } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
@@ -9,6 +8,7 @@ import express from "express";
 import Fastify from "fastify";
 import { Hono } from "hono";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import vectorFile from "../test/webhook-vectors.json" with { type: "json" };
 import { isIdpError } from "./errors.js";
 import { idp as expressIdp } from "./express.js";
 import { idp as fastifyIdp } from "./fastify.js";
@@ -18,9 +18,7 @@ import { CurrentWebhook, IdpModule, Public, WebhookGuard } from "./nestjs.js";
 import type { WebhookEvent } from "./webhook.js";
 
 type Vector = { name: string; token: string };
-const vectors = JSON.parse(
-  readFileSync(new URL("../test/webhook-vectors.json", import.meta.url), "utf8"),
-) as {
+const vectors = vectorFile as unknown as {
   issuer: string;
   clientId: string;
   now: number;
