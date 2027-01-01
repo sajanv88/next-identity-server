@@ -15,8 +15,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from flask import Flask
 
-import nextidp
-from nextidp import IdpError, WebhookEvent, aio
+from nextidp import Idp, IdpError, WebhookEvent, aio, webhook_error_answer
 from nextidp import fastapi as nextidp_fastapi
 from nextidp import flask as nextidp_flask
 
@@ -64,8 +63,8 @@ def signed_just_now(clock: Clock) -> Clock:
     return clock
 
 
-def idp() -> nextidp.Idp:
-    return nextidp.Idp(**SETTINGS)  # type: ignore[arg-type]
+def idp() -> Idp:
+    return Idp(**SETTINGS)  # type: ignore[arg-type]
 
 
 @pytest.mark.usefixtures("keys_up")
@@ -123,12 +122,12 @@ def test_cant_check_one_while_the_keys_cant_be_fetched(keys_up: respx.Route) -> 
     with pytest.raises(IdpError) as unavailable:
         idp().verify_webhook(CREATED["token"].encode(), content_type=CONTENT_TYPE)
     assert unavailable.value.code == "discovery_failed"
-    assert nextidp.webhook_error_answer(unavailable.value).status == 503
+    assert webhook_error_answer(unavailable.value).status == 503
 
 
 def test_needs_the_services_client_id() -> None:
     with pytest.raises(IdpError, match=r"client_id \(IDP_CLIENT_ID\)"):
-        _ = nextidp.Idp(issuer=ISSUER, allow_http=True, env={}).webhook_config
+        _ = Idp(issuer=ISSUER, allow_http=True, env={}).webhook_config
 
 
 @pytest.fixture

@@ -155,8 +155,11 @@ public sealed class WebhookTests : IAsyncDisposable
         return (_app.GetTestClient(), seen);
     }
 
-    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string body) =>
-        client.PostAsync("/identity-events", new StringContent(body, Encoding.UTF8, ContentType), Cancel);
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string body)
+    {
+        using var content = new StringContent(body, Encoding.UTF8, ContentType);
+        return await client.PostAsync("/identity-events", content, Cancel);
+    }
 
     [Fact]
     public async Task MapNextIdpWebhook_takes_a_webhook_with_no_bearer_token_and_answers_a_refusal()
@@ -206,10 +209,10 @@ public sealed class WebhookTests : IAsyncDisposable
                 _ when url == $"{Issuer}/jwks" && !KeysDown => Vectors["jwks"]!.DeepClone(),
                 _ => null,
             };
-            var answer = body is null
-                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
-            return Task.FromResult(answer);
+            return Task.FromResult(body is null ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : Json(body));
         }
+
+        private static HttpResponseMessage Json(JsonNode body) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
     }
 }
