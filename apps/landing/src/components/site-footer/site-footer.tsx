@@ -1,10 +1,10 @@
-import { ShieldCheckIcon } from "@nuvui/icons";
 import { Separator } from "@nuvui/react";
 import { AUTHOR, PRODUCT_NAME, REPO_URL, repo } from "@/content/site";
 import "./site-footer.scss";
 import type { Route } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BrandMark } from "../brand-mark/brand-mark";
 
 const GROUPS = [
   {
@@ -72,7 +72,7 @@ export function SiteFooter() {
         <div className="site-footer__top">
           <div className="site-footer__about">
             <Link className="site-footer__brand" href="/">
-              <ShieldCheckIcon size={22} />
+              <BrandMark />
               {PRODUCT_NAME}
             </Link>
             <p className="site-footer__text">
