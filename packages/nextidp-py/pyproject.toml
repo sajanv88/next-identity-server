@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://sajanv88.github.io/next-identity-server/"
+Homepage = "https://nextidp.dev/"
 Repository = "https://github.com/sajanv88/next-identity-server"
 Issues = "https://github.com/sajanv88/next-identity-server/issues"
 Changelog = "https://github.com/sajanv88/next-identity-server/blob/main/packages/nextidp-py/CHANGELOG.md"
