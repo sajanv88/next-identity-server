@@ -105,7 +105,7 @@ Two requests tell you the server side works:
 
 ```sh
 curl -i -X POST https://mcp.example.com/mcp
-curl https://mcp.example.com/.well-known/oauth-protected-resource
+curl https://mcp.example.com/.well-known/oauth-protected-resource/mcp
 ```
 
 The first should answer 401 with a `WWW-Authenticate` header. The second should return JSON that names your auth server. After that, add the server in Claude or Cursor, sign in as a test user and run a tool.
