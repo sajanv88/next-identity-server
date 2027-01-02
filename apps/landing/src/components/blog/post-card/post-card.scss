@@ -1,0 +1,41 @@
+@use "abstracts" as a;
+
+.post-card {
+  --nuv-card-title-size: var(--text-xl);
+
+  &--featured {
+    --nuv-card-title-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  }
+
+  &__link {
+    color: inherit;
+    font-family: var(--app-font-heading);
+    text-decoration: none;
+    text-wrap: balance;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  &__body {
+    display: grid;
+    gap: a.space(4);
+  }
+
+  &__summary {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    line-height: var(--leading-relaxed);
+    text-wrap: pretty;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+}

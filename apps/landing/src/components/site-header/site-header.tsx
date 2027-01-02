@@ -23,6 +23,7 @@ import {
   GET_STARTED_SECTION,
   NAV_GROUPS,
   NAV_LINKS,
+  type NavLink,
   PRODUCT_NAME,
   REPO_URL,
 } from "@/content/site";
@@ -30,7 +31,7 @@ import { AppearanceMenu } from "../appearance-menu/appearance-menu";
 import "./site-header.scss";
 import { BrandMark } from "../brand-mark/brand-mark";
 
-type Current = DocsPage | undefined;
+type Current = DocsPage | NavLink | undefined;
 
 // The sections are on the home page, so from /docs they lead back there. next/link adds the
 // base path the site is served under.
@@ -78,7 +79,7 @@ function BarLinks({ current }: { current: Current }) {
       </NavigationMenuItem>
       {NAV_LINKS.map((link) => (
         <NavigationMenuItem key={link.href}>
-          <NavigationMenuLink asChild>
+          <NavigationMenuLink asChild active={link.key === current}>
             <Link href={link.href as Route}>{link.name}</Link>
           </NavigationMenuLink>
         </NavigationMenuItem>
@@ -111,7 +112,7 @@ function PanelLinks({ current }: { current: Current }) {
       </div>
       <div className="site-header__group">
         {NAV_LINKS.map((link) => (
-          <NavbarLink key={link.href} asChild>
+          <NavbarLink key={link.href} asChild current={link.key === current}>
             <Link href={link.href as Route}>{link.name}</Link>
           </NavbarLink>
         ))}

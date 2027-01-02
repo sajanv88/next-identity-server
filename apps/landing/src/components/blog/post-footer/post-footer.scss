@@ -1,0 +1,72 @@
+@use "abstracts" as a;
+
+.post-footer {
+  display: grid;
+  gap: a.space(6);
+
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(4);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: a.space(2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__edit {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  // The newer post on the left, the older on the right; one under the other on a phone.
+  &__more {
+    display: grid;
+    gap: a.space(4);
+
+    @include a.breakpoint("sm") {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  &__post {
+    display: grid;
+    gap: a.space(1);
+    padding: a.space(4);
+    border: var(--nuv-border-width) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    color: var(--color-foreground);
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+
+    &:hover {
+      border-color: var(--color-border-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  &__post--older {
+    text-align: end;
+
+    @include a.breakpoint("sm") {
+      grid-column: 2;
+    }
+  }
+
+  &__direction {
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-normal);
+  }
+}
