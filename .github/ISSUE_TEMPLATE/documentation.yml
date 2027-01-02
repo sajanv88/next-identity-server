@@ -1,0 +1,23 @@
+name: Documentation
+description: Something in the docs, a README or a blog post is wrong, missing or unclear.
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: Its address, or the file in the repository.
+      placeholder: https://nextidp.dev/docs/webhooks/
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's wrong or missing
+      description: Quote the sentence if it's one in particular.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What it should say

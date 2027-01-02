@@ -26,6 +26,7 @@ on:
       - .github/workflows/landing.yaml
       - .github/workflows/pages-redirect.yaml
       - .github/pages-redirect/**
+      - .github/ISSUE_TEMPLATE/**
       - .github/workflows/e2e.yaml
       - .github/workflows/nightly.yaml
       - .github/workflows/nextidp-release.yaml
