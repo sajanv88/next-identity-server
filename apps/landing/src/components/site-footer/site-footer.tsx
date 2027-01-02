@@ -1,5 +1,5 @@
 import { Separator } from "@nuvui/react";
-import { AUTHOR, PRODUCT_NAME, REPO_URL, repo } from "@/content/site";
+import { AUTHOR, BLOG_PATH, PRODUCT_NAME, REPO_URL, repo } from "@/content/site";
 import "./site-footer.scss";
 import type { Route } from "next";
 import Link from "next/link";
@@ -30,6 +30,7 @@ const GROUPS = [
   {
     title: "Project",
     links: [
+      { name: "Blog", href: BLOG_PATH },
       { name: "Source code", href: REPO_URL },
       { name: "Issues", href: repo("issues") },
       { name: "Releases", href: repo("releases") },
