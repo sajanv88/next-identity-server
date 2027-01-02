@@ -6,8 +6,8 @@ import { SiteHeader } from "@/components/site-header/site-header";
 import { SkipLink } from "@/components/skip-link/skip-link";
 import { getPosts } from "@/content/blog/posts";
 import { blogData } from "@/content/blog/structured-data";
-import { BLOG_FEED_LINKS, BLOG_NAME } from "@/content/blog/urls";
-import { BLOG_DESCRIPTION, OG_IMAGE, PRODUCT_NAME } from "@/content/site";
+import { absolute, BLOG_FEED_LINKS, BLOG_NAME } from "@/content/blog/urls";
+import { BLOG_DESCRIPTION, BLOG_PATH, OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
 const image = {
   url: OG_IMAGE.path,
@@ -16,16 +16,18 @@ const image = {
   alt: OG_IMAGE.alt,
 };
 
+const url = absolute(`${BLOG_PATH}/`);
+
 // openGraph and alternates replace the root layout's whole, so both are written out.
 export const metadata: Metadata = {
   title: `Blog · ${PRODUCT_NAME}`,
   description: BLOG_DESCRIPTION,
-  alternates: { canonical: "./", types: BLOG_FEED_LINKS },
+  alternates: { canonical: url, types: BLOG_FEED_LINKS },
   openGraph: {
     type: "website",
     title: BLOG_NAME,
     description: BLOG_DESCRIPTION,
-    url: "./",
+    url,
     siteName: PRODUCT_NAME,
     locale: "en_US",
     images: [image],

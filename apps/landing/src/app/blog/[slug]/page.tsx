@@ -21,7 +21,7 @@ import { AUTHORS } from "@/content/blog/authors";
 import { getPosts, POST_SLUGS } from "@/content/blog/posts";
 import { postData } from "@/content/blog/structured-data";
 import { TAGS } from "@/content/blog/tags";
-import { BLOG_FEED_LINKS, BLOG_NAME, postImagePath } from "@/content/blog/urls";
+import { absolute, BLOG_FEED_LINKS, BLOG_NAME, postImagePath, postPath } from "@/content/blog/urls";
 import { BLOG_PATH, OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
 // Every post is prerendered; any other address under /blog is a 404.
@@ -42,6 +42,7 @@ async function findPost(slug: string) {
 export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): Promise<Metadata> {
   const { post } = await findPost((await params).slug);
   const author = AUTHORS[post.author];
+  const url = absolute(postPath(post.slug));
   const image = {
     url: postImagePath(post.slug),
     width: OG_IMAGE.width,
@@ -53,12 +54,12 @@ export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): P
     title: `${post.title} · ${BLOG_NAME}`,
     description: post.summary,
     authors: [{ name: author.name, url: author.url }],
-    alternates: { canonical: "./", types: BLOG_FEED_LINKS },
+    alternates: { canonical: url, types: BLOG_FEED_LINKS },
     openGraph: {
       type: "article",
       title: post.title,
       description: post.summary,
-      url: "./",
+      url,
       siteName: PRODUCT_NAME,
       locale: "en_US",
       publishedTime: post.date,
