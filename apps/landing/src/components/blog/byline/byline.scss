@@ -1,0 +1,16 @@
+@use "abstracts" as a;
+
+// The facts on one line, a dot between them, wrapping as a whole fact on a narrow screen.
+.byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: a.space(1) a.space(2);
+  margin: 0;
+  color: var(--color-muted-foreground);
+  font-size: var(--text-sm);
+
+  > * + *::before {
+    content: "·";
+    margin-inline-end: a.space(2);
+  }
+}

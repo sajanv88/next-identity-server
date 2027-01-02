@@ -1,3 +1,5 @@
+import path from "node:path";
+import createMDX from "@next/mdx";
 import type { NextConfig } from "next";
 
 // The pages are prerendered at build and served by the standalone server in the image, which
@@ -30,4 +32,12 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// The blog's posts are MDX (src/content/blog). Turbopack takes plugins only by name or path.
+const withMDX = createMDX({
+  options: {
+    remarkPlugins: ["remark-gfm"],
+    rehypePlugins: ["rehype-slug", path.join(import.meta.dirname, "mdx/rehype-post-facts.mjs")],
+  },
+});
+
+export default withMDX(nextConfig);

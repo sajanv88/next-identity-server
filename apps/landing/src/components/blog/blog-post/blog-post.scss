@@ -1,0 +1,21 @@
+@use "abstracts" as a;
+
+// A post's text as MDX writes it: headings, paragraphs, lists, code and pictures one after the
+// other, evenly spaced, with more room before each part's heading.
+.blog-post {
+  display: grid;
+  gap: a.space(5);
+  min-inline-size: 0;
+  line-height: var(--leading-relaxed);
+
+  &__heading {
+    margin-block-start: a.space(5);
+  }
+
+  &__quote {
+    margin: 0;
+    padding-inline-start: a.space(4);
+    border-inline-start: 3px solid var(--color-border-strong);
+    color: var(--color-muted-foreground);
+  }
+}
