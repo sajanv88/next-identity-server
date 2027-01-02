@@ -13,12 +13,16 @@ import { BlogPost } from "@/components/blog/blog-post/blog-post";
 import { Byline } from "@/components/blog/byline/byline";
 import { PostFooter } from "@/components/blog/post-footer/post-footer";
 import { Article } from "@/components/docs/article/article";
+import { JsonLd } from "@/components/json-ld/json-ld";
 import { SiteFooter } from "@/components/site-footer/site-footer";
 import { SiteHeader } from "@/components/site-header/site-header";
 import { SkipLink } from "@/components/skip-link/skip-link";
+import { AUTHORS } from "@/content/blog/authors";
 import { getPosts, POST_SLUGS } from "@/content/blog/posts";
+import { postData } from "@/content/blog/structured-data";
 import { TAGS } from "@/content/blog/tags";
-import { BLOG_PATH, PRODUCT_NAME } from "@/content/site";
+import { BLOG_FEED_LINKS, BLOG_NAME, postImagePath } from "@/content/blog/urls";
+import { BLOG_PATH, OG_IMAGE, PRODUCT_NAME } from "@/content/site";
 
 // Every post is prerendered; any other address under /blog is a 404.
 export const dynamicParams = false;
@@ -37,9 +41,38 @@ async function findPost(slug: string) {
 
 export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): Promise<Metadata> {
   const { post } = await findPost((await params).slug);
+  const author = AUTHORS[post.author];
+  const image = {
+    url: postImagePath(post.slug),
+    width: OG_IMAGE.width,
+    height: OG_IMAGE.height,
+    alt: `${post.title}, on the ${BLOG_NAME}`,
+  };
+  // A page's openGraph and alternates replace the root layout's whole, so both are written out.
   return {
-    title: `${post.title} · ${PRODUCT_NAME} blog`,
+    title: `${post.title} · ${BLOG_NAME}`,
     description: post.summary,
+    authors: [{ name: author.name, url: author.url }],
+    alternates: { canonical: "./", types: BLOG_FEED_LINKS },
+    openGraph: {
+      type: "article",
+      title: post.title,
+      description: post.summary,
+      url: "./",
+      siteName: PRODUCT_NAME,
+      locale: "en_US",
+      publishedTime: post.date,
+      modifiedTime: post.updated ?? post.date,
+      authors: [author.url],
+      tags: post.tags.map((tag) => TAGS[tag]),
+      images: [image],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: post.title,
+      description: post.summary,
+      images: [image],
+    },
   };
 }
 
@@ -49,6 +82,7 @@ export default async function BlogPostPage({ params }: PageProps<"/blog/[slug]">
   const [kicker] = post.tags;
   return (
     <div>
+      <JsonLd data={postData(post)} />
       <SkipLink />
       <SiteHeader current="blog" />
       <main id="content">

@@ -48,6 +48,7 @@ export type PostFacts = v.InferOutput<typeof FactsSchema>;
 
 export type Post = PostFacts & {
   slug: PostSlug;
+  words: number;
   minutes: number;
   contents: TableOfContentsItem[];
   Content: MDXContent;
@@ -65,6 +66,7 @@ async function loadPost(entry: (typeof ENTRIES)[number]): Promise<Post> {
   return {
     ...facts.output,
     slug: entry.slug,
+    words: file.words,
     minutes: Math.max(1, Math.round(file.words / WORDS_PER_MINUTE)),
     contents: file.contents,
     Content: file.default,
