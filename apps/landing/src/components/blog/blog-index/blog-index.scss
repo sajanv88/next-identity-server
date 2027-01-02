@@ -1,0 +1,67 @@
+@use "abstracts" as a;
+
+.blog-index {
+  display: grid;
+  gap: a.space(8);
+  max-inline-size: 56rem;
+  margin-inline: auto;
+  padding: a.space(10) a.space(4) a.space(20);
+  color: var(--color-foreground);
+
+  @include a.breakpoint("lg") {
+    padding: a.space(16) a.space(8) a.space(24);
+  }
+
+  &__head {
+    display: grid;
+    gap: a.space(3);
+  }
+
+  &__kicker {
+    margin: 0;
+    color: var(--color-primary);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  &__title {
+    margin: 0;
+    font-family: var(--app-font-heading);
+    font-size: clamp(2rem, 1.4rem + 2.4vw, 3rem);
+    font-weight: var(--font-weight-semibold);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  &__lead {
+    margin: 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-lg);
+    line-height: var(--leading-relaxed);
+    text-wrap: pretty;
+  }
+
+  &__feed {
+    display: inline-flex;
+    gap: a.space(2);
+    align-items: center;
+    justify-self: start;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
+  // Two to a row from md, one on a phone.
+  &__list {
+    display: grid;
+    gap: a.space(6);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    @include a.breakpoint("md") {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+}

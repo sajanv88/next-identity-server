@@ -1,0 +1,75 @@
+export const post = {
+  title: "A self-hosted identity server in one Docker image",
+  summary:
+    "Next-Identity Server is an MIT-licensed OpenID Connect server you run yourself: company SSO, MFA and passkeys, webhooks, and sign-in for AI agents.",
+  date: "2027-01-02",
+  tags: ["announcements", "self-hosting"],
+  author: "sajan",
+};
+
+Next-Identity Server is the identity server you run yourself. It speaks OpenID Connect and OAuth 2.0 to your apps and APIs, on your own domain and your own database. People create one account and use it to sign in to every app you connect to it. It's MIT licensed, and it ships as one Docker image and a Helm chart.
+
+This is the project's blog. Here you'll find the release notes, and longer posts on how a part of the server works and why it was built that way. This first post is the overview.
+
+## Sign-in for the people using your apps
+
+Everything a person needs to get into an app, and to keep their account safe:
+
+- Sign-up with email confirmation, passwords, magic links and password reset.
+- Two-factor authentication with an authenticator app, with backup codes.
+- Passkeys, so people sign in with a fingerprint, face or PIN instead of a password.
+- Sign-in with Google, Microsoft, GitHub or any OpenID Connect provider.
+- A profile page to change the password, manage two-factor and passkeys, and sign out of any device.
+
+Your apps get OpenID Connect as the specifications describe it: the authorization code flow with PKCE, rotating refresh tokens, consent, pushed authorization requests and logout.
+
+## Customers that are companies
+
+When you sell to companies, each one wants its people to sign in through its own identity provider. Next-Identity Server does that per organization. Your product creates an organization through an API, the company proves its email domains with a DNS record, and its IT admin connects Okta, Entra ID, Google Workspace or any SAML or OpenID Connect provider through a one-time setup link. Their directory can then create and turn off accounts over SCIM.
+
+The [organizations guide](/docs/organizations) walks through it, from the platform's side and the company's.
+
+## APIs, services and AI agents
+
+Your own APIs get JWT access tokens, and your services get client credentials. MCP clients such as Claude and Cursor sign in through Client ID Metadata Documents or register themselves, and an MCP server can exchange the person's token for one that calls another API on their behalf.
+
+When something changes on the server, your services hear about it through webhooks: a sign-up, a disabled account, an app that lost its access. Each event is a Security Event Token signed with the server's own keys, so there's no shared secret to copy or rotate. The [webhooks guide](/docs/webhooks) has the events and how to check them.
+
+## Connecting an app
+
+Register the app on the admin screen, then let an SDK do the rest. Sign-in, sessions and API tokens are one call each, in four languages:
+
+| Language | Package | Frameworks |
+| --- | --- | --- |
+| Node.js | `nextidp` | Next.js, Express, Fastify, Hono, NestJS, edge runtimes |
+| Python | `nextidp` | FastAPI, Flask, the MCP Python SDK |
+| .NET | `NextIdp.AspNetCore` | ASP.NET Core, gRPC, the MCP C# SDK |
+| Go | `nextidp-go` | chi, `net/http`, Fiber, gRPC, the MCP Go SDK |
+
+In a Next.js app, the whole setup is a file and a route:
+
+```ts
+// src/auth.ts, then `export const { GET, POST } = auth.routes()` in
+// src/app/auth/[...nextidp]/route.ts
+import { idp } from "nextidp/next";
+
+export const auth = idp(); // IDP_ISSUER, IDP_CLIENT_ID, IDP_APP_URL, IDP_SECRET
+```
+
+Each language has its own page in the docs: [Node.js](/docs/node), [Python](/docs/python), [.NET](/docs/dotnet) and [Go](/docs/go).
+
+## Running it
+
+The server is one image for amd64 and arm64, with a Helm chart made for Argo CD. Every setting is checked at startup, and a wrong one stops it with a message that names what's wrong. It has rate limits, and Cloudflare Turnstile and OpenTelemetry traces and metrics are there when you want them.
+
+If you'd rather not write a chart, [ServerOS](https://serveros.com/) deploys it on your own server in one click, in under 50 seconds.
+
+It already runs in production. [Strolio](https://strolio.eu), invoicing and payment links for freelancers and small businesses in the Netherlands, signs its customers in through it. So does [AAYV](https://aayv.dev), AI code review for GitHub pull requests, whose Pro plan adds company sign-in and two-factor.
+
+<Callout title="Try it on your machine">
+  With Docker, Node.js 26 and pnpm 12, the [quick start](/#quick-start) has the server, an admin and an example app running locally in a few commands. The [guide](/docs) takes it from there to a Helm release.
+</Callout>
+
+## What comes next on this blog
+
+Release notes for each version of the server and the SDKs, and posts on the parts that are worth explaining: why webhooks are signed tokens, how an MCP server calls an API as the person, and how one user pool serves many companies. The code is on [GitHub](https://github.com/sajanv88/next-identity-server), and issues and pull requests are welcome.

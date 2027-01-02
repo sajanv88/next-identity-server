@@ -21,45 +21,56 @@ type ArticleProps = {
   lead: ReactNode;
   /** The page's headings, in order. Each `id` is a heading's id in `children`. */
   contents: TableOfContentsItem[];
+  /** Above the kicker: a breadcrumb. */
+  crumbs?: ReactNode;
+  /** Under the lead: who wrote it and when. */
+  meta?: ReactNode;
   children: ReactNode;
 };
 
-export function Article({ kicker, title, lead, contents, children }: ArticleProps) {
+export function Article({ kicker, title, lead, contents, crumbs, meta, children }: ArticleProps) {
+  const listed = contents.length > 0;
   return (
     <div className="article">
       <article className="article__main">
         <header className="article__head">
+          {crumbs}
           <p className="article__kicker">{kicker}</p>
           <h1 className="article__title">{title}</h1>
           <p className="article__lead">{lead}</p>
+          {meta}
         </header>
 
-        <Collapsible className="article__drawer">
-          <CollapsibleTrigger asChild>
-            <Button intent="secondary" className="article__toggle">
-              On this page
-              <ChevronDownIcon size={16} />
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <TableOfContents
-              aria-label="On this page"
-              items={contents}
-              offset={OFFSET}
-              className="article__contents"
-            />
-          </CollapsibleContent>
-        </Collapsible>
+        {listed ? (
+          <Collapsible className="article__drawer">
+            <CollapsibleTrigger asChild>
+              <Button intent="secondary" className="article__toggle">
+                On this page
+                <ChevronDownIcon size={16} />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <TableOfContents
+                aria-label="On this page"
+                items={contents}
+                offset={OFFSET}
+                className="article__contents"
+              />
+            </CollapsibleContent>
+          </Collapsible>
+        ) : null}
 
         {children}
       </article>
 
-      <aside className="article__side">
-        <p className="article__label" id="article-contents">
-          On this page
-        </p>
-        <TableOfContents aria-labelledby="article-contents" items={contents} offset={OFFSET} />
-      </aside>
+      {listed ? (
+        <aside className="article__side">
+          <p className="article__label" id="article-contents">
+            On this page
+          </p>
+          <TableOfContents aria-labelledby="article-contents" items={contents} offset={OFFSET} />
+        </aside>
+      ) : null}
     </div>
   );
 }

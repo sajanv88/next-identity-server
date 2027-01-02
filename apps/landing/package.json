@@ -8,6 +8,9 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@mdx-js/loader": "catalog:",
+    "@mdx-js/react": "catalog:",
+    "@next/mdx": "catalog:",
     "@nuvui/backgrounds": "catalog:",
     "@nuvui/chat": "catalog:",
     "@nuvui/icons": "catalog:",
@@ -26,12 +29,15 @@
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "rehype-slug": "catalog:",
+    "remark-gfm": "catalog:",
     "server-only": "catalog:",
     "shiki": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {
     "@repo/tsconfig": "workspace:*",
+    "@types/mdx": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

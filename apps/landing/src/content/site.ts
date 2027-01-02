@@ -122,5 +122,16 @@ export const NAV_GROUPS = [
   },
 ] as const;
 
-/** The navigation bar's plain links, after the panels. */
-export const NAV_LINKS = [{ href: "/#faq", name: "FAQ" }] as const;
+/** The blog, at /blog: release notes, and how and why the server works as it does. */
+export const BLOG_PATH = "/blog";
+
+export const BLOG_DESCRIPTION =
+  "Release notes, and how Next-Identity Server works and why: single sign-on, webhooks, MCP sign-in and running your own identity server.";
+
+/** The navigation bar's plain links, after the panels. `key` marks the one that's open. */
+export const NAV_LINKS = [
+  { key: "blog", href: BLOG_PATH, name: "Blog" },
+  { key: "faq", href: "/#faq", name: "FAQ" },
+] as const;
+
+export type NavLink = (typeof NAV_LINKS)[number]["key"];
