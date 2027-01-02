@@ -1,0 +1,126 @@
+export const post = {
+  title: "How to add OAuth to your MCP server and drop API keys",
+  summary:
+    "Replace the API key on your MCP server with OAuth sign-in. Claude and Cursor sign the person in, and your server gets a short-lived token with scopes.",
+  date: "2027-01-04",
+  tags: ["mcp", "oauth", "tutorials"],
+  author: "sajan",
+};
+
+Most MCP servers ship with an API key. You create one in a dashboard, paste it into the agent's config, and every tool call carries it from then on.
+
+That's fine for a demo. It gets uncomfortable once customers depend on it. The key doesn't say which person is behind the agent. It carries every permission the key has, whatever the tool in front of it needs. And it keeps working until somebody remembers to rotate it.
+
+OAuth on your MCP server fixes all three. The agent signs the person in through a browser, and your server gets a token that names the person, lists the scopes they agreed to and expires in minutes.
+
+This post walks through the setup with [Next-Identity Server](https://github.com/sajanv88/next-identity-server), the open source identity server I maintain, and nextidp, its SDK. The MCP side is standard OAuth, so the shape of the flow carries over to other providers.
+
+## What happens when an agent connects
+
+Say Ada adds your MCP server to Claude.
+
+1. Claude calls `https://mcp.example.com/mcp` without a token. Your server answers 401, and the `WWW-Authenticate` header points at its protected resource metadata ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)).
+2. The metadata names your auth server, `https://auth.example.com`.
+3. Claude opens a browser. Ada signs in and sees a consent screen that says which app is asking, and for which scopes.
+4. Claude gets an access token for the MCP server only, and sends it with every tool call.
+5. Your server checks the token against the auth server's public keys, which it has cached. No tool call costs a round trip to the auth server.
+
+Nobody created a key, and nobody pasted one anywhere.
+
+## Step 1: register the MCP server as an API
+
+The auth server needs to know your MCP endpoint exists and which scopes it has. That's two settings:
+
+```ini
+OAUTH_RESOURCES=https://mcp.example.com/mcp mcp
+OAUTH_API_SCOPES=orders:read
+```
+
+The word `mcp` after the URL marks the entry as an MCP server. It matters in the next step, because clients that register themselves only get tokens for entries marked this way.
+
+## Step 2: decide how agents may sign in
+
+An agent isn't an app you registered by hand, so it needs another way in. There are two, and you choose how open each one is.
+
+| Setting | Who uses it | What it does |
+| --- | --- | --- |
+| `MCP_CLIENT_HOSTS=claude.ai` | Clients with a Client ID Metadata Document, such as Claude | The client's ID is a URL to a JSON document that describes it. The server fetches that document only from the hosts you list. |
+| `CLIENT_REGISTRATION=token` | Clients that register themselves, such as Cursor | The client registers with a registration token an admin made on `/admin/clients`. `open` lets any client register, and `off` is the default. |
+
+Prefer `token` over `open`. Grace, your admin, makes a registration token that stops working after a set number of registrations or when it expires, whichever comes first. If you do run `open` for a public MCP server, put a rate limit in front of it.
+
+Whichever you pick, a client the admins didn't add is marked Discovered or Registered in the admin area, and the consent screen tells Ada so before she allows it. A registration nobody uses is deleted after 7 days.
+
+## Step 3: protect the MCP endpoint
+
+Install the SDK:
+
+```sh
+npm i nextidp
+```
+
+Tell it who issues the tokens and which API this server is:
+
+```ts
+// src/auth.ts
+import { idp } from "nextidp/next";
+
+export const auth = idp({
+  issuer: "https://auth.example.com",
+  audience: "https://mcp.example.com/mcp", // exactly as in OAUTH_RESOURCES
+  resourceMetadata: { scopes: ["orders:read"], name: "Orders" },
+});
+```
+
+Serve the metadata that agents look for:
+
+```ts
+// src/app/.well-known/oauth-protected-resource/[[...path]]/route.ts
+import { auth } from "@/auth";
+
+export const { GET, OPTIONS } = auth.resourceMetadata();
+```
+
+Then wrap the MCP route:
+
+```ts
+// src/app/mcp/route.ts
+import { auth } from "@/auth";
+import { handleMcp } from "@/server/mcp"; // your own MCP handler
+
+export const POST = auth.withToken({ scopes: ["orders:read"] }, async (request, { token }) =>
+  handleMcp(request, { userId: token.subject }),
+);
+```
+
+`withToken` checks the signature, the issuer, the audience, the expiry and every scope you list. A missing or bad token gets 401. A token without the scope gets 403. If the keys can't be fetched, the answer is 503 and never a pass.
+
+This example is a Next.js app. nextidp has the same check for Express, Fastify, Hono and NestJS, and there are SDKs for Python, .NET and Go.
+
+One thing stays yours. The token says who is calling and which scopes they hold. Whether Ada may read this particular order is still your code's decision.
+
+## Step 4: test it
+
+Two requests tell you the server side works:
+
+```sh
+curl -i -X POST https://mcp.example.com/mcp
+curl https://mcp.example.com/.well-known/oauth-protected-resource
+```
+
+The first should answer 401 with a `WWW-Authenticate` header. The second should return JSON that names your auth server. After that, add the server in Claude or Cursor, sign in as a test user and run a tool.
+
+## API key or OAuth token: what changed
+
+| | API key | OAuth token |
+| --- | --- | --- |
+| Who is calling | Whoever holds the key | The signed-in person, in `sub` |
+| What it may do | Everything the key can | The scopes on the consent screen |
+| How long it lasts | Until someone rotates it | 10 minutes by default |
+| Turning it off | Rotate the key and update every config | Disable the account or the client. Tokens already issued run out within their lifetime. |
+
+## Next: calling your own API from a tool
+
+The token your MCP server receives is meant for the MCP server. The first time a tool needs your orders API, forwarding that token will look like the quick way. It's the wrong one, and [the next post on MCP token exchange](/blog/mcp-token-exchange) shows what to do instead.
+
+A complete demo, with two MCP servers and two FastAPI APIs on nextidp for Python, is in [mcp-auth-demo-nextidp](https://github.com/sajanv88/mcp-auth-demo-nextidp), and there's a [video walkthrough](https://youtu.be/u8mtXuGNKWc) of the setup. Next-Identity Server is MIT licensed and runs from one Docker image. If something here doesn't work for you, [open an issue](https://github.com/sajanv88/next-identity-server/issues).

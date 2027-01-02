@@ -14,6 +14,14 @@ const ENTRIES = [
     slug: "self-hosted-identity-server",
     load: () => import("./self-hosted-identity-server.mdx"),
   },
+  {
+    slug: "mcp-server-oauth",
+    load: () => import("./mcp-server-oauth.mdx"),
+  },
+  {
+    slug: "mcp-token-exchange",
+    load: () => import("./mcp-token-exchange.mdx"),
+  },
 ] as const;
 
 export type PostSlug = (typeof ENTRIES)[number]["slug"];
