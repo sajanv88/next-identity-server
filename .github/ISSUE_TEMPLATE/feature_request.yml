@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For a larger change, agree on the approach here before writing code, as [CONTRIBUTING.md](https://github.com/sajanv88/next-identity-server/blob/main/CONTRIBUTING.md) asks. Not sure it's a feature? [Ask in Discussions](https://github.com/sajanv88/next-identity-server/discussions) first.
+        For a larger change, agree on the approach here before writing code, as [CONTRIBUTING.md](https://github.com/sajanv88/next-identity-server/blob/main/CONTRIBUTING.md) asks. Still an idea rather than a plan? [Share it in Ideas](https://github.com/sajanv88/next-identity-server/discussions/new?category=ideas) first, where others can back it.
   - type: dropdown
     id: part
     attributes:

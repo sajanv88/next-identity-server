@@ -184,7 +184,9 @@ The [guide](https://nextidp.dev/docs/#kubernetes) has every step.
 
 ## Questions, bugs and ideas
 
-- **A question**, such as how to set something up or whether it fits your case: ask in [GitHub Discussions](https://github.com/sajanv88/next-identity-server/discussions).
+- **A question**, such as how to set something up or whether it fits your case: ask in [Q&A](https://github.com/sajanv88/next-identity-server/discussions/categories/q-a).
+- **An idea** you'd like others to back: share it in [Ideas](https://github.com/sajanv88/next-identity-server/discussions/categories/ideas). The ones people want become issues. To vote on something the maintainers ask about, see [Polls](https://github.com/sajanv88/next-identity-server/discussions/categories/polls).
+- **Something you built** with it: show it in [Show and tell](https://github.com/sajanv88/next-identity-server/discussions/categories/show-and-tell).
 - **A bug, a feature request or a fix to the docs:** [open an issue](https://github.com/sajanv88/next-identity-server/issues/new/choose). The form asks for what a maintainer needs to act on it: which part (the server, an SDK, the chart or the docs), the version, how it runs and the steps to reproduce. Never paste a secret, a token or a `DATABASE_URL`; replace it with `<redacted>`.
 - **A security problem:** don't open an issue. Report it privately, as [SECURITY.md](SECURITY.md) describes.
 
