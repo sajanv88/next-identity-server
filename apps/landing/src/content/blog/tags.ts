@@ -7,6 +7,8 @@ export const TAGS = {
   organizations: "Organizations",
   webhooks: "Webhooks",
   mcp: "MCP and AI agents",
+  oauth: "OAuth",
+  tutorials: "Tutorials",
   sdks: "SDKs",
   security: "Security",
 } as const;
