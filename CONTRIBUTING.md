@@ -26,6 +26,8 @@ The [Development](README.md#development) section of the README lists what lives 
 
 ## Rules the code follows
 
+The short version is below. [CODING_RULES.md](CODING_RULES.md) has every rule, for each language, with the reasons behind them.
+
 **Tooling**
 - pnpm only. Don't use `npm`, `npx` or `yarn` in scripts, docs or commands; use `pnpm`, `pnpm dlx` and `pnpm exec`.
 - New dependencies go in the `catalog:` of `pnpm-workspace.yaml`, and packages refer to them as `"catalog:"`.
