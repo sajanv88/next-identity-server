@@ -1,0 +1,41 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Built something with Next-Identity Server or nextidp? Show it here: a product, an integration, a deployment, a guide or a demo.
+  - type: textarea
+    id: what
+    attributes:
+      label: What you built
+      description: What it does, and who it's for.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: Where people can see it, if it's public.
+      placeholder: https://
+  - type: checkboxes
+    id: uses
+    attributes:
+      label: What it uses
+      options:
+        - label: Sign-in for its own users
+        - label: Single sign-on for companies (SAML or OpenID Connect)
+        - label: Organizations or directory sync (SCIM)
+        - label: Passkeys or two-factor
+        - label: Webhooks
+        - label: Sign-in for MCP servers or AI agents
+        - label: One of the nextidp SDKs
+  - type: textarea
+    id: notes
+    attributes:
+      label: How it went
+      description: What worked well, what was hard, and what you'd like to see next.
+  - type: checkboxes
+    id: listing
+    attributes:
+      label: In production
+      options:
+        - label: It runs in production, and I'd like it listed in the README's "In production" section.

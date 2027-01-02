@@ -4,8 +4,11 @@ contact_links:
     url: https://github.com/sajanv88/next-identity-server/security/advisories/new
     about: Report it privately, never in a public issue. Only you and the maintainers can see it. See SECURITY.md.
   - name: Ask a question
-    url: https://github.com/sajanv88/next-identity-server/discussions
+    url: https://github.com/sajanv88/next-identity-server/discussions/new?category=q-a
     about: How to set something up, whether it fits your case, or anything that isn't a bug.
+  - name: Share an idea
+    url: https://github.com/sajanv88/next-identity-server/discussions/new?category=ideas
+    about: A feature you'd like but haven't worked out yet. Ideas people back become issues.
   - name: Read the docs
     url: https://nextidp.dev/docs/
     about: The guide, from Docker Compose to a Helm release, and a page for nextidp in each language.

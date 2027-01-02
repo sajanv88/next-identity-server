@@ -1,0 +1,49 @@
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask anything about setting up or running Next-Identity Server and the nextidp SDKs. The [docs](https://nextidp.dev/docs/) may already cover it.
+
+        Something broken? [Open a bug report](https://github.com/sajanv88/next-identity-server/issues/new/choose) instead. A security problem? Report it privately, as [SECURITY.md](https://github.com/sajanv88/next-identity-server/blob/main/SECURITY.md) says.
+
+        **Never paste a secret:** `BETTER_AUTH_SECRET`, `DATABASE_URL`, a client secret, a token or a password. Replace each with `<redacted>`.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options:
+        - The auth server
+        - nextidp for Node.js
+        - nextidp for Python
+        - nextidp for .NET
+        - nextidp for Go
+        - The Helm chart
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The image tag or the package's version, if it matters.
+      placeholder: v1.13.0
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you're trying to do
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried
+      description: The settings, the code and the docs page you followed, and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings involved
+      description: With every secret replaced by `<redacted>`.
+      render: ini
