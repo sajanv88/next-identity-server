@@ -60,7 +60,7 @@ jobs:
             # code: anything but Markdown and the Python, .NET and Go packages (lint, typecheck,
             # tests and builds, all --affected).
             case "${path}" in
-              *.md | packages/nextidp-py/* | apps/example-py/* | packages/nextidp-dotnet/* | apps/example-dotnet/* | packages/nextidp-go/* | apps/example-go/*) ;;
+              *.md | .github/ISSUE_TEMPLATE/* | packages/nextidp-py/* | apps/example-py/* | packages/nextidp-dotnet/* | apps/example-dotnet/* | packages/nextidp-go/* | apps/example-go/*) ;;
               *) code=true ;;
             esac
             case "${path}" in
@@ -87,7 +87,7 @@ jobs:
             # server: what goes into the auth server's image, chart or migrations. The same
             # list as main.yaml's paths-ignore and release.yaml's in_image(): keep them alike.
             case "${path}" in
-              apps/landing/* | charts/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | packages/nextidp-go/* | apps/example-go/* | *.md | .github/workflows/landing.yaml | .github/workflows/pages-redirect.yaml | .github/pages-redirect/* | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/nextidp-go-release.yaml) ;;
+              apps/landing/* | charts/landing/* | apps/example-client/* | apps/example-mcp/* | apps/example-py/* | apps/example-dotnet/* | apps/tests/* | tools/* | packages/nextidp/* |                 packages/nextidp-py/* | packages/nextidp-dotnet/* | packages/nextidp-go/* | apps/example-go/* | *.md | .github/workflows/landing.yaml | .github/workflows/pages-redirect.yaml | .github/pages-redirect/* | .github/ISSUE_TEMPLATE/* | .github/workflows/e2e.yaml |                 .github/workflows/nightly.yaml | .github/workflows/nextidp-release.yaml |                 .github/workflows/nextidp-py-release.yaml | .github/workflows/nextidp-dotnet-release.yaml | .github/workflows/nextidp-go-release.yaml) ;;
               *) server=true ;;
             esac
           done <<< "$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")"

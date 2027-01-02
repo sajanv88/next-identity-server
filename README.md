@@ -182,6 +182,12 @@ The [guide](https://nextidp.dev/docs/#kubernetes) has every step.
 | nextidp for .NET | [NuGet](https://www.nuget.org/packages/NextIdp.AspNetCore), with trusted publishing |
 | nextidp for Go | A tag, `packages/nextidp-go/vX.Y.Z`, served by the Go proxy ([pkg.go.dev](https://pkg.go.dev/github.com/sajanv88/next-identity-server/packages/nextidp-go)) |
 
+## Questions, bugs and ideas
+
+- **A question**, such as how to set something up or whether it fits your case: ask in [GitHub Discussions](https://github.com/sajanv88/next-identity-server/discussions).
+- **A bug, a feature request or a fix to the docs:** [open an issue](https://github.com/sajanv88/next-identity-server/issues/new/choose). The form asks for what a maintainer needs to act on it: which part (the server, an SDK, the chart or the docs), the version, how it runs and the steps to reproduce. Never paste a secret, a token or a `DATABASE_URL`; replace it with `<redacted>`.
+- **A security problem:** don't open an issue. Report it privately, as [SECURITY.md](SECURITY.md) describes.
+
 ## Development
 
 Want to contribute? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
