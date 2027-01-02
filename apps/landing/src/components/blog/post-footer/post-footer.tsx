@@ -3,7 +3,8 @@ import type { Route } from "next";
 import Link from "next/link";
 import type { Post } from "@/content/blog/posts";
 import { TAGS } from "@/content/blog/tags";
-import { BLOG_PATH, repo } from "@/content/site";
+import { postPath } from "@/content/blog/urls";
+import { repo } from "@/content/site";
 import "./post-footer.scss";
 
 type Neighbour = Pick<Post, "slug" | "title"> | undefined;
@@ -39,7 +40,7 @@ export function PostFooter({
       {newer || older ? (
         <nav className="post-footer__more" aria-label="More posts">
           {newer ? (
-            <Link className="post-footer__post" href={`${BLOG_PATH}/${newer.slug}` as Route}>
+            <Link className="post-footer__post" href={postPath(newer.slug) as Route}>
               <span className="post-footer__direction">Newer</span>
               {newer.title}
             </Link>
@@ -47,7 +48,7 @@ export function PostFooter({
           {older ? (
             <Link
               className="post-footer__post post-footer__post--older"
-              href={`${BLOG_PATH}/${older.slug}` as Route}
+              href={postPath(older.slug) as Route}
             >
               <span className="post-footer__direction">Older</span>
               {older.title}

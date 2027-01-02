@@ -3,7 +3,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { formatDay, type Post } from "@/content/blog/posts";
 import { TAGS } from "@/content/blog/tags";
-import { BLOG_PATH } from "@/content/site";
+import { postPath } from "@/content/blog/urls";
 import "./post-card.scss";
 
 /** A post in the blog's list. The title is the link; the newest post is drawn larger. */
@@ -16,7 +16,7 @@ export function PostCard({ post, featured = false }: { post: Post; featured?: bo
         </CardDescription>
         <CardTitle asChild>
           <h2>
-            <Link className="post-card__link" href={`${BLOG_PATH}/${post.slug}` as Route}>
+            <Link className="post-card__link" href={postPath(post.slug) as Route}>
               {post.title}
             </Link>
           </h2>
