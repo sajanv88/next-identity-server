@@ -43,6 +43,15 @@
     text-wrap: pretty;
   }
 
+  &__feed {
+    display: inline-flex;
+    gap: a.space(2);
+    align-items: center;
+    justify-self: start;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-sm);
+  }
+
   // Two to a row from md, one on a phone.
   &__list {
     display: grid;

@@ -1,6 +1,6 @@
 import "server-only";
 import * as v from "valibot";
-import { DOCS_PAGES } from "@/content/site";
+import { BLOG_PATH, DOCS_PAGES } from "@/content/site";
 import { vitalHistograms } from "./instruments";
 import { MAX_VITALS_PER_POST, WEB_VITAL_RATINGS, WEB_VITALS } from "./web-vital";
 
@@ -10,7 +10,15 @@ import { MAX_VITALS_PER_POST, WEB_VITAL_RATINGS, WEB_VITALS } from "./web-vital"
 // reduced to the site's pages, so nothing a client sends becomes a new attribute value.
 
 /** Every page of the site: a reported path counts as one of these, or as "other". */
-export const KNOWN_ROUTES: readonly string[] = ["/", ...DOCS_PAGES.map((page) => page.href)];
+export const KNOWN_ROUTES: readonly string[] = [
+  "/",
+  ...DOCS_PAGES.map((page) => page.href),
+  BLOG_PATH,
+];
+
+/** Every post counts as one route, so the metric's labels don't grow with the blog. */
+const BLOG_POST_ROUTE = `${BLOG_PATH}/[slug]`;
+const BLOG_POST = new RegExp(`^${BLOG_PATH}/[a-z0-9]+(?:-[a-z0-9]+)*$`);
 
 const NAVIGATION_TYPES = [
   "navigate",
@@ -38,7 +46,8 @@ const PostSchema = v.pipe(v.array(VitalSchema), v.minLength(1), v.maxLength(MAX_
 /** The page a reported path belongs to, or "other". */
 export function routeOf(path: string): string {
   const trimmed = path.length > 1 ? path.replace(/\/+$/, "") : path;
-  return KNOWN_ROUTES.includes(trimmed) ? trimmed : "other";
+  if (KNOWN_ROUTES.includes(trimmed)) return trimmed;
+  return BLOG_POST.test(trimmed) ? BLOG_POST_ROUTE : "other";
 }
 
 function navigationTypeOf(value: string): string {

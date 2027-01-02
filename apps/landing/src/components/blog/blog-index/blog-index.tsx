@@ -1,4 +1,6 @@
+import { RssIcon } from "@nuvui/icons";
 import type { Post } from "@/content/blog/posts";
+import { BLOG_FEED_PATH } from "@/content/blog/urls";
 import { PostCard } from "../post-card/post-card";
 import "./blog-index.scss";
 
@@ -14,6 +16,10 @@ export function BlogIndex({ posts }: { posts: Post[] }) {
           Release notes, and how Next-Identity Server works and why: single sign-on, webhooks,
           sign-in for AI agents, and running identity on infrastructure you own.
         </p>
+        <a className="blog-index__feed" href={BLOG_FEED_PATH}>
+          <RssIcon size={16} />
+          Follow with RSS
+        </a>
       </header>
       {newest ? <PostCard post={newest} featured /> : null}
       {rest.length > 0 ? (
