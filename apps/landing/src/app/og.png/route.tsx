@@ -1,46 +1,11 @@
 import { ImageResponse } from "next/og";
-import { LOGO } from "@/components/brand-mark/logo";
-import { OG_IMAGE, PRODUCT_NAME } from "@/content/site";
+import { OG_COLORS as COLORS, OG_BACKGROUND, OgBrand, ogFonts } from "@/components/og/og";
+import { OG_IMAGE } from "@/content/site";
 
-// The picture a link to the site shows when it's shared, drawn once at build.
-// ImageResponse draws with Satori: no CSS variables and no stylesheets, so the colors are
-// nuvui's dark theme written out. It's the home page's hero: the claim, and the ID token that
-// proves it.
+// The picture a link to the site shows when it's shared, drawn once at build. It's the home
+// page's hero: the claim, and the ID token that proves it.
 
 export const dynamic = "force-static";
-
-/**
- * A Google font as TrueType, which Satori reads (it can't read woff2), for only the characters
- * drawn. Fetched at build, as next/font fetches the page's; without it the default font draws.
- */
-async function googleFont(
-  family: string,
-  weight: number,
-  text: string,
-): Promise<ArrayBuffer | null> {
-  try {
-    const query = `family=${encodeURIComponent(family)}:wght@${weight}&text=${encodeURIComponent(text)}`;
-    const css = await (await fetch(`https://fonts.googleapis.com/css2?${query}`)).text();
-    const url = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
-    if (!url) return null;
-    const font = await fetch(url);
-    return font.ok ? await font.arrayBuffer() : null;
-  } catch {
-    return null;
-  }
-}
-
-const COLORS = {
-  background: "#030712",
-  surface: "#0b1220",
-  muted: "#111827",
-  border: "#1f2937",
-  foreground: "#f9fafb",
-  mutedForeground: "#9ca3af",
-  primary: "#60a5fa",
-  primaryForeground: "#030712",
-  success: "#4ade80",
-};
 
 const CLAIMS: { name: string; value: string; marker?: number }[] = [
   { name: "iss", value: '"https://auth.example.com"' },
@@ -81,7 +46,6 @@ function Marker({ n }: { n: number }) {
 
 export async function GET() {
   const words = [
-    PRODUCT_NAME,
     "Enterprise SSO on infrastructure you own",
     "Open-source, self-hosted identity: company SSO, SCIM, MFA and passkeys, audit logs and sign-in for AI agents.",
     ...STANDARDS,
@@ -91,19 +55,7 @@ export async function GET() {
   const code = ["id_token", "RS256 · /jwks", ...CLAIMS.map((c) => `"${c.name}": ${c.value}`)].join(
     "",
   );
-  const fonts = (
-    await Promise.all([
-      googleFont("IBM Plex Sans Condensed", 600, words).then(
-        (data) => data && { name: "Display", data, weight: 600 as const },
-      ),
-      googleFont("IBM Plex Sans", 400, words).then(
-        (data) => data && { name: "Text", data, weight: 400 as const },
-      ),
-      googleFont("IBM Plex Mono", 400, code).then(
-        (data) => data && { name: "Code", data, weight: 400 as const },
-      ),
-    ])
-  ).filter((font) => font !== null);
+  const fonts = await ogFonts(words, code);
 
   return new ImageResponse(
     <div
@@ -114,12 +66,7 @@ export async function GET() {
         width: "100%",
         height: "100%",
         padding: "56px 56px 56px 72px",
-        backgroundColor: COLORS.background,
-        backgroundImage:
-          "linear-gradient(to right, rgba(31, 41, 55, 0.55) 1px, transparent 1px), linear-gradient(to bottom, rgba(31, 41, 55, 0.55) 1px, transparent 1px)",
-        backgroundSize: "64px 64px",
-        color: COLORS.foreground,
-        fontFamily: "Text, sans-serif",
+        ...OG_BACKGROUND,
       }}
     >
       <div
@@ -131,22 +78,7 @@ export async function GET() {
           height: "100%",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 14,
-            fontFamily: "Display, sans-serif",
-            fontSize: 30,
-            fontWeight: 600,
-          }}
-        >
-          <svg width="44" height="44" viewBox={LOGO.viewBox} fill="none" aria-hidden="true">
-            <path d={LOGO.tilePath} fill={LOGO.tile} />
-            <path d={LOGO.markPath} fill={LOGO.mark} fillRule="evenodd" clipRule="evenodd" />
-          </svg>
-          {PRODUCT_NAME}
-        </div>
+        <OgBrand />
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div
             style={{
